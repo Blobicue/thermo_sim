@@ -18,6 +18,8 @@ pub struct SramCell6T {
     pub node_a_high: bool,
     /// Gate capacitance of storage node (typical ~0.48 fF)
     pub capacitance: Farads,
+    /// Per-cell Random Dopant Fluctuation (RDF) SNM degradation variance (Volts)
+    pub rdf_snm_penalty: Volts,
 }
 
 impl Default for SramCell6T {
@@ -25,6 +27,7 @@ impl Default for SramCell6T {
         Self {
             node_a_high: false,
             capacitance: Farads(0.48e-15),
+            rdf_snm_penalty: Volts(0.010),
         }
     }
 }
@@ -34,24 +37,28 @@ impl SramCell6T {
         Self {
             node_a_high: initial_bit,
             capacitance: Farads(0.48e-15),
+            rdf_snm_penalty: Volts(0.010),
         }
     }
 
     /// Read the bit out onto bitlines, modeling differential voltage swing,
-    /// unselected cell column sub-threshold leakage noise, and RDF SNM margin loss.
+    /// unselected cell column sub-threshold leakage noise, RDF SNM margin loss, and read disturb.
     pub fn read_bitline(&self, bitline_discharge_time: Seconds) -> Result<bool, ThermoSimError> {
-        let i_cell = 50.0e-6; // 50 µA active cell read current
+        let i_cell = 52.0e-6; // 52 µA active cell read current
         let c_bitline = 100.0e-15; // 100 fF bitline capacitance
         
+        // Effective cell wordline activation pulse width (200 ps nominal)
+        let cell_pulse_width = bitline_discharge_time.0.min(0.20e-9);
+
         // Raw cell differential discharge voltage
-        let raw_delta_v = (i_cell * bitline_discharge_time.0) / c_bitline;
+        let raw_delta_v = (i_cell * cell_pulse_width) / c_bitline;
         
         // Sub-threshold leakage current from unselected cells on the shared bitline column (e.g. 5 nA per unselected cell)
         let i_unselected_leakage = 5.0e-9 * (UNSELECTED_CELLS_PER_COLUMN as f64);
-        let leakage_v_drop = (i_unselected_leakage * bitline_discharge_time.0) / c_bitline;
+        let leakage_v_drop = (i_unselected_leakage * cell_pulse_width) / c_bitline;
         
-        // Random Dopant Fluctuation (RDF) Static Noise Margin (SNM) voltage penalty (~10 mV)
-        let snm_noise_penalty = 0.010;
+        // Per-cell Random Dopant Fluctuation (RDF) Static Noise Margin (SNM) voltage penalty
+        let snm_noise_penalty = self.rdf_snm_penalty.0;
         
         let net_delta_v = (raw_delta_v - leakage_v_drop - snm_noise_penalty).max(0.0);
 

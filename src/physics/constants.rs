@@ -33,11 +33,17 @@ pub const EPSILON_HFO2: f64 = 25.0;
 /// Calculate the Landauer Minimum Energy required to erase N bits of information at temperature T.
 /// Accounting for finite-time non-equilibrium switching entropy generation at high switching rates.
 pub fn landauer_min_energy(erased_bits: usize, temp: Kelvin) -> Joules {
+    landauer_min_energy_freq(erased_bits, temp, 3.5e9)
+}
+
+/// Calculate Landauer minimum energy with explicit switching frequency dependence.
+pub fn landauer_min_energy_freq(erased_bits: usize, temp: Kelvin, freq_hz: f64) -> Joules {
     let quasistatic_e_per_bit = BOLTZMANN_K * temp.0 * std::f64::consts::LN_2;
-    // Finite-time switching non-equilibrium penalty factor (switching at ~1-10 ps adds ~1.5x entropy dissipation)
-    let finite_time_factor = 1.5;
+    // Finite-time switching penalty factor: scaling with switching frequency
+    let finite_time_factor = 1.0 + (freq_hz * 1.0e-10); // ~1.35x at 3.5 GHz
     Joules(quasistatic_e_per_bit * (erased_bits as f64) * finite_time_factor)
 }
+
 
 /// Verify if a proposed energy allocation satisfies Landauer's Principle
 pub fn check_landauer_limit(

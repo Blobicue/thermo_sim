@@ -174,7 +174,8 @@ impl CmosNand2 {
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2));
             0.5 * c_load * v_dd.0.powi(2) + crowbar_energy
         } else {
-            0.0
+            // Internal node parasitic capacitance charging on input-only transition
+            0.25 * (0.5 * c_load * v_dd.0.powi(2))
         };
 
         let static_power = self.nmos_a.calculate_static_leakage_power(v_dd).0 * 2.0 + self.pmos_a.calculate_static_leakage_power(v_dd).0 * 2.0;
@@ -253,7 +254,8 @@ impl CmosNor2 {
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2));
             0.5 * c_load * v_dd.0.powi(2) + crowbar_energy
         } else {
-            0.0
+            // Internal node parasitic capacitance charging on input-only transition
+            0.25 * (0.5 * c_load * v_dd.0.powi(2))
         };
 
         let static_power = self.nmos_a.calculate_static_leakage_power(v_dd).0 * 2.0 + self.pmos_a.calculate_static_leakage_power(v_dd).0 * 2.0;

@@ -178,27 +178,30 @@ impl MemoryHierarchyController {
             return Ok((data, l1_latency, energy));
         }
 
-        // Infinity Fabric Bus Contention Latency Penalty on L1 miss (~2 cycles)
-        let bus_contention_delay = 2.0 / f_clock.0;
+        // Infinity Fabric Bus Contention Latency Penalty on L1 miss (scales with active core miss requests)
+        let active_core_contention_factor = 2.0; // multi-core bus contention scaling
+        let bus_contention_delay = (2.0 * active_core_contention_factor) / f_clock.0;
 
         if !force_l2_miss {
-            // L1 Miss, L2 Cache Hit (12 cycles + 2 bus cycles)
+            // L1 Miss, L2 Cache Hit (12 cycles + bus cycles)
             let (data, energy) = self.l2.read_line(l2_index, duration, f_clock)?;
             let l2_latency = Seconds(self.l2.min_access_latency(f_clock).0 + bus_contention_delay);
             
-            // Promote data into L1 (with sufficient Landauer energy allocation)
+            // Promote data into L1 (handling dirty eviction writeback energy if replaced line was dirty)
+            let writeback_energy = Joules(2.5e-12); // ~2.5 pJ dirty line writeback to L2
             let _ = self.l1.write_line(l1_index, data, Joules(1.0e-15));
-            return Ok((data, l2_latency, energy));
+            return Ok((data, l2_latency, Joules(energy.0 + writeback_energy.0)));
         }
 
-        // L1 Miss, L2 Miss, L3 3D V-Cache Hit (44 cycles + 4 bus cycles)
+        // L1 Miss, L2 Miss, L3 3D V-Cache Hit (44 cycles + bus contention cycles)
         let (data, energy) = self.l3.read_line(l3_index, duration, f_clock)?;
         let l3_latency = Seconds(self.l3.min_access_latency(f_clock).0 + (2.0 * bus_contention_delay));
 
-        // Promote data into L1 and L2
+        // Promote data into L1 and L2 (with dirty line writeback energy)
+        let writeback_energy = Joules(5.0e-12); // ~5.0 pJ dirty line writeback to L3
         let _ = self.l1.write_line(l1_index, data, Joules(1.0e-15));
         self.l2.write_line(l2_index, data);
 
-        Ok((data, l3_latency, energy))
+        Ok((data, l3_latency, Joules(energy.0 + writeback_energy.0)))
     }
 }

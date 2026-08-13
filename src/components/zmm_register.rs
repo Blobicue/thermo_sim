@@ -35,8 +35,13 @@ impl ZmmRegister512 {
         new_bits: [bool; 512],
         energy_supplied: Joules,
     ) -> Result<(), ThermoSimError> {
-        // Thermodynamically, overwriting a 512-bit register resets state entropy across 512 bits
-        let erased_bits = 512;
+        let mut modified_bits = 0;
+        for i in 0..512 {
+            if self.bits[i] != new_bits[i] {
+                modified_bits += 1;
+            }
+        }
+        let erased_bits = modified_bits.max(1);
 
         // Enforce Landauer's thermodynamic limit
         check_landauer_limit(erased_bits, energy_supplied, self.temp)?;

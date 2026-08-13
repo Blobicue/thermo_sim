@@ -57,7 +57,17 @@ impl MultiCoreProcessor7800X3D {
             step_total_power += p_core.0;
         }
 
-        let power_unit = Watts(step_total_power);
+        let mut power_unit = Watts(step_total_power);
+        
+        // DVFS Thermal Throttling: If package power exceeds 90% of 120W TDP (108W), scale core frequency
+        if power_unit.0 > 108.0 {
+            let throttle_factor = (MAX_PACKAGE_TDP_WATTS / power_unit.0).min(1.0);
+            for core in self.cores.iter_mut() {
+                core.f_clock = Hertz(core.f_clock.0 * throttle_factor);
+            }
+            power_unit = Watts(power_unit.0 * throttle_factor);
+        }
+
         if power_unit.0 > MAX_PACKAGE_TDP_WATTS {
             return Err(ThermoSimError::ThermalBudgetExceeded {
                 dissipated_power: power_unit,

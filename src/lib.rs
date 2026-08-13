@@ -312,10 +312,10 @@ mod tests {
         assert!((lat1.0 - (4.0 / 4.2e9)).abs() < 1.0e-12);
 
         let (_data2, lat2, _e2) = controller.fetch_line(0, 0, 0, true, false, valid_duration, f_clock).unwrap();
-        assert!((lat2.0 - (14.0 / 4.2e9)).abs() < 1.0e-12); // 12 + 2 bus contention cycles
+        assert!((lat2.0 - (16.0 / 4.2e9)).abs() < 1.0e-12); // 12 + 4 bus contention cycles
 
         let (_data3, lat3, _e3) = controller.fetch_line(0, 0, 0, true, true, valid_duration, f_clock).unwrap();
-        assert!((lat3.0 - (48.0 / 4.2e9)).abs() < 1.0e-12); // 44 + 4 bus contention cycles
+        assert!((lat3.0 - (52.0 / 4.2e9)).abs() < 1.0e-12); // 44 + 8 bus contention cycles
     }
 
     #[test]
