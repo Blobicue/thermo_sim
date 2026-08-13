@@ -1,0 +1,387 @@
+//! THERMO_SIM — First-Principles Physics & Thermodynamic Hardware Simulator Engine
+//!
+//! Grounds computation directly in thermodynamics, electromagnetism, and semiconductor physics.
+//! Any assembly, clocking, or memory operation that violates physical law produces a hard refusal error.
+
+pub mod types;
+pub mod physics;
+pub mod components;
+pub mod engine;
+pub mod dag;
+
+pub use types::units::*;
+pub use types::errors::ThermoSimError;
+pub use physics::constants::*;
+pub use components::sram_cell::*;
+pub use components::zmm_register::*;
+pub use components::transistor::*;
+pub use components::cmos_gate::*;
+pub use components::alu_vector::*;
+pub use components::l1_cache::*;
+pub use components::l2_l3_cache::*;
+pub use engine::core_module::*;
+pub use engine::multi_core::*;
+pub use dag::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_landauer_limit_refusal() {
+        let temp = Kelvin(ROOM_TEMP_KELVIN); // 300.15 K
+        let mut reg = ZmmRegister512::new(temp);
+
+        let new_bits = [true; 512]; // Erasing/flipping 512 bits
+        let insufficient_energy = Joules(1.0e-25); // Less than min required
+
+        let result = reg.write_bits(new_bits, insufficient_energy);
+        assert!(
+            matches!(result, Err(ThermoSimError::LandauerLimitViolation { .. })),
+            "Expected Landauer limit refusal on insufficient energy!"
+        );
+    }
+
+    #[test]
+    fn test_landauer_limit_pass() {
+        let temp = Kelvin(ROOM_TEMP_KELVIN);
+        let mut reg = ZmmRegister512::new(temp);
+
+        let new_bits = [true; 512];
+        let sufficient_energy = Joules(1.0e-15); // Well above min required
+
+        let result = reg.write_bits(new_bits, sufficient_energy);
+        assert!(result.is_ok(), "Expected Landauer check to pass with sufficient energy.");
+    }
+
+    #[test]
+    fn test_sense_amplifier_underflow_refusal() {
+        let cell = SramCell6T::new(true);
+        let short_time = Seconds(1.0e-13); // 0.1 ps
+
+        let result = cell.read_bitline(short_time);
+        assert!(
+            matches!(result, Err(ThermoSimError::SenseAmplifierUnderflow { .. })),
+            "Expected sense amplifier underflow refusal when sampled too quickly!"
+        );
+    }
+
+    #[test]
+    fn test_rc_delay_overclock_refusal() {
+        let long_wire = Meters(0.002); // 2 mm interconnect
+        let fast_clock = Seconds(1.0e-12); // 1 ps clock period (1 THz!)
+
+        let result = check_rc_propagation_delay(long_wire, fast_clock);
+        assert!(
+            matches!(result, Err(ThermoSimError::PropagationDelayViolation { .. })),
+            "Expected RC delay propagation refusal on extreme overclock!"
+        );
+    }
+
+    #[test]
+    fn test_boltzmann_tyranny_refusal() {
+        let nmos = ScalableTransistor::new_nmos_5nm();
+        let impossible_swing = 45.0; // 45 mV/dec
+
+        let result = nmos.verify_boltzmann_tyranny(impossible_swing);
+        assert!(
+            matches!(result, Err(ThermoSimError::BoltzmannTyrannyViolation { .. })),
+            "Expected Boltzmann tyranny refusal for sub-threshold swing < 60 mV/dec!"
+        );
+    }
+
+    #[test]
+    fn test_dielectric_breakdown_refusal() {
+        let nmos = ScalableTransistor::new_nmos_5nm();
+        let excessive_vgs = Volts(2.5);
+
+        let result = nmos.verify_dielectric_breakdown(excessive_vgs);
+        assert!(
+            matches!(result, Err(ThermoSimError::DielectricBreakdown { .. })),
+            "Expected dielectric breakdown refusal for oxide field > 1e7 V/cm!"
+        );
+    }
+
+    #[test]
+    fn test_insufficient_gate_drive_refusal() {
+        let nmos = ScalableTransistor::new_nmos_5nm(); // V_th = 0.35 V
+        let low_vgs = Volts(0.20); // 0.20 V <= 0.35 V
+
+        let result = nmos.calculate_saturation_drain_current(low_vgs);
+        assert!(
+            matches!(result, Err(ThermoSimError::InsufficientGateDrive { .. })),
+            "Expected insufficient gate drive refusal when V_gs <= V_th!"
+        );
+    }
+
+    #[test]
+    fn test_transistor_switching_timeout_refusal() {
+        let nmos = ScalableTransistor::new_nmos_5nm();
+        let v_dd = Volts(1.10);
+        let ultrafast_pulse = Seconds(1.0e-15);
+
+        let result = nmos.switch_gate(v_dd, ultrafast_pulse);
+        assert!(
+            matches!(result, Err(ThermoSimError::TransistorSwitchingTimeout { .. })),
+            "Expected switching timeout refusal when pulse is faster than intrinsic gate delay!"
+        );
+    }
+
+    #[test]
+    fn test_transistor_5nm_nmos_pass() {
+        let nmos = ScalableTransistor::new_nmos_5nm();
+        let v_dd = Volts(1.10);
+        let valid_pulse = Seconds(1.0e-11);
+
+        let intrinsic_delay = nmos.calculate_intrinsic_switching_delay(v_dd).unwrap();
+        assert!(intrinsic_delay.0 > 0.0 && intrinsic_delay.0 < 1.0e-12, "Intrinsic gate delay should be sub-picosecond for 5nm FinFET!");
+
+        let energy_result = nmos.switch_gate(v_dd, valid_pulse);
+        assert!(energy_result.is_ok(), "Expected valid 5nm FinFET gate switch to pass.");
+    }
+
+    #[test]
+    fn test_cmos_inverter_truth_table_pass() {
+        let inv = CmosInverter::new();
+        let v_dd = Volts(1.10);
+        let pulse = Seconds(1.0e-11);
+
+        let (out_low, e1) = inv.evaluate(true, v_dd, 4, pulse).unwrap();
+        assert_eq!(out_low, false);
+        assert!(e1.0 > 0.0);
+
+        let (out_high, e2) = inv.evaluate(false, v_dd, 4, pulse).unwrap();
+        assert_eq!(out_high, true);
+        assert!(e2.0 > 0.0);
+    }
+
+    #[test]
+    fn test_cmos_nand2_truth_table_pass() {
+        let nand = CmosNand2::new();
+        let v_dd = Volts(1.10);
+        let pulse = Seconds(1.0e-11);
+
+        assert_eq!(nand.evaluate(false, false, v_dd, 2, pulse).unwrap().0, true);
+        assert_eq!(nand.evaluate(true, false, v_dd, 2, pulse).unwrap().0, true);
+        assert_eq!(nand.evaluate(false, true, v_dd, 2, pulse).unwrap().0, true);
+        assert_eq!(nand.evaluate(true, true, v_dd, 2, pulse).unwrap().0, false);
+    }
+
+    #[test]
+    fn test_cmos_nor2_truth_table_pass() {
+        let nor = CmosNor2::new();
+        let v_dd = Volts(1.10);
+        let pulse = Seconds(1.0e-11);
+
+        assert_eq!(nor.evaluate(false, false, v_dd, 2, pulse).unwrap().0, true);
+        assert_eq!(nor.evaluate(true, false, v_dd, 2, pulse).unwrap().0, false);
+        assert_eq!(nor.evaluate(false, true, v_dd, 2, pulse).unwrap().0, false);
+        assert_eq!(nor.evaluate(true, true, v_dd, 2, pulse).unwrap().0, false);
+    }
+
+    #[test]
+    fn test_cmos_fan_out_overload_refusal() {
+        let inv = CmosInverter::new();
+        let v_dd = Volts(1.10);
+        let pulse = Seconds(1.0e-11);
+        let excessive_fan_out = 24;
+
+        let result = inv.evaluate(true, v_dd, excessive_fan_out, pulse);
+        assert!(
+            matches!(result, Err(ThermoSimError::FanOutOverload { .. })),
+            "Expected fan-out overload refusal when fan-out > 16!"
+        );
+    }
+
+    #[test]
+    fn test_vpand512_execution_pass() {
+        let alu = VpAlu512::new();
+        let temp = Kelvin(ROOM_TEMP_KELVIN);
+
+        let mut reg_a = ZmmRegister512::new(temp);
+        let mut reg_b = ZmmRegister512::new(temp);
+
+        reg_a.bits = [true; 512];
+        reg_b.bits = [false; 512];
+        reg_b.bits[0] = true;
+        reg_b.bits[511] = true;
+
+        let v_dd = Volts(1.10);
+        let f_clock = Hertz(4.2e9);
+
+        let (out_zmm, energy, power) = alu.execute_vpand(&reg_a, &reg_b, v_dd, f_clock).unwrap();
+
+        assert_eq!(out_zmm.bits[0], true);
+        assert_eq!(out_zmm.bits[1], false);
+        assert_eq!(out_zmm.bits[511], true);
+        assert!(energy.0 > 0.0);
+        assert!(power.0 > 0.0 && power.0 <= 120.0);
+    }
+
+    #[test]
+    fn test_vpxor512_execution_pass() {
+        let alu = VpAlu512::new();
+        let temp = Kelvin(ROOM_TEMP_KELVIN);
+
+        let mut reg_a = ZmmRegister512::new(temp);
+        let mut reg_b = ZmmRegister512::new(temp);
+
+        reg_a.bits = [true; 512];
+        reg_b.bits = [true; 512];
+        reg_b.bits[0] = false;
+
+        let v_dd = Volts(1.10);
+        let f_clock = Hertz(4.2e9);
+
+        let (out_zmm, _energy, _power) = alu.execute_vpxor(&reg_a, &reg_b, v_dd, f_clock).unwrap();
+
+        assert_eq!(out_zmm.bits[0], true);
+        assert_eq!(out_zmm.bits[1], false);
+    }
+
+    #[test]
+    fn test_thermal_budget_exceeded_refusal() {
+        let alu = VpAlu512::new();
+        let excessive_power = Watts(150.0);
+
+        let result = alu.verify_thermal_budget(excessive_power);
+        assert!(
+            matches!(result, Err(ThermoSimError::ThermalBudgetExceeded { .. })),
+            "Expected thermal budget exceeded refusal on 150 W power dissipation!"
+        );
+    }
+
+    #[test]
+    fn test_l1_cache_read_write_pass() {
+        let mut l1 = L1DataCache32K::new();
+        let f_clock = Hertz(4.2e9);
+
+        let mut test_data = [false; 512];
+        test_data[0] = true;
+        test_data[255] = true;
+        test_data[511] = true;
+
+        let write_energy = Joules(1.0e-15);
+        l1.write_line(42, test_data, write_energy).unwrap();
+
+        let read_duration = Seconds(1.0e-9);
+        let (read_bits, read_energy) = l1.read_line(42, read_duration, f_clock).unwrap();
+
+        assert_eq!(read_bits[0], true);
+        assert_eq!(read_bits[1], false);
+        assert_eq!(read_bits[255], true);
+        assert_eq!(read_bits[511], true);
+        assert!(read_energy.0 > 0.0);
+    }
+
+    #[test]
+    fn test_l1_cache_read_timeout_refusal() {
+        let l1 = L1DataCache32K::new();
+        let f_clock = Hertz(4.2e9);
+
+        let ultrafast_read = Seconds(1.0e-11);
+
+        let result = l1.read_line(0, ultrafast_read, f_clock);
+        assert!(
+            matches!(result, Err(ThermoSimError::CacheReadTimeout { .. })),
+            "Expected cache read timeout refusal when sampled faster than 4-cycle latency!"
+        );
+    }
+
+    #[test]
+    fn test_l1_cache_out_of_bounds_refusal() {
+        let l1 = L1DataCache32K::new();
+        let f_clock = Hertz(4.2e9);
+        let read_duration = Seconds(1.0e-9);
+        let invalid_index = 512;
+
+        let result = l1.read_line(invalid_index, read_duration, f_clock);
+        assert!(
+            matches!(result, Err(ThermoSimError::CacheLineOutOfBounds { .. })),
+            "Expected cache line out of bounds refusal when index >= 512!"
+        );
+    }
+
+    #[test]
+    fn test_memory_hierarchy_controller_hits_pass() {
+        let mut controller = MemoryHierarchyController::new();
+        let f_clock = Hertz(4.2e9);
+        let valid_duration = Seconds(2.0e-8);
+
+        let (_data1, lat1, _e1) = controller.fetch_line(0, 0, 0, false, false, valid_duration, f_clock).unwrap();
+        assert!((lat1.0 - (4.0 / 4.2e9)).abs() < 1.0e-12);
+
+        let (_data2, lat2, _e2) = controller.fetch_line(0, 0, 0, true, false, valid_duration, f_clock).unwrap();
+        assert!((lat2.0 - (14.0 / 4.2e9)).abs() < 1.0e-12); // 12 + 2 bus contention cycles
+
+        let (_data3, lat3, _e3) = controller.fetch_line(0, 0, 0, true, true, valid_duration, f_clock).unwrap();
+        assert!((lat3.0 - (48.0 / 4.2e9)).abs() < 1.0e-12); // 44 + 4 bus contention cycles
+    }
+
+    #[test]
+    fn test_core_module_7800x3d_execution_pass() {
+        let mut core = CoreModule7800X3D::new();
+
+        core.zmm_registers[0].bits = [true; 512];
+        core.zmm_registers[1].bits = [false; 512];
+        core.zmm_registers[1].bits[0] = true;
+
+        let (step_energy, step_power) = core.execute_bitplane_step().unwrap();
+
+        assert!(step_energy.0 > 0.0);
+        assert!(step_power.0 > 0.0 && step_power.0 <= 120.0);
+        assert_eq!(core.executed_cycles, 3);
+    }
+
+    #[test]
+    fn test_multicore_processor_7800x3d_execution_pass() {
+        let mut processor = MultiCoreProcessor7800X3D::new();
+
+        let (total_energy, total_power) = processor.execute_parallel_step().unwrap();
+
+        assert!(total_energy.0 > 0.0);
+        assert!(total_power.0 > 0.0 && total_power.0 <= 120.0);
+        assert_eq!(processor.total_executed_cycles, 3);
+    }
+
+    #[test]
+    fn test_physics_dag_topological_sort_pass() {
+        let dag = PhysicsDag::new();
+        let sorted = dag.topological_sort().unwrap();
+
+        assert_eq!(sorted.len(), 21);
+        assert_eq!(sorted[0].level(), DagLevel::Level0Physics);
+    }
+
+    #[test]
+    fn test_physics_dag_transitive_validation_pass() {
+        let dag = PhysicsDag::new();
+        let compiler_target = DagNodeId::Compiler501BitSlicePipelineRouter;
+
+        let result = dag.validate_node_transitive(&compiler_target);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_physics_dag_invalidation_cascade_refusal() {
+        let mut dag = PhysicsDag::new();
+
+        dag.invalidate_node_and_dependents(&DagNodeId::Phys001LandauerLimit);
+
+        let compiler_target = DagNodeId::Compiler501BitSlicePipelineRouter;
+        let result = dag.validate_node_transitive(&compiler_target);
+
+        assert!(
+            matches!(result, Err(ThermoSimError::DagDependencyViolation { .. })),
+            "Expected DAG contract refusal when Level 0 Landauer limit is invalidated!"
+        );
+    }
+
+    #[test]
+    fn test_secondary_semantic_dag_topological_sort_pass() {
+        let semantic_dag = SemanticDag::new();
+        let sorted = semantic_dag.topological_sort().unwrap();
+
+        assert_eq!(sorted.len(), 7, "Secondary Semantic DAG must contain exactly 7 semantic concepts!");
+    }
+}
