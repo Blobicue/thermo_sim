@@ -384,4 +384,27 @@ mod tests {
 
         assert_eq!(sorted.len(), 7, "Secondary Semantic DAG must contain exactly 7 semantic concepts!");
     }
+
+    #[test]
+    fn test_clock_cycle_engine_program_execution() {
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+
+        let mut engine = ClockCycleEngine::new();
+
+        let prog = ThermoProgram::new("Vector Benchmark Program", vec![
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
+            ThermoInstruction::new(ThermoOpcode::LoadL2 { dest_reg: 1, cache_line_idx: 1 }),
+            ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 2, cache_line_idx: 2 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ]);
+
+        let report = engine.run_program(&prog).unwrap();
+
+        assert_eq!(report.executed_instructions_count, 4);
+        assert_eq!(report.total_executed_cycles, 25); // 4 + 16 + 1 + 4 = 25 cycles
+        assert!(report.total_energy_joules > 0.0);
+        assert!(report.average_power_watts > 0.0);
+    }
 }

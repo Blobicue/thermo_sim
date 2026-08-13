@@ -1,0 +1,215 @@
+//! Cycle-Discrete CPU Clock Stepper & Program Execution Engine
+//!
+//! Forces all processor, memory, and physical transistor operations to be evaluated
+//! relative to a single indivisible CPU clock cycle (tau_cycle = 1 / f_clock).
+
+use crate::types::units::*;
+use crate::types::errors::ThermoSimError;
+use crate::engine::multi_core::*;
+use crate::engine::isa::*;
+
+#[derive(Debug, Clone)]
+pub struct CycleExecutionTelemetry {
+    pub current_cycle: u64,
+    pub elapsed_time_ps: f64,
+    pub current_pc: usize,
+    pub active_instruction: String,
+    pub total_energy_joules: f64,
+    pub current_power_watts: f64,
+    pub core_temperature_k: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExecutionReport {
+    pub program_name: String,
+    pub total_executed_cycles: u64,
+    pub total_elapsed_time_ns: f64,
+    pub total_energy_joules: f64,
+    pub average_power_watts: f64,
+    pub peak_temperature_k: f64,
+    pub executed_instructions_count: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct ClockCycleEngine {
+    pub processor: MultiCoreProcessor7800X3D,
+    pub current_cycle: u64,
+    pub current_time: Seconds,
+    pub pc: usize,
+    pub stall_cycles_remaining: u64,
+    pub current_instruction: Option<ThermoInstruction>,
+}
+
+impl Default for ClockCycleEngine {
+    fn default() -> Self {
+        Self {
+            processor: MultiCoreProcessor7800X3D::new(),
+            current_cycle: 0,
+            current_time: Seconds(0.0),
+            pc: 0,
+            stall_cycles_remaining: 0,
+            current_instruction: None,
+        }
+    }
+}
+
+impl ClockCycleEngine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Return single clock cycle duration tau_cycle = 1 / f_clock (Seconds)
+    pub fn cycle_duration(&self) -> Seconds {
+        let f_clock = self.processor.cores[0].f_clock;
+        Seconds(1.0 / f_clock.0)
+    }
+
+    /// Advance simulation by EXACTLY 1 CPU Clock Cycle (atomic iteration unit)
+    pub fn step_one_cycle(&mut self) -> Result<CycleExecutionTelemetry, ThermoSimError> {
+        let tau_cycle = self.cycle_duration();
+        self.current_cycle += 1;
+        self.current_time = Seconds(self.current_time.0 + tau_cycle.0);
+
+        // Calculate single-cycle static leakage energy across all 8 physical cores
+        let mut cycle_static_power = 0.0;
+        for core in &self.processor.cores {
+            cycle_static_power += core.calculate_core_static_leakage_power().0;
+        }
+
+        let mut cycle_dynamic_energy = 0.0;
+
+        // If pipeline is currently stalled (e.g. waiting for L1/L2/L3 cache miss completion)
+        if self.stall_cycles_remaining > 0 {
+            self.stall_cycles_remaining -= 1;
+        } else if let Some(instr) = self.current_instruction.clone() {
+            // Execute instruction state transition logic
+            match instr.opcode {
+                ThermoOpcode::VecAnd { dest_reg, src1_reg, src2_reg } => {
+                    let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
+                    let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpand(
+                        &r1, &r2, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecXor { dest_reg, src1_reg, src2_reg } => {
+                    let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
+                    let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpxor(
+                        &r1, &r2, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecOr { dest_reg, src1_reg, src2_reg } => {
+                    let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
+                    let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpor(
+                        &r1, &r2, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::LoadL1 { dest_reg, cache_line_idx } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
+                        cache_line_idx, 0, 0, false, false, Seconds(1.0e-8), f_clock,
+                    )?;
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::LoadL2 { dest_reg, cache_line_idx } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
+                        cache_line_idx, cache_line_idx, 0, true, false, Seconds(1.0e-8), f_clock,
+                    )?;
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::LoadL3 { dest_reg, cache_line_idx } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
+                        cache_line_idx, cache_line_idx, cache_line_idx, true, true, Seconds(1.0e-8), f_clock,
+                    )?;
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::StoreL1 { src_reg, cache_line_idx } => {
+                    let data = self.processor.cores[0].zmm_registers[src_reg].bits;
+                    let _ = self.processor.cores[0].memory.l1.write_line(cache_line_idx, data, Joules(1.0e-15));
+                    cycle_dynamic_energy += 1.0e-15;
+                }
+                ThermoOpcode::Jnz { reg, target_pc } => {
+                    let has_true = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);
+                    if has_true {
+                        self.pc = target_pc;
+                    }
+                }
+                ThermoOpcode::Nop | ThermoOpcode::Halt => {}
+            }
+
+            self.current_instruction = None;
+        }
+
+        let cycle_energy = cycle_dynamic_energy + (cycle_static_power * tau_cycle.0);
+        let cycle_power = cycle_energy / tau_cycle.0;
+
+        self.processor.aggregate_energy_joules += cycle_energy;
+
+        Ok(CycleExecutionTelemetry {
+            current_cycle: self.current_cycle,
+            elapsed_time_ps: self.current_time.0 * 1.0e12,
+            current_pc: self.pc,
+            active_instruction: format!("{:?}", self.current_instruction),
+            total_energy_joules: self.processor.aggregate_energy_joules,
+            current_power_watts: cycle_power,
+            core_temperature_k: self.processor.cores[0].temp.0,
+        })
+    }
+
+    /// Execute a custom `ThermoProgram` cycle-by-cycle to completion
+    pub fn run_program(&mut self, program: &ThermoProgram) -> Result<ExecutionReport, ThermoSimError> {
+        self.pc = 0;
+        let mut executed_instr_count = 0;
+
+        while self.pc < program.instructions.len() {
+            let instr = program.instructions[self.pc].clone();
+            if instr.opcode == ThermoOpcode::Halt {
+                break;
+            }
+
+            let latency = instr.execution_latency_cycles();
+            self.current_instruction = Some(instr.clone());
+            self.stall_cycles_remaining = latency.saturating_sub(1);
+
+            // Step forward clock cycles during instruction latency & cache miss stalls
+            for _ in 0..latency {
+                self.step_one_cycle()?;
+            }
+
+            executed_instr_count += 1;
+
+            // Advance program counter if not modified by branch Jnz
+            if match instr.opcode { ThermoOpcode::Jnz { .. } => false, _ => true } {
+                self.pc += 1;
+            }
+        }
+
+        let avg_power = if self.current_time.0 > 0.0 {
+            self.processor.aggregate_energy_joules / self.current_time.0
+        } else {
+            0.0
+        };
+
+        Ok(ExecutionReport {
+            program_name: program.name.clone(),
+            total_executed_cycles: self.current_cycle,
+            total_elapsed_time_ns: self.current_time.0 * 1.0e9,
+            total_energy_joules: self.processor.aggregate_energy_joules,
+            average_power_watts: avg_power,
+            peak_temperature_k: self.processor.cores[0].temp.0,
+            executed_instructions_count: executed_instr_count,
+        })
+    }
+}
