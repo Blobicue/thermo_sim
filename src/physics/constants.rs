@@ -81,8 +81,9 @@ pub fn check_rc_propagation_delay(
 ) -> Result<(), ThermoSimError> {
     let length_mm = length.0 * 1000.0;
     
-    // High-frequency skin-effect resistance multiplier at GHz range (~1.25x)
-    let skin_effect_mult = 1.25;
+    // High-frequency skin-effect resistance scaling R(f) ~ R_0 * (1 + 0.15 * sqrt(f_GHz))
+    let freq_ghz = (1.0 / clock_period.0.max(1.0e-13)) / 1.0e9;
+    let skin_effect_mult = 1.0 + 0.15 * freq_ghz.sqrt();
     let r_wire = 100.0 * length_mm * skin_effect_mult; // Ohms
     let c_wire = 0.2e-12 * length_mm; // Farads
     

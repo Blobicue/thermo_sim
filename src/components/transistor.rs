@@ -222,12 +222,21 @@ impl ScalableTransistor {
     }
 
 
-    /// Calculate Intrinsic Gate Switching Delay: tau_gate = (C_gate * V_DD) / I_ds_sat
-    pub fn calculate_intrinsic_switching_delay(&self, v_dd: Volts) -> Result<Seconds, ThermoSimError> {
+    /// Calculate Dynamic Switching Capacitance including Miller Effect C_gd amplification: C_eff = C_gate + (1 + A_v) * C_gd
+    pub fn total_effective_switching_capacitance(&self) -> Farads {
         let c_gate = self.total_gate_capacitance().0;
+        let c_gd_overlap = 0.20 * c_gate; // 20% gate-drain overlap capacitance
+        let voltage_gain_av = 5.0; // Typical 5nm FinFET inverter stage voltage gain
+        let c_miller = (1.0 + voltage_gain_av) * c_gd_overlap;
+        Farads(c_gate + c_miller)
+    }
+
+    /// Calculate Intrinsic Gate Switching Delay: tau_gate = (C_eff * V_DD) / I_ds_sat
+    pub fn calculate_intrinsic_switching_delay(&self, v_dd: Volts) -> Result<Seconds, ThermoSimError> {
+        let c_eff = self.total_effective_switching_capacitance().0;
         let i_ds_sat = self.calculate_saturation_drain_current(v_dd)?;
 
-        let tau = (c_gate * v_dd.0) / i_ds_sat;
+        let tau = (c_eff * v_dd.0) / i_ds_sat;
         Ok(Seconds(tau))
     }
 
@@ -242,9 +251,9 @@ impl ScalableTransistor {
             });
         }
 
-        // Dynamic Switching Energy: E_dynamic = 0.5 * C_gate * V_DD^2
-        let c_gate = self.total_gate_capacitance().0;
-        let e_dynamic = Joules(0.5 * c_gate * v_dd.0.powi(2));
+        // Dynamic Switching Energy: E_dynamic = 0.5 * C_eff * V_DD^2
+        let c_eff = self.total_effective_switching_capacitance().0;
+        let e_dynamic = Joules(0.5 * c_eff * v_dd.0.powi(2));
 
         Ok(e_dynamic)
     }

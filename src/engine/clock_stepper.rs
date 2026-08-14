@@ -42,6 +42,8 @@ pub struct ClockCycleEngine {
     pub clock_skew_ps: f64,
     /// Clock phase jitter noise (picoseconds) - e.g. 2.5 ps
     pub phase_jitter_ps: f64,
+    /// Dynamic 2-bit saturating counter branch target buffer (BTB): Map<PC, State (00..11)>
+    pub branch_predictor_2bit: std::collections::HashMap<usize, u8>,
 }
 
 impl Default for ClockCycleEngine {
@@ -55,6 +57,7 @@ impl Default for ClockCycleEngine {
             current_instruction: None,
             clock_skew_ps: 15.0,
             phase_jitter_ps: 2.5,
+            branch_predictor_2bit: std::collections::HashMap::new(),
         }
     }
 }
@@ -218,11 +221,23 @@ impl ClockCycleEngine {
                 _ => 0,
             };
 
-            // Branch Prediction logic: predict taken for backward branches, not-taken for forward branches
+            // Dynamic 2-bit Saturating Counter Branch Target Buffer (BTB) prediction & state machine update
             let is_branch_mispredicted = match &instr.opcode {
                 ThermoOpcode::Jnz { reg, target_pc } => {
                     let branch_taken = self.processor.cores[0].zmm_registers[*reg].bits.iter().any(|&b| b);
-                    let predict_taken = *target_pc <= self.pc;
+                    let current_pc = self.pc;
+                    let predictor_state = self.branch_predictor_2bit.entry(current_pc).or_insert_with(|| {
+                        if *target_pc <= current_pc { 2 } else { 1 } // Default: 10 (Weakly Taken) for loops, 01 (Weakly Not-Taken) for forward
+                    });
+                    let predict_taken = *predictor_state >= 2;
+
+                    // Update 2-bit saturating counter state: 00 <-> 01 <-> 10 <-> 11
+                    if branch_taken {
+                        *predictor_state = (*predictor_state + 1).min(3);
+                    } else {
+                        *predictor_state = predictor_state.saturating_sub(1);
+                    }
+
                     branch_taken != predict_taken
                 }
                 _ => false,
