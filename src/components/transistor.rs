@@ -45,6 +45,8 @@ pub struct ScalableTransistor {
     pub mobility: f64,
     /// Operating Temperature (Kelvin)
     pub temp: Kelvin,
+    /// Dynamic operating lifetime accumulation (nanoseconds)
+    pub elapsed_lifetime_ns: f64,
 }
 
 impl ScalableTransistor {
@@ -58,6 +60,7 @@ impl ScalableTransistor {
             v_th: Volts(0.35),        // 0.35 V threshold
             mobility: 0.04,           // electron mobility
             temp: Kelvin(ROOM_TEMP_KELVIN),
+            elapsed_lifetime_ns: 100.0,
         }
     }
 
@@ -71,6 +74,7 @@ impl ScalableTransistor {
             v_th: Volts(0.35),
             mobility: 0.015,          // hole mobility is lower
             temp: Kelvin(ROOM_TEMP_KELVIN),
+            elapsed_lifetime_ns: 100.0,
         }
     }
 
@@ -135,8 +139,8 @@ impl ScalableTransistor {
     pub fn calculate_saturation_drain_current_ds(&self, v_gs: Volts, v_ds: Volts) -> Result<f64, ThermoSimError> {
         self.verify_dielectric_breakdown(v_gs)?;
 
-        // Effective V_th with Drain-Induced Barrier Lowering (DIBL) at V_ds
-        let bti_drift = self.calculate_bti_threshold_drift(100.0).0;
+        // Effective V_th with Drain-Induced Barrier Lowering (DIBL) at V_ds and dynamic BTI aging
+        let bti_drift = self.calculate_bti_threshold_drift(self.elapsed_lifetime_ns).0;
         let v_th_eff = (self.v_th.0 + bti_drift - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
 
         if v_gs.0 < v_th_eff {
@@ -171,7 +175,7 @@ impl ScalableTransistor {
     pub fn calculate_subthreshold_leakage_current(&self, v_ds: Volts) -> f64 {
         let n = self.subthreshold_swing_factor_n();
         let v_t = (BOLTZMANN_K * self.temp.0) / ELEMENTARY_CHARGE;
-        let bti_drift = self.calculate_bti_threshold_drift(100.0).0;
+        let bti_drift = self.calculate_bti_threshold_drift(self.elapsed_lifetime_ns).0;
         let v_th_eff = (self.v_th.0 + bti_drift - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
         
         let i_0 = 1.0e-7 * (self.width.0 / self.length.0); // reference sub-threshold current
