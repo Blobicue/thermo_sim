@@ -147,6 +147,7 @@ impl ClockCycleEngine {
                 ThermoOpcode::StoreL1 { src_reg, cache_line_idx } => {
                     let data = self.processor.cores[0].zmm_registers[src_reg].bits;
                     let _ = self.processor.cores[0].memory.l1.write_line(cache_line_idx, data, Joules(1.0e-15));
+                    self.processor.broadcast_invalidation(0, cache_line_idx);
                     cycle_dynamic_energy += 1.0e-15;
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
