@@ -68,6 +68,7 @@ impl L2Cache1M {
         line_index: usize,
         read_duration: Seconds,
         f_clock: Hertz,
+        is_shared: bool,
     ) -> Result<([bool; 512], Joules), ThermoSimError> {
         if line_index >= L2_CACHE_LINE_COUNT {
             return Err(ThermoSimError::CacheLineOutOfBounds {
@@ -84,13 +85,16 @@ impl L2Cache1M {
             });
         }
 
-        if self.mesi_states[line_index] == MesiState::Invalid {
-            self.mesi_states[line_index] = MesiState::Exclusive;
+        let current_state = self.mesi_states.get(line_index).cloned().unwrap_or(MesiState::Invalid);
+        if current_state == MesiState::Invalid {
+            let next_state = if is_shared { MesiState::Shared } else { MesiState::Exclusive };
+            self.line_valid[line_index] = true;
+            self.mesi_states[line_index] = next_state;
         }
 
-        let out_bits = self.storage.get(&line_index).cloned().unwrap_or([false; 512]);
-        // L2 Read Energy ~12.5 pJ per line
-        Ok((out_bits, Joules(1.25e-11)))
+        let data = self.storage.get(&line_index).cloned().unwrap_or([false; 512]);
+        let energy = Joules(1.2e-12 * (read_duration.0 * f_clock.0));
+        Ok((data, energy))
     }
 }
 
@@ -201,7 +205,7 @@ impl MemoryHierarchyController {
         if !force_l2_miss {
             // L1 Miss, L2 Cache Hit (12 cycles + bus cycles)
             let is_dirty = self.l2.mesi_states.get(l2_index) == Some(&MesiState::Modified);
-            let (data, energy) = self.l2.read_line(l2_index, duration, f_clock)?;
+            let (data, energy) = self.l2.read_line(l2_index, duration, f_clock, force_l1_miss)?;
             let l2_latency = Seconds(self.l2.min_access_latency(f_clock).0 + bus_contention_delay);
             // Writeback energy only if line was modified (dirty writeback ~2.5 pJ)
             let writeback_energy = if is_dirty { 2.5e-12 } else { 0.0 };

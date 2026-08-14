@@ -195,7 +195,7 @@ impl ClockCycleEngine {
                     let r1 = Some(*src1_reg);
                     let r2 = Some(*src2_reg);
                     if pipeline_write_window[0].is_some() && (pipeline_write_window[0] == r1 || pipeline_write_window[0] == r2) {
-                        1 // 1-cycle stall for EX-stage dependency
+                        2 // 2-cycle stall for EX-stage dependency without forwarding
                     } else if pipeline_write_window[1].is_some() && (pipeline_write_window[1] == r1 || pipeline_write_window[1] == r2) {
                         1 // 1-cycle stall for MEM-stage dependency
                     } else {
@@ -205,6 +205,8 @@ impl ClockCycleEngine {
                 ThermoOpcode::StoreL1 { src_reg, .. } => {
                     let r = Some(*src_reg);
                     if pipeline_write_window[0].is_some() && pipeline_write_window[0] == r {
+                        2
+                    } else if pipeline_write_window[1].is_some() && pipeline_write_window[1] == r {
                         1
                     } else {
                         0
@@ -213,6 +215,8 @@ impl ClockCycleEngine {
                 ThermoOpcode::Jnz { reg: src_reg, .. } => {
                     let r = Some(*src_reg);
                     if pipeline_write_window[0].is_some() && pipeline_write_window[0] == r {
+                        2
+                    } else if pipeline_write_window[1].is_some() && pipeline_write_window[1] == r {
                         1
                     } else {
                         0

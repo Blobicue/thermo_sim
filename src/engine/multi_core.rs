@@ -93,6 +93,16 @@ impl MultiCoreProcessor7800X3D {
         Ok((energy_unit, unthrottled_power))
     }
 
+    /// Broadcast MESI Invalid invalidation to remote cores holding l2_index
+    pub fn broadcast_invalidation(&mut self, writing_core_idx: usize, l2_index: usize) {
+        for (i, core) in self.cores.iter_mut().enumerate() {
+            if i != writing_core_idx && l2_index < L2_CACHE_LINE_COUNT {
+                core.memory.l2.mesi_states[l2_index] = MesiState::Invalid;
+                core.memory.l2.line_valid[l2_index] = false;
+            }
+        }
+    }
+
     /// Get aggregate processor telemetry
     pub fn get_processor_telemetry(&self, current_power: Watts) -> ProcessorTelemetry {
         ProcessorTelemetry {
