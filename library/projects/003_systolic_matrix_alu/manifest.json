@@ -1,0 +1,12 @@
+{
+  "id": "003_systolic_matrix_alu",
+  "name": "512-Bit Systolic Matrix ALU",
+  "description": "Agent-created 512-bit parallel vector adder built from primitive CMOS gates.",
+  "author_agent": "Agent_Antigravity",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 17,
+  "total_energy_pj": 9.4715,
+  "peak_power_watts": 0.0023,
+  "telemetry_sha256": "91b887086ee1cbbedcff9c1c8b36954132534312cce089fea5e5abac51b67952"
+}

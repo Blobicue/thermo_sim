@@ -1,0 +1,12 @@
+{
+  "id": "001_bit_sliced_calculator",
+  "name": "Bit-Sliced 512-Channel Calculator",
+  "description": "512-bit parallel bit-sliced calculator built directly from primitive CMOS logic gates and D Flip-Flops.",
+  "author_agent": "AntigravityTeam",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 34,
+  "total_energy_pj": 55.9757,
+  "peak_power_watts": 0.0069,
+  "telemetry_sha256": "75e62ec5d674c1f9e4afec70d84f5fefc9f2744b35ece0b71e9daef9e6b028ff"
+}

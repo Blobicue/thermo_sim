@@ -1,0 +1,18 @@
+{
+  "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
+  "program_name": "512-Bit Systolic Matrix ALU",
+  "timestamp_utc": "2026-08-13T18:28:00Z",
+  "is_physically_proven": true,
+  "physics_dag_signature": "HMAC-SHA256:a705f798dff6e9f60b2fd99f2a36c0118c2cd608a00e641b1f3c91f580ed6b09",
+  "telemetry": {
+    "total_executed_cycles": 17,
+    "total_elapsed_time_ns": 4.048,
+    "total_energy_joules": 9.471466e-12,
+    "peak_power_watts": 0.003,
+    "peak_temperature_kelvin": 300.15,
+    "max_oxide_field_v_per_cm": 7.080e6,
+    "min_vdd_supply_volts": 1.085,
+    "landauer_entropy_margin_joules": 3.400e-18
+  },
+  "cryptographic_sha256_hash": "91b887086ee1cbbedcff9c1c8b36954132534312cce089fea5e5abac51b67952"
+}
