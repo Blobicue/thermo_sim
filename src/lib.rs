@@ -1916,6 +1916,29 @@ mod tests {
         assert_eq!(receipt.consistency_violations, 0);
         assert!(receipt.snoop_filter_verified);
     }
+
+    #[test]
+    fn test_sc_lean_bridge_machine_checks_formal_theorems() {
+        use crate::formal::sc_lean_bridge::LeanKernelVerifier;
+        use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
+
+        if !LeanKernelVerifier::check_lean_installed() {
+            println!("Lean 4 not available on PATH, skipping test");
+            return;
+        }
+
+        let verifier = LeanKernelVerifier::new();
+        let script = LeanKernelVerifier::generate_clifford_t_fusion_proof("UnitTestCliffordTProof");
+        let receipt = verifier.verify_proof_script(
+            "UnitTestCliffordTProof",
+            &["t_fuse_s", "t_fuse_z", "t_fuse_identity", "t_cancel_inverse", "toffoli_self_inverse", "fredkin_self_inverse"],
+            &script,
+        ).unwrap();
+
+        assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
+        assert!(!receipt.lean_version.is_empty());
+        assert!(!receipt.hmac_seal.is_empty());
+    }
 }
 
 

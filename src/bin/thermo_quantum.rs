@@ -261,24 +261,68 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("  -> Status: {:?} ({} / {} Truth-Table Rows Verified, Mismatches: {})", verilog_receipt.outcome, verilog_receipt.matching_rows, verilog_receipt.total_truth_table_rows_tested, verilog_receipt.mismatch_rows);
 
             // Verifier 4: Multi-Socket Memory & CXL Linearizability Verifier
-            println!("\n[Verifier 4/4] Multi-Socket Memory & CXL Linearizability Verifier...");
+            println!("\n[Verifier 4/5] Multi-Socket Memory & CXL Linearizability Verifier...");
             let mem_receipt = IndependentMemoryLinearizabilityVerifier::verify_memory_linearizability(999, 500)?;
             println!("  -> Status: {:?} ({} / {} Consistent Accesses, Latency Violations: {}, Consistency Violations: {})", mem_receipt.outcome, mem_receipt.consistent_accesses, mem_receipt.total_memory_accesses, mem_receipt.latency_violations, mem_receipt.consistency_violations);
+
+            // Verifier 5: Lean 4 Machine-Checked Interactive Kernel Verifier
+            println!("\n[Verifier 5/5] Lean 4 Interactive Kernel Formal Machine-Checked Proofs...");
+            use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
+            let lean_verifier = LeanKernelVerifier::new();
+            let proof_script = LeanKernelVerifier::generate_clifford_t_fusion_proof("CliffordTFusionProof");
+            let lean_receipt = lean_verifier.verify_proof_script(
+                "CliffordTFusionProof",
+                &["t_fuse_s", "t_fuse_z", "t_fuse_identity", "t_cancel_inverse", "toffoli_self_inverse", "fredkin_self_inverse"],
+                &proof_script,
+            )?;
+            println!("  -> Status: {:?} (Kernel: {}, Theorems: {:?})", lean_receipt.outcome, lean_receipt.lean_version, lean_receipt.theorem_names);
 
             println!("\n========================================================================================================");
             let all_pass = report.is_promoted
                 && jit_receipt.outcome == BenchmarkOutcome::Hold
                 && verilog_receipt.outcome == BenchmarkOutcome::Hold
-                && mem_receipt.outcome == BenchmarkOutcome::Hold;
+                && mem_receipt.outcome == BenchmarkOutcome::Hold
+                && lean_receipt.outcome == BenchmarkOutcome::Hold;
 
             if all_pass {
-                println!("  [+] MASTER AUDIT VERDICT: 100% HOLD ACROSS ALL 4 INDEPENDENT FAIL-CLOSED VERIFIERS");
+                println!("  [+] MASTER AUDIT VERDICT: 100% HOLD ACROSS ALL 5 INDEPENDENT & FORMAL LEAN 4 VERIFIERS");
             } else {
-                println!("  [!] MASTER AUDIT VERDICT: FAILURES / REVERSIBILITY BREAKS DETECTED");
+                println!("  [!] MASTER AUDIT VERDICT: FAILURES / FORMAL PROOF REFUSALS DETECTED");
+            }
+        }
+        "lean-verify" => {
+            use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
+            use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
+
+            println!("[*] Invoking Lean 4 Interactive Theorem Prover Kernel on Clifford+T & Reversible Logic...\n");
+            let lean_verifier = LeanKernelVerifier::new();
+            let proof_script = LeanKernelVerifier::generate_clifford_t_fusion_proof("CliffordTFusionProof");
+            let receipt = lean_verifier.verify_proof_script(
+                "CliffordTFusionProof",
+                &["t_fuse_s", "t_fuse_z", "t_fuse_identity", "t_cancel_inverse", "toffoli_self_inverse", "fredkin_self_inverse"],
+                &proof_script,
+            )?;
+
+            println!("========================================================================================================");
+            println!("                                LEAN 4 FORMAL PROOF RECEIPT                                             ");
+            println!("========================================================================================================");
+            println!("  [+] Proof ID             : {}", receipt.proof_id);
+            println!("  [+] Lean Version         : {}", receipt.lean_version);
+            println!("  [+] Module Path          : {}", receipt.lean_module_path);
+            println!("  [+] Machine-Checked Goals: {:?}", receipt.theorem_names);
+            println!("  [+] Kernel Outcome       : {:?}", receipt.outcome);
+            println!("  [+] Elaboration Time     : {:.2} ms", (receipt.execution_time_micros as f64) / 1000.0);
+            println!("  [+] HMAC Signature Seal  : {}", receipt.hmac_seal);
+            println!("========================================================================================================");
+
+            if receipt.outcome == BenchmarkOutcome::Hold {
+                println!("  [+] 100% Lean 4 Formal Kernel Validation Passed. Zero unproven axioms.");
+            } else {
+                println!("  [!] Proof Refusal by Lean 4 Kernel: {}", receipt.kernel_stderr);
             }
         }
         _ => {
-            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark | optimize-t | ledger | verify-all]");
+            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark | optimize-t | ledger | verify-all | lean-verify]");
         }
     }
 
