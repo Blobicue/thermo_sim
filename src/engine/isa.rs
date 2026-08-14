@@ -104,4 +104,36 @@ impl ThermoProgram {
             instructions,
         }
     }
+
+    pub fn export_to_json(&self) -> String {
+        let mut json = String::new();
+        json.push_str(&format!("{{\n  \"name\": \"{}\",\n  \"instructions\": [\n", self.name));
+        for (i, instr) in self.instructions.iter().enumerate() {
+            let comma = if i + 1 < self.instructions.len() { "," } else { "" };
+            let repr = match &instr.opcode {
+                ThermoOpcode::Nop => "{\"op\":\"Nop\"}".to_string(),
+                ThermoOpcode::VecAnd { dest_reg, src1_reg, src2_reg } => format!("{{\"op\":\"VecAnd\",\"dest\":{},\"src1\":{},\"src2\":{}}}", dest_reg, src1_reg, src2_reg),
+                ThermoOpcode::VecXor { dest_reg, src1_reg, src2_reg } => format!("{{\"op\":\"VecXor\",\"dest\":{},\"src1\":{},\"src2\":{}}}", dest_reg, src1_reg, src2_reg),
+                ThermoOpcode::VecOr { dest_reg, src1_reg, src2_reg } => format!("{{\"op\":\"VecOr\",\"dest\":{},\"src1\":{},\"src2\":{}}}", dest_reg, src1_reg, src2_reg),
+                ThermoOpcode::VecSll { dest_reg, src_reg, shift_bits } => format!("{{\"op\":\"VecSll\",\"dest\":{},\"src\":{},\"shift\":{}}}", dest_reg, src_reg, shift_bits),
+                ThermoOpcode::VecSrl { dest_reg, src_reg, shift_bits } => format!("{{\"op\":\"VecSrl\",\"dest\":{},\"src\":{},\"shift\":{}}}", dest_reg, src_reg, shift_bits),
+                ThermoOpcode::VecFma { dest_reg, src1_reg, src2_reg, src3_reg } => format!("{{\"op\":\"VecFma\",\"dest\":{},\"src1\":{},\"src2\":{},\"src3\":{}}}", dest_reg, src1_reg, src2_reg, src3_reg),
+                ThermoOpcode::VecBlend { dest_reg, src1_reg, src2_reg, mask_reg } => format!("{{\"op\":\"VecBlend\",\"dest\":{},\"src1\":{},\"src2\":{},\"mask\":{}}}", dest_reg, src1_reg, src2_reg, mask_reg),
+                ThermoOpcode::LoadL1 { dest_reg, cache_line_idx } => format!("{{\"op\":\"LoadL1\",\"dest\":{},\"line\":{}}}", dest_reg, cache_line_idx),
+                ThermoOpcode::LoadL2 { dest_reg, cache_line_idx } => format!("{{\"op\":\"LoadL2\",\"dest\":{},\"line\":{}}}", dest_reg, cache_line_idx),
+                ThermoOpcode::LoadL3 { dest_reg, cache_line_idx } => format!("{{\"op\":\"LoadL3\",\"dest\":{},\"line\":{}}}", dest_reg, cache_line_idx),
+                ThermoOpcode::StoreL1 { src_reg, cache_line_idx } => format!("{{\"op\":\"StoreL1\",\"src\":{},\"line\":{}}}", src_reg, cache_line_idx),
+                ThermoOpcode::DramLoad { dest_reg, dram_addr } => format!("{{\"op\":\"DramLoad\",\"dest\":{},\"addr\":{}}}", dest_reg, dram_addr),
+                ThermoOpcode::DramStore { src_reg, dram_addr } => format!("{{\"op\":\"DramStore\",\"src\":{},\"addr\":{}}}", src_reg, dram_addr),
+                ThermoOpcode::NvmeRead { dest_reg, lba } => format!("{{\"op\":\"NvmeRead\",\"dest\":{},\"lba\":{}}}", dest_reg, lba),
+                ThermoOpcode::NvmeWrite { src_reg, lba } => format!("{{\"op\":\"NvmeWrite\",\"src\":{},\"lba\":{}}}", src_reg, lba),
+                ThermoOpcode::GpuMmaFP16 { dest_reg, src1_reg, src2_reg } => format!("{{\"op\":\"GpuMmaFP16\",\"dest\":{},\"src1\":{},\"src2\":{}}}", dest_reg, src1_reg, src2_reg),
+                ThermoOpcode::Jnz { reg, target_pc } => format!("{{\"op\":\"Jnz\",\"reg\":{},\"target\":{}}}", reg, target_pc),
+                ThermoOpcode::Halt => "{\"op\":\"Halt\"}".to_string(),
+            };
+            json.push_str(&format!("    {}{}\n", repr, comma));
+        }
+        json.push_str("  ]\n}");
+        json
+    }
 }

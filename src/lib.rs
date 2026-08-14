@@ -571,4 +571,26 @@ mod tests {
         assert_eq!(report.executed_instructions_count, 3);
         assert!(report.total_executed_cycles > 100_000); // Account for NVMe write delay
     }
+
+    #[test]
+    fn test_project_library_load_program() {
+        use crate::engine::project_library::*;
+        use crate::engine::isa::*;
+
+        let library = ProjectLibraryManager::new("test_library_dir");
+        let prog = ThermoProgram::new(
+            "Test Dynamic Load",
+            vec![
+                ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ],
+        );
+
+        let meta = library.register_project("999_test_proj", "Test Dynamic Load", "Desc", "Agent", &prog).unwrap();
+        assert_eq!(meta.id, "999_test_proj");
+
+        let loaded_prog = library.load_program("999_test_proj").unwrap();
+        assert_eq!(loaded_prog.name, "Test Dynamic Load");
+        let _ = std::fs::remove_dir_all("test_library_dir");
+    }
 }

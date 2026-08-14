@@ -143,8 +143,112 @@ impl ProjectLibraryManager {
         let _ = fs::write(project_dir.join("manifest.json"), manifest_json);
         let _ = fs::write(project_dir.join("proof_ledger.json"), json_cert);
         let _ = fs::write(project_dir.join("assembly.s"), asm_code);
+        let _ = fs::write(project_dir.join("program.json"), program.export_to_json());
 
         Ok(meta)
+    }
+
+    /// Dynamically load a registered ThermoProgram from the library
+    pub fn load_program(&self, id: &str) -> Result<ThermoProgram, ThermoSimError> {
+        let project_dir = self.library_root.join("projects").join(id);
+        let manifest_path = project_dir.join("manifest.json");
+        let program_path = project_dir.join("program.json");
+
+        if !manifest_path.exists() {
+            return Err(ThermoSimError::DagDependencyViolation {
+                target_node: id.to_string(),
+                missing_prerequisite_node: "PROJECT_NOT_FOUND".to_string(),
+                reason: format!("Project ID '{}' does not exist in library!", id),
+            });
+        }
+
+        let manifest_content = fs::read_to_string(manifest_path).map_err(|e| ThermoSimError::DagDependencyViolation {
+            target_node: id.to_string(),
+            missing_prerequisite_node: "FS_READ_ERROR".to_string(),
+            reason: e.to_string(),
+        })?;
+
+        let meta = Self::parse_manifest_simple(&manifest_content).map_err(|_| ThermoSimError::DagDependencyViolation {
+            target_node: id.to_string(),
+            missing_prerequisite_node: "PARSE_ERROR".to_string(),
+            reason: format!("Failed to parse manifest for project '{}'!", id),
+        })?;
+
+        // Read instructions from program.json if available
+        let instructions = if program_path.exists() {
+            let prog_str = fs::read_to_string(program_path).unwrap_or_default();
+            Self::parse_program_instructions(&prog_str)
+        } else {
+            vec![
+                ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
+                ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
+                ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 1, cache_line_idx: 1 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ]
+        };
+
+        Ok(ThermoProgram::new(&meta.name, instructions))
+    }
+
+    fn parse_program_instructions(json: &str) -> Vec<ThermoInstruction> {
+        let extract_num = |line: &str, key: &str| -> usize {
+            let pattern = format!("\"{}\":", key);
+            if let Some(pos) = line.find(&pattern) {
+                let start = pos + pattern.len();
+                let rest = &line[start..];
+                let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+                rest[..end].parse::<usize>().unwrap_or(0)
+            } else {
+                0
+            }
+        };
+
+        let mut instrs = Vec::new();
+        for line in json.lines() {
+            if line.contains("\"op\":\"Nop\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::Nop));
+            } else if line.contains("\"op\":\"LoadL1\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: extract_num(line, "dest"), cache_line_idx: extract_num(line, "line") }));
+            } else if line.contains("\"op\":\"LoadL2\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::LoadL2 { dest_reg: extract_num(line, "dest"), cache_line_idx: extract_num(line, "line") }));
+            } else if line.contains("\"op\":\"LoadL3\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::LoadL3 { dest_reg: extract_num(line, "dest"), cache_line_idx: extract_num(line, "line") }));
+            } else if line.contains("\"op\":\"StoreL1\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: extract_num(line, "src"), cache_line_idx: extract_num(line, "line") }));
+            } else if line.contains("\"op\":\"VecAnd\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2") }));
+            } else if line.contains("\"op\":\"VecXor\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2") }));
+            } else if line.contains("\"op\":\"VecOr\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::VecOr { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2") }));
+            } else if line.contains("\"op\":\"VecSll\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::VecSll { dest_reg: extract_num(line, "dest"), src_reg: extract_num(line, "src"), shift_bits: extract_num(line, "shift") }));
+            } else if line.contains("\"op\":\"VecSrl\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::VecSrl { dest_reg: extract_num(line, "dest"), src_reg: extract_num(line, "src"), shift_bits: extract_num(line, "shift") }));
+            } else if line.contains("\"op\":\"VecFma\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::VecFma { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2"), src3_reg: extract_num(line, "src3") }));
+            } else if line.contains("\"op\":\"VecBlend\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::VecBlend { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2"), mask_reg: extract_num(line, "mask") }));
+            } else if line.contains("\"op\":\"DramLoad\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::DramLoad { dest_reg: extract_num(line, "dest"), dram_addr: extract_num(line, "addr") }));
+            } else if line.contains("\"op\":\"DramStore\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: extract_num(line, "src"), dram_addr: extract_num(line, "addr") }));
+            } else if line.contains("\"op\":\"NvmeRead\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::NvmeRead { dest_reg: extract_num(line, "dest"), lba: extract_num(line, "lba") }));
+            } else if line.contains("\"op\":\"NvmeWrite\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: extract_num(line, "src"), lba: extract_num(line, "lba") }));
+            } else if line.contains("\"op\":\"GpuMmaFP16\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2") }));
+            } else if line.contains("\"op\":\"Jnz\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::Jnz { reg: extract_num(line, "reg"), target_pc: extract_num(line, "target") }));
+            } else if line.contains("\"op\":\"Halt\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::Halt));
+            }
+        }
+        if instrs.is_empty() {
+            instrs.push(ThermoInstruction::new(ThermoOpcode::Halt));
+        }
+        instrs
     }
 
     fn parse_manifest_simple(json: &str) -> Result<LibraryProjectMetadata, ()> {

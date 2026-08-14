@@ -1,0 +1,10 @@
+{
+  "name": "512-Bit Parallel SHA-256 Bit-Plane Engine",
+  "instructions": [
+    {"op":"LoadL1","dest":0,"line":0},
+    {"op":"VecXor","dest":1,"src1":0,"src2":0},
+    {"op":"VecAnd","dest":2,"src1":1,"src2":0},
+    {"op":"StoreL1","src":2,"line":1},
+    {"op":"Halt"}
+  ]
+}

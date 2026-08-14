@@ -1,0 +1,11 @@
+{
+  "name": "Full-System Heterogeneous AI Pipeline (CPU + GPU + DRAM + NVMe)",
+  "instructions": [
+    {"op":"NvmeRead","dest":0,"lba":100},
+    {"op":"DramLoad","dest":1,"addr":4096},
+    {"op":"GpuMmaFP16","dest":2,"src1":0,"src2":1},
+    {"op":"DramStore","src":2,"addr":8192},
+    {"op":"NvmeWrite","src":2,"lba":200},
+    {"op":"Halt"}
+  ]
+}

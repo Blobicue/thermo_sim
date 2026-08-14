@@ -74,16 +74,16 @@ impl NativeBinaryExporter {
                     asm.push_str(&format!("    mov %zmm{}, 0x{:x}(%r8)\n", src_reg, dram_addr));
                 }
                 ThermoOpcode::NvmeRead { dest_reg, lba } => {
-                    asm.push_str(&format!("    // NVMe PCIe 5.0 x4 Read LBA {}\n", lba));
+                    asm.push_str(&format!("    // NVMe PCIe 5.0 x4 DMA Ring Buffer Read LBA {}\n", lba));
                     asm.push_str(&format!("    vmovdqu64 0x{:x}(%r9), %zmm{}\n", lba * 4096, dest_reg));
                 }
                 ThermoOpcode::NvmeWrite { src_reg, lba } => {
-                    asm.push_str(&format!("    // NVMe PCIe 5.0 x4 Write LBA {}\n", lba));
+                    asm.push_str(&format!("    // NVMe PCIe 5.0 x4 DMA Ring Buffer Write LBA {}\n", lba));
                     asm.push_str(&format!("    vmovdqu64 %zmm{}, 0x{:x}(%r9)\n", src_reg, lba * 4096));
                 }
                 ThermoOpcode::GpuMmaFP16 { dest_reg, src1_reg, src2_reg } => {
-                    asm.push_str(&format!("    // GPU Tensor Core 16x16 FP16 MMA\n"));
-                    asm.push_str(&format!("    vfmadd231ps %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
+                    asm.push_str(&format!("    // GPU CUDA/PTX Host Driver Offload: FP16 16x16 Tensor Core MMA\n"));
+                    asm.push_str(&format!("    vfmadd231ph %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
                 }
                 ThermoOpcode::Jnz { reg, target_pc } => {
                     asm.push_str(&format!("    vptestmd %zmm{}, %zmm{}, %k1\n", reg, reg));

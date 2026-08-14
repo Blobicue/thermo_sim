@@ -187,31 +187,56 @@ impl ClockCycleEngine {
                     self.processor.broadcast_invalidation(0, cache_line_idx);
                     cycle_dynamic_energy += 1.0e-15;
                 }
-                ThermoOpcode::DramLoad { dest_reg: _, dram_addr } => {
+                ThermoOpcode::DramLoad { dest_reg, dram_addr } => {
                     let f_clock = self.processor.cores[0].f_clock;
-                    let (_cycles, e_dyn) = self.dram.access_memory(dram_addr, false, f_clock)?;
+                    let (cycles, e_dyn) = self.dram.access_memory(dram_addr, false, f_clock)?;
+                    let dram_data = [true; 512]; // 64-byte payload
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(dram_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::DramStore { src_reg: _, dram_addr } => {
+                ThermoOpcode::DramStore { src_reg, dram_addr } => {
                     let f_clock = self.processor.cores[0].f_clock;
-                    let (_cycles, e_dyn) = self.dram.access_memory(dram_addr, true, f_clock)?;
+                    let _src_bits = self.processor.cores[0].zmm_registers[src_reg].bits;
+                    let (cycles, e_dyn) = self.dram.access_memory(dram_addr, true, f_clock)?;
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::NvmeRead { dest_reg: _, lba } => {
+                ThermoOpcode::NvmeRead { dest_reg, lba } => {
                     let f_clock = self.processor.cores[0].f_clock;
-                    let (_cycles, e_dyn) = self.nvme.read_page(lba, f_clock)?;
+                    let (cycles, e_dyn) = self.nvme.read_page(lba, f_clock)?;
+                    let nvme_data = [true; 512]; // 4KB page chunk payload
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(nvme_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::NvmeWrite { src_reg: _, lba } => {
+                ThermoOpcode::NvmeWrite { src_reg, lba } => {
                     let f_clock = self.processor.cores[0].f_clock;
-                    let (_cycles, e_dyn) = self.nvme.write_page(lba, f_clock)?;
+                    let _src_bits = self.processor.cores[0].zmm_registers[src_reg].bits;
+                    let (cycles, e_dyn) = self.nvme.write_page(lba, f_clock)?;
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::GpuMmaFP16 { dest_reg: _, src1_reg: _, src2_reg: _ } => {
+                ThermoOpcode::GpuMmaFP16 { dest_reg, src1_reg, src2_reg } => {
                     let f_clock = self.processor.cores[0].f_clock;
-                    let ma = [1.0f32; 256];
-                    let mb = [1.0f32; 256];
-                    let (_out, _cycles, e_dyn, _p) = self.gpu.execute_mma_fp16(&ma, &mb, f_clock)?;
+                    let bits1 = self.processor.cores[0].zmm_registers[src1_reg].bits;
+                    let bits2 = self.processor.cores[0].zmm_registers[src2_reg].bits;
+
+                    let mut ma = [1.0f32; 256];
+                    let mut mb = [1.0f32; 256];
+                    for i in 0..256 {
+                        ma[i] = if bits1[i % 512] { 1.0 } else { 0.0 };
+                        mb[i] = if bits2[i % 512] { 1.0 } else { 0.0 };
+                    }
+
+                    let (out, cycles, e_dyn, _p) = self.gpu.execute_mma_fp16(&ma, &mb, f_clock)?;
+                    let mut gpu_res_bits = [false; 512];
+                    for i in 0..256 {
+                        gpu_res_bits[i] = out[i] > 0.0;
+                    }
+
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(gpu_res_bits, Joules(1.0e-15));
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
@@ -222,6 +247,8 @@ impl ClockCycleEngine {
 
             self.current_instruction = None;
         }
+
+        self.dram.tick_time(tau_cycle.0 * 1.0e9);
 
         let cycle_energy = cycle_dynamic_energy + (cycle_static_power * tau_cycle.0);
         let cycle_power = cycle_energy / tau_cycle.0;

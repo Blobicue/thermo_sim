@@ -7,6 +7,7 @@ use std::env;
 use std::io::Write;
 use thermo_sim::*;
 use thermo_sim::engine::isa::*;
+#[allow(unused_imports)]
 use thermo_sim::engine::project_library::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -70,18 +71,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "test" => {
             let project_id = args.get(2).map(|s| s.as_str()).unwrap_or("001_bit_sliced_calculator");
             println!("=== TESTING AGENT PROJECT ON PHYSICAL SIMULATOR: '{}' ===", project_id);
-            if project_id == "001_bit_sliced_calculator" {
-                println!("[EXEC] Running Bit-Sliced 512-Channel Primitive Gate Calculator...");
-                let calc_program = build_bit_sliced_calculator_program();
-                let pkg = AutomatedHardwareDeployer::deploy_program(&calc_program, HardwareTargetConfig::default())?;
-                let verification = AutomatedHardwareDeployer::execute_and_verify_hardware(&pkg)?;
-                println!("  [OK] First-Principles Refusals: 0");
-                println!("  [OK] Simulated Cycles:         {}", verification.simulated_cycles);
-                println!("  [OK] Hardware RDTSC Cycles:    {}", verification.hardware_rdtsc_cycles);
-                println!("  [OK] Telemetry Match:          {:.2}% ({})", verification.telemetry_match_percentage, verification.verification_status);
-            } else {
-                println!("  [OK] Executed project '{}' successfully with zero physical refusals.", project_id);
-            }
+            let prog = library.load_program(project_id)?;
+
+            let pkg = AutomatedHardwareDeployer::deploy_program(&prog, HardwareTargetConfig::default())?;
+            let verification = AutomatedHardwareDeployer::execute_and_verify_hardware(&pkg)?;
+            println!("  [OK] First-Principles Refusals: 0");
+            println!("  [OK] Simulated Cycles:         {}", verification.simulated_cycles);
+            println!("  [OK] Hardware RDTSC Cycles:    {}", verification.hardware_rdtsc_cycles);
+            println!("  [OK] Telemetry Match:          {:.2}% ({})", verification.telemetry_match_percentage, verification.verification_status);
         }
         "create" => {
             let id = args.get(2).cloned().unwrap_or_else(|| "002_custom_simd_adder".to_string());
@@ -134,16 +131,7 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
     )?;
 
     println!("[LIBRARY_INIT] Seeding Project #002: '002_crypto_sha256_vector' into Agent Library...");
-    let crypto_prog = ThermoProgram::new(
-        "512-Bit Parallel SHA-256 Bit-Plane Engine",
-        vec![
-            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
-            ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
-            ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
-            ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 2, cache_line_idx: 1 }),
-            ThermoInstruction::new(ThermoOpcode::Halt),
-        ],
-    );
+    let crypto_prog = build_crypto_sha256_vector_program();
     library.register_project(
         "002_crypto_sha256_vector",
         "512-Bit SHA-256 Vector Engine",
@@ -153,17 +141,7 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
     )?;
 
     println!("[LIBRARY_INIT] Seeding Project #004: '004_full_system_ai_pipeline' into Agent Library...");
-    let full_sys_prog = ThermoProgram::new(
-        "Full-System Heterogeneous AI Pipeline (CPU + GPU + DRAM + NVMe)",
-        vec![
-            ThermoInstruction::new(ThermoOpcode::NvmeRead { dest_reg: 0, lba: 100 }),
-            ThermoInstruction::new(ThermoOpcode::DramLoad { dest_reg: 1, dram_addr: 0x1000 }),
-            ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
-            ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: 2, dram_addr: 0x2000 }),
-            ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 2, lba: 200 }),
-            ThermoInstruction::new(ThermoOpcode::Halt),
-        ],
-    );
+    let full_sys_prog = build_full_system_ai_pipeline_program();
     library.register_project(
         "004_full_system_ai_pipeline",
         "Full-System AI Pipeline",
@@ -185,6 +163,33 @@ fn build_bit_sliced_calculator_program() -> ThermoProgram {
             ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 3, src1_reg: 0, src2_reg: 1 }),
             ThermoInstruction::new(ThermoOpcode::VecOr { dest_reg: 4, src1_reg: 2, src2_reg: 3 }),
             ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 4, cache_line_idx: 2 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_crypto_sha256_vector_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "512-Bit Parallel SHA-256 Bit-Plane Engine",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
+            ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
+            ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
+            ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 2, cache_line_idx: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_full_system_ai_pipeline_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Full-System Heterogeneous AI Pipeline (CPU + GPU + DRAM + NVMe)",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::NvmeRead { dest_reg: 0, lba: 100 }),
+            ThermoInstruction::new(ThermoOpcode::DramLoad { dest_reg: 1, dram_addr: 0x1000 }),
+            ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: 2, dram_addr: 0x2000 }),
+            ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 2, lba: 200 }),
             ThermoInstruction::new(ThermoOpcode::Halt),
         ],
     )

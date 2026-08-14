@@ -1,0 +1,12 @@
+{
+  "name": "Bit-Sliced 512-Channel Primitive Gate Calculator",
+  "instructions": [
+    {"op":"LoadL1","dest":0,"line":0},
+    {"op":"LoadL2","dest":1,"line":1},
+    {"op":"VecXor","dest":2,"src1":0,"src2":1},
+    {"op":"VecAnd","dest":3,"src1":0,"src2":1},
+    {"op":"VecOr","dest":4,"src1":2,"src2":3},
+    {"op":"StoreL1","src":4,"line":2},
+    {"op":"Halt"}
+  ]
+}
