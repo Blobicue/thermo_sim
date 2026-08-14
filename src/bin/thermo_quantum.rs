@@ -269,13 +269,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("\n[Verifier 5/5] Lean 4 Interactive Kernel Formal Machine-Checked Proofs...");
             use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
             let lean_verifier = LeanKernelVerifier::new();
-            let proof_script = LeanKernelVerifier::generate_clifford_t_fusion_proof("CliffordTFusionProof");
+            let proof_script = LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
+            let theorem_list = [
+                "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
+                "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
+                "feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse",
+                "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
+                "xor_involution", "xor_commutative"
+            ];
             let lean_receipt = lean_verifier.verify_proof_script(
-                "CliffordTFusionProof",
-                &["t_fuse_s", "t_fuse_z", "t_fuse_identity", "t_cancel_inverse", "toffoli_self_inverse", "fredkin_self_inverse"],
+                "FrontierProofSuite",
+                &theorem_list,
                 &proof_script,
             )?;
-            println!("  -> Status: {:?} (Kernel: {}, Theorems: {:?})", lean_receipt.outcome, lean_receipt.lean_version, lean_receipt.theorem_names);
+            println!("  -> Status: {:?} (Kernel: {}, Theorems: {} machine-checked)", lean_receipt.outcome, lean_receipt.lean_version, lean_receipt.theorem_names.len());
 
             println!("\n========================================================================================================");
             let all_pass = report.is_promoted
@@ -294,12 +301,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
             use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
 
-            println!("[*] Invoking Lean 4 Interactive Theorem Prover Kernel on Clifford+T & Reversible Logic...\n");
+            println!("[*] Invoking Lean 4 Interactive Theorem Prover Kernel on Full Frontier Suite...\n");
             let lean_verifier = LeanKernelVerifier::new();
-            let proof_script = LeanKernelVerifier::generate_clifford_t_fusion_proof("CliffordTFusionProof");
+            let proof_script = LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
+            let theorem_list = [
+                "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
+                "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
+                "feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse",
+                "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
+                "xor_involution", "xor_commutative"
+            ];
             let receipt = lean_verifier.verify_proof_script(
-                "CliffordTFusionProof",
-                &["t_fuse_s", "t_fuse_z", "t_fuse_identity", "t_cancel_inverse", "toffoli_self_inverse", "fredkin_self_inverse"],
+                "FrontierProofSuite",
+                &theorem_list,
                 &proof_script,
             )?;
 

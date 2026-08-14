@@ -1928,14 +1928,22 @@ mod tests {
         }
 
         let verifier = LeanKernelVerifier::new();
-        let script = LeanKernelVerifier::generate_clifford_t_fusion_proof("UnitTestCliffordTProof");
+        let script = LeanKernelVerifier::generate_frontier_proof_suite("UnitTestFrontierSuite");
+        let theorem_list = [
+            "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
+            "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
+            "feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse",
+            "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
+            "xor_involution", "xor_commutative"
+        ];
         let receipt = verifier.verify_proof_script(
-            "UnitTestCliffordTProof",
-            &["t_fuse_s", "t_fuse_z", "t_fuse_identity", "t_cancel_inverse", "toffoli_self_inverse", "fredkin_self_inverse"],
+            "UnitTestFrontierSuite",
+            &theorem_list,
             &script,
         ).unwrap();
 
         assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
+        assert_eq!(receipt.theorem_names.len(), 18);
         assert!(!receipt.lean_version.is_empty());
         assert!(!receipt.hmac_seal.is_empty());
     }
