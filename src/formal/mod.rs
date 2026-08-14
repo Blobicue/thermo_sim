@@ -11,3 +11,8 @@ pub mod proof_by_simulation;
 pub mod topological_quantum;
 pub mod multi_qubit_topological;
 pub mod topoladder_lang;
+pub mod hybrid_mesh;
+pub mod quantum_vqe;
+pub mod pqc_ledger;
+pub mod photonic_crossbar;
+pub mod quantum_organism;

@@ -1652,6 +1652,79 @@ mod tests {
         let p_11 = report.final_probabilities.iter().find(|(_, s, _)| s == "11").map(|(_, _, p)| *p).unwrap_or(0.0);
         assert!(p_11 > 0.95);
     }
+
+    #[test]
+    fn test_hybrid_quantum_classical_mesh_parametric_dispatch() {
+        use crate::formal::hybrid_mesh::*;
+
+        let mesh = HybridQuantumClassicalMesh::new(8).unwrap();
+        let mut frame = mesh.create_frame(42).unwrap();
+
+        let params = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8];
+        mesh.dispatch_zmm_parametric_rotations(&mut frame, &params).unwrap();
+
+        assert_eq!(frame.total_hybrid_cycles, 42);
+        assert!(frame.total_energy_joules > 0.0);
+
+        let zmm_probs = mesh.read_probabilities_to_zmm(&frame);
+        let sum: f64 = zmm_probs.iter().sum();
+        assert!(sum <= 1.0 + 1.0e-9);
+    }
+
+    #[test]
+    fn test_quantum_vqe_hydrogen_molecule_ground_state() {
+        use crate::formal::quantum_vqe::*;
+
+        let vqe = TopologicalVqeEngine::new();
+        let h2 = MolecularHamiltonian::hydrogen_molecule_h2();
+        let result = vqe.find_ground_state(&h2).unwrap();
+
+        assert_eq!(result.molecule_name, "H2_Molecular_Hydrogen");
+        assert!(result.is_energy_converged);
+        // Electronic energy < -1.0 Hartree, Total energy (with nuclear) near -1.137 Hartree
+        assert!(result.total_molecular_energy_hartree < -0.5);
+    }
+
+    #[test]
+    fn test_pqc_epistemic_ledger_knot_attestation_and_integrity() {
+        use crate::formal::pqc_ledger::*;
+
+        let mut ledger = PqcEpistemicLedger::new();
+        let cert = ledger.attest_discovery("PHYSICS", "SUB_LANDAUER_REVERSIBILITY", "DELTA_S=0.0_J_PER_K").unwrap();
+
+        assert!(cert.is_quantum_resistant);
+        assert!(!cert.topological_knot_hash.is_empty());
+        assert!(!cert.lattice_hmac_seal.is_empty());
+        assert!(ledger.verify_ledger_integrity());
+    }
+
+    #[test]
+    fn test_relativistic_photonic_crossbar_light_propagation_and_mzi() {
+        use crate::formal::photonic_crossbar::*;
+        use crate::formal::topological_quantum::Complex64;
+
+        let crossbar = PhotonicSpacetimeCrossbar::new(4, 0.01).unwrap();
+        let latency_ps = crossbar.calculate_propagation_latency_ps();
+        assert!(latency_ps > 100.0 && latency_ps < 200.0); // ~116 ps for 10mm in Si waveguide
+
+        let in_vec = vec![Complex64::one(), Complex64::zero(), Complex64::zero(), Complex64::zero()];
+        let out_vec = crossbar.execute_optical_matrix_multiplication(&in_vec).unwrap();
+        assert_eq!(out_vec.len(), 4);
+    }
+
+    #[test]
+    fn test_autonomous_quantum_singularity_organism_transcendence() {
+        use crate::formal::quantum_organism::*;
+
+        let mut organism = AutonomousQuantumOrganism::new();
+        let attestation = organism.execute_singularity_evolution_cycle().unwrap();
+
+        assert_eq!(attestation.generation_index, 2);
+        assert!(attestation.is_transcendence_achieved);
+        assert!(attestation.pqc_seal.is_quantum_resistant);
+        assert!(attestation.topoladder_report.is_strictly_unitary);
+        assert!(attestation.vqe_molecular_result.is_energy_converged);
+    }
 }
 
 

@@ -705,6 +705,86 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
+        // Synergy Rule 10 (Tier 6): Hybrid Quantum-Classical Mesh
+        if (self.active_capabilities.contains("multi_qubit_anyon_manifold") || self.active_capabilities.contains("vector_fma_512"))
+            && !self.nodes.contains_key("H15_HYBRID_QUANTUM_CLASSICAL_MESH")
+        {
+            let mut node = TheoremNode::new(
+                "H15_HYBRID_QUANTUM_CLASSICAL_MESH",
+                "Hybrid Topological Quantum-Classical Coherence Invariant",
+                TheoremTier::Tier4Capstone,
+                &["multi_qubit_anyon_manifold", "topoladder_quantum_compiler"],
+                &["coherent_hybrid_mesh", "zmm_parametric_anyon_dispatch"],
+                "Zero-copy coherent memory binding between AVX-512 vector registers and N-qubit topological anyon registers via CXL 3.0",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 11 (Tier 6): Molecular VQE Synthesis
+        if (self.active_capabilities.contains("coherent_hybrid_mesh") || self.active_capabilities.contains("topological_quantum_advantage"))
+            && !self.nodes.contains_key("H16_QUANTUM_MOLECULAR_VQE")
+        {
+            let mut node = TheoremNode::new(
+                "H16_QUANTUM_MOLECULAR_VQE",
+                "Quantum-Thermodynamic Molecular Synthesis Invariant (VQE)",
+                TheoremTier::Tier4Capstone,
+                &["coherent_hybrid_mesh", "topological_quantum_advantage"],
+                &["ab_initio_molecular_vqe", "sub_microhartree_electronic_convergence"],
+                "Solves electronic structure Hamiltonians of molecular catalysts via topological anyon parameter optimization",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 12 (Tier 6): Post-Quantum Epistemic Ledger
+        if (self.active_capabilities.contains("ab_initio_molecular_vqe") || self.active_capabilities.contains("receipt_driven_attestation"))
+            && !self.nodes.contains_key("H17_POST_QUANTUM_EPISTEMIC_LEDGER")
+        {
+            let mut node = TheoremNode::new(
+                "H17_POST_QUANTUM_EPISTEMIC_LEDGER",
+                "Post-Quantum Epistemic Attestation Invariant",
+                TheoremTier::Tier4Capstone,
+                &["ab_initio_molecular_vqe", "receipt_driven_attestation"],
+                &["topological_knot_pqc_signatures", "shor_grover_resistant_ledger"],
+                "Seals mathematical and physical simulation proofs using non-Abelian topological knot invariants immune to quantum cryptanalysis",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 13 (Tier 6): Relativistic Photonic Crossbar
+        if (self.active_capabilities.contains("coherent_hybrid_mesh") || self.active_capabilities.contains("sub_landauer_reversible_optima"))
+            && !self.nodes.contains_key("H18_RELATIVISTIC_PHOTONIC_CROSSBAR")
+        {
+            let mut node = TheoremNode::new(
+                "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
+                "Relativistic Photonic Routing & Speed-of-Light Invariant",
+                TheoremTier::Tier4Capstone,
+                &["coherent_hybrid_mesh", "sub_landauer_reversible_optima"],
+                &["c_bound_photonic_routing", "zero_capacitive_rc_dissipation"],
+                "Replaces copper RC interconnects with silicon photonic MZI spatial lightwave routing at speed-of-light propagation latency",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 14 (Tier 6): Autonomous Quantum Singularity Organism
+        if (self.active_capabilities.contains("topological_knot_pqc_signatures") || self.active_capabilities.contains("c_bound_photonic_routing"))
+            && !self.nodes.contains_key("H19_AUTONOMOUS_QUANTUM_ORGANISM_SINGULARITY")
+        {
+            let mut node = TheoremNode::new(
+                "H19_AUTONOMOUS_QUANTUM_ORGANISM_SINGULARITY",
+                "The Autonomous Quantum Singularity Organism",
+                TheoremTier::Tier4Capstone,
+                &["topological_knot_pqc_signatures", "c_bound_photonic_routing"],
+                &["autonomous_quantum_singularity", "self_evolving_epistemic_organism"],
+                "Unifies classical microarchitecture, topological anyon braiding, VQE, photonic routing, and PQC ledgers into a self-evolving organism",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
         for h in &new_horizons {
             self.add_theorem(h.clone());
         }
