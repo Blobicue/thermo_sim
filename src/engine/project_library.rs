@@ -8,11 +8,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
 use crate::engine::isa::*;
-use crate::engine::clock_stepper::{ClockCycleEngine, ExecutionReport};
-use crate::engine::proof_certificate::{ProofCertificateGenerator, ProofCertificate};
+use crate::engine::clock_stepper::ClockCycleEngine;
+use crate::engine::proof_certificate::ProofCertificateGenerator;
 use crate::engine::native_exporter::NativeBinaryExporter;
 use crate::dag::graph::PhysicsDag;
 

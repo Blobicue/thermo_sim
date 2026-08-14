@@ -41,6 +41,20 @@ impl NativeBinaryExporter {
                 ThermoOpcode::VecOr { dest_reg, src1_reg, src2_reg } => {
                     asm.push_str(&format!("    vpord %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
                 }
+                ThermoOpcode::VecSll { dest_reg, src_reg, shift_bits } => {
+                    asm.push_str(&format!("    vpslld ${}, %zmm{}, %zmm{}\n", shift_bits, src_reg, dest_reg));
+                }
+                ThermoOpcode::VecSrl { dest_reg, src_reg, shift_bits } => {
+                    asm.push_str(&format!("    vpsrld ${}, %zmm{}, %zmm{}\n", shift_bits, src_reg, dest_reg));
+                }
+                ThermoOpcode::VecFma { dest_reg, src1_reg, src2_reg, src3_reg } => {
+                    asm.push_str(&format!("    vfmadd213ps %zmm{}, %zmm{}, %zmm{}\n", src3_reg, src2_reg, dest_reg));
+                    let _ = src1_reg;
+                }
+                ThermoOpcode::VecBlend { dest_reg, src1_reg, src2_reg, mask_reg } => {
+                    asm.push_str(&format!("    vpblendmd %zmm{}, %zmm{}, %zmm{} {{%k1}}\n", src2_reg, src1_reg, dest_reg));
+                    let _ = mask_reg;
+                }
                 ThermoOpcode::LoadL1 { dest_reg, cache_line_idx } => {
                     asm.push_str(&format!("    vmovdqu64 {}(%rdi), %zmm{}\n", cache_line_idx * 64, dest_reg));
                 }

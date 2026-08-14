@@ -165,4 +165,112 @@ impl VpAlu512 {
 
         Ok((out_zmm, energy_unit, power_unit))
     }
+
+    /// Execute 512-bit Vector Shift Left Logical (VPSLLD)
+    pub fn execute_vpsll(
+        &self,
+        zmm_a: &ZmmRegister512,
+        shift_bits: usize,
+        _v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        let shift = shift_bits % 512;
+        for i in shift..512 {
+            out_bits[i] = zmm_a.bits[i - shift];
+        }
+
+        let energy_unit = Joules(1.0e-13 * (shift as f64).max(1.0));
+        let power_unit = Watts(energy_unit.0 * f_clock.0);
+
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+
+        Ok((out_zmm, energy_unit, power_unit))
+    }
+
+    /// Execute 512-bit Vector Shift Right Logical (VPSRLD)
+    pub fn execute_vpsrl(
+        &self,
+        zmm_a: &ZmmRegister512,
+        shift_bits: usize,
+        _v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        let shift = shift_bits % 512;
+        for i in 0..(512 - shift) {
+            out_bits[i] = zmm_a.bits[i + shift];
+        }
+
+        let energy_unit = Joules(1.0e-13 * (shift as f64).max(1.0));
+        let power_unit = Watts(energy_unit.0 * f_clock.0);
+
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+
+        Ok((out_zmm, energy_unit, power_unit))
+    }
+
+    /// Execute 512-bit Vector Fused Multiply-Add (VFMADD) across bit-plane channels
+    pub fn execute_vpfma(
+        &self,
+        zmm_a: &ZmmRegister512,
+        zmm_b: &ZmmRegister512,
+        zmm_c: &ZmmRegister512,
+        v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        let mut total_energy = 0.0;
+        let pulse_width = Seconds(1.0 / f_clock.0);
+
+        for i in 0..512 {
+            let mult = zmm_a.bits[i] && zmm_b.bits[i];
+            let (nor_out, e1) = self.nor2_array[i].evaluate(mult, zmm_c.bits[i], v_dd, 1, pulse_width)?;
+            let (add_out, e2) = self.inverter_array[i].evaluate(nor_out, v_dd, 1, pulse_width)?;
+
+            out_bits[i] = add_out;
+            total_energy += e1.0 + e2.0;
+        }
+
+        let energy_unit = Joules(total_energy * 1.5);
+        let power_unit = Watts(energy_unit.0 * f_clock.0);
+
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+
+        Ok((out_zmm, energy_unit, power_unit))
+    }
+
+    /// Execute 512-bit Vector Conditional Mask Blend (VPBLENDMD)
+    pub fn execute_vpblend(
+        &self,
+        zmm_a: &ZmmRegister512,
+        zmm_b: &ZmmRegister512,
+        zmm_mask: &ZmmRegister512,
+        _v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        for i in 0..512 {
+            out_bits[i] = if zmm_mask.bits[i] { zmm_a.bits[i] } else { zmm_b.bits[i] };
+        }
+
+        let energy_unit = Joules(5.0e-13);
+        let power_unit = Watts(energy_unit.0 * f_clock.0);
+
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+
+        Ok((out_zmm, energy_unit, power_unit))
+    }
 }

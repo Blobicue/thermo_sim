@@ -112,4 +112,16 @@ impl MultiCoreProcessor7800X3D {
             total_executed_cycles: self.total_executed_cycles,
         }
     }
+
+    /// Calculate PCIe 6.0 / CXL 3.0 inter-socket fabric latency & transfer energy
+    pub fn calculate_interconnect_transfer_cost(
+        &self,
+        bytes_transferred: usize,
+    ) -> (u64, Joules) {
+        // PCIe 6.0 Flit latency: 24 clock cycles base
+        let latency_cycles = 24u64 + ((bytes_transferred / 64) as u64 * 4);
+        // CXL 3.0 transfer energy: 9.6 pJ / byte
+        let energy_pj = (bytes_transferred as f64) * 9.6;
+        (latency_cycles, Joules(energy_pj * 1.0e-12))
+    }
 }

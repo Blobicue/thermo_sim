@@ -33,7 +33,7 @@ if ($LASTEXITCODE -ne 0) {
 # Step 2: Build & Execute Bit-Sliced Hardware Deployer
 Write-Host ""
 Write-Host "[STEP 2/4] Generating Cryptographic Proof Certificate and AVX-512 Package..." -ForegroundColor Yellow
-cargo run --release
+cargo run --release --bin thermo_sim
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  FAIL: Hardware deployment package generation failed." -ForegroundColor Red

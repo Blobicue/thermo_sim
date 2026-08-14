@@ -13,6 +13,14 @@ pub enum ThermoOpcode {
     VecXor { dest_reg: usize, src1_reg: usize, src2_reg: usize },
     /// 512-bit Vector Bitwise OR (1 cycle)
     VecOr { dest_reg: usize, src1_reg: usize, src2_reg: usize },
+    /// 512-bit Vector Shift Left Logical (1 cycle)
+    VecSll { dest_reg: usize, src_reg: usize, shift_bits: usize },
+    /// 512-bit Vector Shift Right Logical (1 cycle)
+    VecSrl { dest_reg: usize, src_reg: usize, shift_bits: usize },
+    /// 512-bit Vector Fused Multiply-Add (3 cycles)
+    VecFma { dest_reg: usize, src1_reg: usize, src2_reg: usize, src3_reg: usize },
+    /// 512-bit Vector Conditional Mask Blend (1 cycle)
+    VecBlend { dest_reg: usize, src1_reg: usize, src2_reg: usize, mask_reg: usize },
     /// Read 512-bit line from L1 Cache into register (4 cycles)
     LoadL1 { dest_reg: usize, cache_line_idx: usize },
     /// Read 512-bit line from L2 Cache into register (16 cycles - L1 miss)
@@ -44,6 +52,10 @@ impl ThermoInstruction {
             ThermoOpcode::VecAnd { .. } => 1,
             ThermoOpcode::VecXor { .. } => 1,
             ThermoOpcode::VecOr { .. } => 1,
+            ThermoOpcode::VecSll { .. } => 1,
+            ThermoOpcode::VecSrl { .. } => 1,
+            ThermoOpcode::VecFma { .. } => 3,
+            ThermoOpcode::VecBlend { .. } => 1,
             ThermoOpcode::LoadL1 { .. } => 4,
             ThermoOpcode::LoadL2 { .. } => 16,
             ThermoOpcode::LoadL3 { .. } => 52,

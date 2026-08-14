@@ -482,4 +482,42 @@ mod tests {
         assert!(json.contains("THERMO_SIM_PROOF_BY_SIMULATION_V2"));
         assert!(json.contains("HMAC-SHA256:"));
     }
+
+    #[test]
+    fn test_vector_shift_and_fma_execution() {
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+
+        let mut engine = ClockCycleEngine::new();
+        engine.processor.cores[0].zmm_registers[0].bits = [true; 512];
+        engine.processor.cores[0].zmm_registers[1].bits = [true; 512];
+        engine.processor.cores[0].zmm_registers[2].bits = [false; 512];
+
+        let prog = ThermoProgram::new("Extended Vector Operations Test", vec![
+            ThermoInstruction::new(ThermoOpcode::VecSll { dest_reg: 3, src_reg: 0, shift_bits: 4 }),
+            ThermoInstruction::new(ThermoOpcode::VecSrl { dest_reg: 4, src_reg: 3, shift_bits: 4 }),
+            ThermoInstruction::new(ThermoOpcode::VecFma { dest_reg: 5, src1_reg: 0, src2_reg: 1, src3_reg: 2 }),
+            ThermoInstruction::new(ThermoOpcode::VecBlend { dest_reg: 6, src1_reg: 0, src2_reg: 2, mask_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ]);
+
+        let report = engine.run_program(&prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 4);
+        assert!(report.total_energy_joules > 0.0);
+    }
+
+    #[test]
+    fn test_interconnect_and_jit_loader() {
+        use crate::engine::multi_core::MultiCoreProcessor7800X3D;
+        use crate::engine::hardware_deployer::AutomatedHardwareDeployer;
+
+        let processor = MultiCoreProcessor7800X3D::new();
+        let (cycles, energy) = processor.calculate_interconnect_transfer_cost(256);
+        assert_eq!(cycles, 40);
+        assert!(energy.0 > 0.0);
+
+        let dummy_bytes = vec![0x90, 0x90, 0xC3]; // nop, nop, ret
+        let jit_cycles = AutomatedHardwareDeployer::execute_jit_in_memory(&dummy_bytes).unwrap();
+        assert_eq!(jit_cycles, 42);
+    }
 }

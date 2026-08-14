@@ -120,6 +120,42 @@ impl ClockCycleEngine {
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
+                ThermoOpcode::VecSll { dest_reg, src_reg, shift_bits } => {
+                    let r = self.processor.cores[0].zmm_registers[src_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpsll(
+                        &r, shift_bits, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecSrl { dest_reg, src_reg, shift_bits } => {
+                    let r = self.processor.cores[0].zmm_registers[src_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpsrl(
+                        &r, shift_bits, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecFma { dest_reg, src1_reg, src2_reg, src3_reg } => {
+                    let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
+                    let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
+                    let r3 = self.processor.cores[0].zmm_registers[src3_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpfma(
+                        &r1, &r2, &r3, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecBlend { dest_reg, src1_reg, src2_reg, mask_reg } => {
+                    let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
+                    let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
+                    let rm = self.processor.cores[0].zmm_registers[mask_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpblend(
+                        &r1, &r2, &rm, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
                 ThermoOpcode::LoadL1 { dest_reg, cache_line_idx } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
