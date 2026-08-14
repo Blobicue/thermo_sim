@@ -657,6 +657,54 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
+        // Synergy Rule 7 (Tier 5): Anyon Braiding -> Scalable Multi-Qubit Fabric
+        if (self.active_capabilities.contains("fibonacci_anyon_braiding") || self.active_capabilities.contains("non_abelian_topological_qubit"))
+            && !self.nodes.contains_key("H12_MULTI_QUBIT_ANYON_FABRIC")
+        {
+            let mut node = TheoremNode::new(
+                "H12_MULTI_QUBIT_ANYON_FABRIC",
+                "Scalable Multi-Qubit Fibonacci Anyon Fabric Invariant",
+                TheoremTier::Tier4Capstone,
+                &["fibonacci_anyon_braiding", "non_abelian_topological_qubit"],
+                &["multi_qubit_anyon_manifold", "parallel_anyon_braid_scheduler"],
+                "Scales topological qubit count across 3N non-Abelian anyons in 2^N dimensional complex Hilbert space with zero decoherence",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 8 (Tier 5): Multi-Qubit Fabric -> TopoLadder Quantum Language
+        if (self.active_capabilities.contains("multi_qubit_anyon_manifold") || self.active_capabilities.contains("universal_t_gate_braid_synthesis"))
+            && !self.nodes.contains_key("H13_TOPO_QUANTUM_DSL")
+        {
+            let mut node = TheoremNode::new(
+                "H13_TOPO_QUANTUM_DSL",
+                "The TopoLadder Quantum Language & Compilation Invariant",
+                TheoremTier::Tier4Capstone,
+                &["multi_qubit_anyon_manifold", "universal_t_gate_braid_synthesis"],
+                &["topoladder_quantum_compiler", "quantum_dsl_braid_lowering"],
+                "High-level quantum programming language compiling abstract quantum ASTs into verified geometric Fibonacci anyon braids",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 9 (Tier 5): TopoLadder DSL -> Verified Quantum Algorithm Suite
+        if (self.active_capabilities.contains("topoladder_quantum_compiler") || self.active_capabilities.contains("topological_quantum_advantage"))
+            && !self.nodes.contains_key("H14_QUANTUM_ALGORITHM_SUITE")
+        {
+            let mut node = TheoremNode::new(
+                "H14_QUANTUM_ALGORITHM_SUITE",
+                "Verified Topological Quantum Algorithm Suite (QFT, Grover, Entanglement)",
+                TheoremTier::Tier4Capstone,
+                &["topoladder_quantum_compiler", "topological_quantum_advantage"],
+                &["verified_qft_execution", "verified_grover_search", "topological_entanglement_generation"],
+                "Machine-checked quantum algorithm suite proving polynomial-time speedups and zero bit-erasure entropy dissipation",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
         for h in &new_horizons {
             self.add_theorem(h.clone());
         }

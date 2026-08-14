@@ -1556,6 +1556,102 @@ mod tests {
         assert!(artifact.provided_capabilities.contains(&"fibonacci_anyon_braiding".to_string()));
         assert!(artifact.provided_capabilities.contains(&"universal_t_gate_braid_synthesis".to_string()));
     }
+
+    #[test]
+    fn test_multi_qubit_topological_register_scaling_and_hadamard_t_chain() {
+        use crate::formal::multi_qubit_topological::*;
+
+        let mut reg = MultiQubitTopologicalRegister::new(6).unwrap();
+        assert_eq!(reg.num_qubits, 6);
+        assert_eq!(reg.total_anyons, 18);
+        assert_eq!(reg.amplitudes.len(), 64);
+
+        // Apply H + T to all qubits
+        for q in 0..6 {
+            reg.apply_hadamard_gate(q).unwrap();
+            reg.apply_t_gate(q).unwrap();
+        }
+
+        // Apply CNOT entanglement chain
+        for q in 0..5 {
+            reg.apply_cnot(q, q + 1).unwrap();
+        }
+
+        assert!(reg.verify_total_probability());
+        assert_eq!(reg.total_dissipated_entropy, 0.0);
+    }
+
+    #[test]
+    fn test_topoladder_bell_state_entanglement() {
+        use crate::formal::topoladder_lang::*;
+
+        let compiler = TopoQCompiler::new();
+        let prog = TopoQCompiler::create_bell_state_circuit();
+        let report = compiler.compile_and_execute(&prog).unwrap();
+
+        assert_eq!(report.num_qubits, 2);
+        assert_eq!(report.total_anyons_used, 6);
+        assert!(report.is_strictly_unitary);
+
+        // Bell state (|00> + |11>)/sqrt(2) has 50% |00> and 50% |11>
+        let p_00 = report.final_probabilities.iter().find(|(_, s, _)| s == "00").map(|(_, _, p)| *p).unwrap_or(0.0);
+        let p_11 = report.final_probabilities.iter().find(|(_, s, _)| s == "11").map(|(_, _, p)| *p).unwrap_or(0.0);
+
+        assert!((p_00 - 0.5).abs() < 1.0e-5);
+        assert!((p_11 - 0.5).abs() < 1.0e-5);
+    }
+
+    #[test]
+    fn test_topoladder_ghz_tripartite_entanglement() {
+        use crate::formal::topoladder_lang::*;
+
+        let compiler = TopoQCompiler::new();
+        let prog = TopoQCompiler::create_ghz_3qubit_circuit();
+        let report = compiler.compile_and_execute(&prog).unwrap();
+
+        assert_eq!(report.num_qubits, 3);
+        assert_eq!(report.total_anyons_used, 9);
+        assert!(report.is_strictly_unitary);
+
+        // GHZ state (|000> + |111>)/sqrt(2) has 50% |000> and 50% |111>
+        let p_000 = report.final_probabilities.iter().find(|(_, s, _)| s == "000").map(|(_, _, p)| *p).unwrap_or(0.0);
+        let p_111 = report.final_probabilities.iter().find(|(_, s, _)| s == "111").map(|(_, _, p)| *p).unwrap_or(0.0);
+
+        assert!((p_000 - 0.5).abs() < 1.0e-5);
+        assert!((p_111 - 0.5).abs() < 1.0e-5);
+    }
+
+    #[test]
+    fn test_topoladder_quantum_fourier_transform_3qubits() {
+        use crate::formal::topoladder_lang::*;
+
+        let compiler = TopoQCompiler::new();
+        let prog = TopoQCompiler::create_qft_3qubit_circuit();
+        let report = compiler.compile_and_execute(&prog).unwrap();
+
+        assert_eq!(report.num_qubits, 3);
+        assert!(report.is_strictly_unitary);
+        // QFT on |000> generates uniform superposition across all 8 basis states (12.5% each)
+        for (_, _, prob) in report.final_probabilities {
+            assert!((prob - 0.125).abs() < 1.0e-5);
+        }
+    }
+
+    #[test]
+    fn test_topoladder_grover_search_target_amplification() {
+        use crate::formal::topoladder_lang::*;
+
+        let compiler = TopoQCompiler::new();
+        let prog = TopoQCompiler::create_grover_search_circuit();
+        let report = compiler.compile_and_execute(&prog).unwrap();
+
+        assert_eq!(report.num_qubits, 2);
+        assert!(report.is_strictly_unitary);
+
+        // Grover targeting |11> amplifies |11> probability to ~100% (1.0)
+        let p_11 = report.final_probabilities.iter().find(|(_, s, _)| s == "11").map(|(_, _, p)| *p).unwrap_or(0.0);
+        assert!(p_11 > 0.95);
+    }
 }
 
 

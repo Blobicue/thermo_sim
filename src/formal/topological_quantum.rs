@@ -161,6 +161,7 @@ impl TopologicalQubitState {
 }
 
 /// The Universal Fibonacci Anyon Braid Engine
+#[derive(Debug, Clone, PartialEq)]
 pub struct TopologicalQuantumEngine {
     pub golden_ratio_phi: f64,
     pub f_matrix: UnitaryMatrix2x2,
