@@ -126,8 +126,63 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             println!("--------------------------------------------------------------------------------------------------------");
         }
+        "optimize-t" => {
+            use thermo_sim::formal::t_gate_optimizer::{CliffordTCircuit, CliffordTGate, TGateOptimizerPipeline};
+            use thermo_sim::formal::topoladder_lang::TopoQCompiler;
+
+            println!("[*] Clifford+T & Reversible Logic Optimizer: Benchmarking T-Count & T-Depth Reductions...\n");
+
+            // Circuit 1: Reversible Multi-Toffoli Cascade (Arithmetic Carry Ripple adder block)
+            println!("  [Test 1] 3-Qubit Toffoli Cascade (Double Toffoli Chain with Cancelling Inner Braids)");
+            let mut toffoli_circuit = CliffordTCircuit::new(3);
+            toffoli_circuit.add(CliffordTGate::Toffoli(0, 1, 2));
+            toffoli_circuit.add(CliffordTGate::Toffoli(0, 1, 2)); // Cancels to Identity!
+            toffoli_circuit.add(CliffordTGate::Toffoli(0, 1, 2));
+
+            let m_orig1 = toffoli_circuit.compute_metrics();
+            let opt1 = TGateOptimizerPipeline::optimize_circuit(&toffoli_circuit)?;
+            let m_opt1 = opt1.compute_metrics();
+
+            println!("     Original Circuit: Total Gates = {}, T-Count = {}, T-Depth = {}, CNOTs = {}", m_orig1.total_gates, m_orig1.t_count, m_orig1.t_depth, m_orig1.cnot_count);
+            println!("     Optimized Circuit: Total Gates = {}, T-Count = {}, T-Depth = {}, CNOTs = {}", m_opt1.total_gates, m_opt1.t_count, m_opt1.t_depth, m_opt1.cnot_count);
+            println!("     -> T-Count Reduction: {} -> {} ({:.1}% Reduction)", m_orig1.t_count, m_opt1.t_count, (1.0 - m_opt1.t_count as f64 / m_orig1.t_count as f64) * 100.0);
+            println!("     -> T-Depth Reduction: {} -> {}\n", m_orig1.t_depth, m_opt1.t_depth);
+
+            // Circuit 2: Phase Polynomial Optimization in CNOT+T block (Amy-Mosca parity reduction)
+            println!("  [Test 2] Phase Polynomial & Parity Vector Block (CNOT + T Rotation Network)");
+            let mut phase_poly = CliffordTCircuit::new(3);
+            phase_poly.add(CliffordTGate::H(0));
+            phase_poly.add(CliffordTGate::H(1));
+            phase_poly.add(CliffordTGate::T(0));
+            phase_poly.add(CliffordTGate::Cnot(0, 1));
+            phase_poly.add(CliffordTGate::T(1));
+            phase_poly.add(CliffordTGate::Cnot(0, 1));
+            phase_poly.add(CliffordTGate::T(0)); // Fuses with initial T(0) -> S(0)
+            phase_poly.add(CliffordTGate::H(0));
+
+            let m_orig2 = phase_poly.compute_metrics();
+            let opt2 = TGateOptimizerPipeline::optimize_circuit(&phase_poly)?;
+            let m_opt2 = opt2.compute_metrics();
+
+            println!("     Original Circuit: Total Gates = {}, T-Count = {}, T-Depth = {}", m_orig2.total_gates, m_orig2.t_count, m_orig2.t_depth);
+            println!("     Optimized Circuit: Total Gates = {}, T-Count = {}, T-Depth = {}", m_opt2.total_gates, m_opt2.t_count, m_opt2.t_depth);
+            println!("     -> T-Count Reduction: {} -> {} ({:.1}% Reduction)", m_orig2.t_count, m_opt2.t_count, (1.0 - m_opt2.t_count as f64 / m_orig2.t_count as f64) * 100.0);
+            println!("     -> T-Depth Reduction: {} -> {}\n", m_orig2.t_depth, m_opt2.t_depth);
+
+            // Circuit 3: Standard 3-Qubit QFT Subroutine
+            println!("  [Test 3] TopoLadder 3-Qubit Quantum Fourier Transform (QFT)");
+            let qft_prog = TopoQCompiler::create_qft_3qubit_circuit();
+            let qft_clifford = CliffordTCircuit::from_topoladder_program(&qft_prog);
+            let m_orig3 = qft_clifford.compute_metrics();
+            let opt3 = TGateOptimizerPipeline::optimize_circuit(&qft_clifford)?;
+            let m_opt3 = opt3.compute_metrics();
+
+            println!("     Original Circuit: Total Gates = {}, T-Count = {}, T-Depth = {}", m_orig3.total_gates, m_orig3.t_count, m_orig3.t_depth);
+            println!("     Optimized Circuit: Total Gates = {}, T-Count = {}, T-Depth = {}", m_opt3.total_gates, m_opt3.t_count, m_opt3.t_depth);
+            println!("     -> T-Count: {} -> {}, T-Depth: {} -> {}", m_orig3.t_count, m_opt3.t_count, m_orig3.t_depth, m_opt3.t_depth);
+        }
         _ => {
-            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark]");
+            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark | optimize-t]");
         }
     }
 

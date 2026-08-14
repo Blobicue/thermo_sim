@@ -1695,6 +1695,116 @@ mod tests {
         assert_eq!(top_tier.total_entropy_dissipated_joules, 0.0);
         assert!(top_tier.is_unitary_conserved);
     }
+
+    #[test]
+    fn test_toffoli_decomposition_and_t_count() {
+        use crate::formal::t_gate_optimizer::*;
+
+        let mut circuit = CliffordTCircuit::new(3);
+        circuit.add(CliffordTGate::Toffoli(0, 1, 2));
+
+        let metrics_before = circuit.compute_metrics();
+        assert_eq!(metrics_before.toffoli_count, 1);
+        assert_eq!(metrics_before.t_count, 7);
+
+        let decomposed = TGateOptimizerPipeline::pass_decompose_toffolis(&circuit);
+        let metrics_after = decomposed.compute_metrics();
+
+        assert_eq!(metrics_after.toffoli_count, 0);
+        assert_eq!(metrics_after.t_count, 7); // Exactly 7 T/Tdg gates
+        assert_eq!(metrics_after.cnot_count, 6); // Exactly 6 CNOTs
+    }
+
+    #[test]
+    fn test_t_gate_peephole_cancellation_and_merging() {
+        use crate::formal::t_gate_optimizer::*;
+
+        // Circuit: T(0) -> T(0) -> T(0) -> T(0) should fuse into Z(0) (0 T-gates)
+        let mut c1 = CliffordTCircuit::new(1);
+        c1.add(CliffordTGate::T(0));
+        c1.add(CliffordTGate::T(0));
+        c1.add(CliffordTGate::T(0));
+        c1.add(CliffordTGate::T(0));
+
+        let opt1 = TGateOptimizerPipeline::pass_commute_and_fuse_phases(&c1);
+        let m1 = opt1.compute_metrics();
+        assert_eq!(m1.t_count, 0);
+        assert_eq!(opt1.gates, vec![CliffordTGate::Z(0)]);
+
+        // Circuit: T(0) -> Tdg(0) should cancel to identity (empty)
+        let mut c2 = CliffordTCircuit::new(1);
+        c2.add(CliffordTGate::T(0));
+        c2.add(CliffordTGate::Tdg(0));
+
+        let opt2 = TGateOptimizerPipeline::pass_commute_and_fuse_phases(&c2);
+        assert_eq!(opt2.gates.len(), 0);
+        assert_eq!(opt2.compute_metrics().t_count, 0);
+    }
+
+    #[test]
+    fn test_phase_polynomial_cnot_t_block_simplification() {
+        use crate::formal::t_gate_optimizer::*;
+
+        // Circuit with CNOTs and matching parities:
+        // H(0), H(1), T(0), CNOT(0,1), T(1), CNOT(0,1), T(0), H(0)
+        let mut c = CliffordTCircuit::new(2);
+        c.add(CliffordTGate::H(0));
+        c.add(CliffordTGate::H(1));
+        c.add(CliffordTGate::T(0));
+        c.add(CliffordTGate::Cnot(0, 1));
+        c.add(CliffordTGate::T(1));
+        c.add(CliffordTGate::Cnot(0, 1));
+        c.add(CliffordTGate::T(0));
+        c.add(CliffordTGate::H(0));
+
+        let m_orig = c.compute_metrics();
+        assert_eq!(m_orig.t_count, 3);
+
+        let opt = TGateOptimizerPipeline::optimize_circuit(&c).unwrap();
+        let m_opt = opt.compute_metrics();
+
+        // T(0) on wire 0 twice fuses into S(0), so T-count drops from 3 to 1
+        assert_eq!(m_opt.t_count, 1);
+        assert!(m_opt.t_depth <= m_orig.t_depth);
+    }
+
+    #[test]
+    fn test_t_depth_scheduling_and_parallelism() {
+        use crate::formal::t_gate_optimizer::*;
+
+        // Circuit with concurrent T-gates on independent qubits: T(0), T(1), T(2)
+        let mut c = CliffordTCircuit::new(3);
+        c.add(CliffordTGate::T(0));
+        c.add(CliffordTGate::T(1));
+        c.add(CliffordTGate::T(2));
+
+        let metrics = c.compute_metrics();
+        assert_eq!(metrics.t_count, 3);
+        assert_eq!(metrics.t_depth, 1); // All 3 T-gates can execute in parallel!
+    }
+
+    #[test]
+    fn test_optimized_circuit_topoladder_execution_and_unitarity() {
+        use crate::formal::t_gate_optimizer::*;
+        use crate::formal::topoladder_lang::TopoQCompiler;
+
+        // Build a reversible Toffoli cascade and optimize it
+        let mut c = CliffordTCircuit::new(3);
+        c.add(CliffordTGate::H(0));
+        c.add(CliffordTGate::H(1));
+        c.add(CliffordTGate::Toffoli(0, 1, 2));
+        c.add(CliffordTGate::Toffoli(0, 1, 2)); // Cancels to Identity
+        c.add(CliffordTGate::H(0));
+
+        let opt = TGateOptimizerPipeline::optimize_circuit(&c).unwrap();
+        let prog = opt.to_topoladder_program("Optimized_Toffoli_Cascade");
+
+        let compiler = TopoQCompiler::new();
+        let report = compiler.compile_and_execute(&prog).unwrap();
+
+        assert!(report.is_strictly_unitary);
+        assert_eq!(report.total_dissipated_entropy_joules, 0.0);
+    }
 }
 
 

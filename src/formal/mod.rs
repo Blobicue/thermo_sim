@@ -16,3 +16,4 @@ pub mod quantum_vqe;
 pub mod pqc_ledger;
 pub mod photonic_crossbar;
 pub mod topological_benchmark;
+pub mod t_gate_optimizer;
