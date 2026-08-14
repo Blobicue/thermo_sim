@@ -175,7 +175,8 @@ impl ClockCycleEngine {
     pub fn run_program(&mut self, program: &ThermoProgram) -> Result<ExecutionReport, ThermoSimError> {
         self.pc = 0;
         let mut executed_instr_count = 0;
-        let mut last_written_reg: Option<usize> = None;
+        // 3-Stage Pipeline Write Window: [EX stage (1 cycle ago), MEM stage (2 cycles ago), WB stage (3 cycles ago)]
+        let mut pipeline_write_window: [Option<usize>; 3] = [None, None, None];
 
         while self.pc < program.instructions.len() {
             let instr = program.instructions[self.pc].clone();
@@ -183,16 +184,38 @@ impl ClockCycleEngine {
                 break;
             }
 
-            // Check RAW (Read-After-Write) hazard: insert 1-cycle pipeline stall if reading recently written ZMM register
-            let is_raw_hazard = match &instr.opcode {
+            // Check RAW (Read-After-Write) hazard across full 3-stage pipeline window (EX, MEM, WB)
+            let raw_stall_cycles = match &instr.opcode {
                 ThermoOpcode::VecAnd { src1_reg, src2_reg, .. }
                 | ThermoOpcode::VecXor { src1_reg, src2_reg, .. }
                 | ThermoOpcode::VecOr { src1_reg, src2_reg, .. } => {
-                    Some(*src1_reg) == last_written_reg || Some(*src2_reg) == last_written_reg
+                    let r1 = Some(*src1_reg);
+                    let r2 = Some(*src2_reg);
+                    if pipeline_write_window[0].is_some() && (pipeline_write_window[0] == r1 || pipeline_write_window[0] == r2) {
+                        1 // 1-cycle stall for EX-stage dependency
+                    } else if pipeline_write_window[1].is_some() && (pipeline_write_window[1] == r1 || pipeline_write_window[1] == r2) {
+                        1 // 1-cycle stall for MEM-stage dependency
+                    } else {
+                        0
+                    }
                 }
-                ThermoOpcode::StoreL1 { src_reg, .. } => Some(*src_reg) == last_written_reg,
-                ThermoOpcode::Jnz { reg, .. } => Some(*reg) == last_written_reg,
-                _ => false,
+                ThermoOpcode::StoreL1 { src_reg, .. } => {
+                    let r = Some(*src_reg);
+                    if pipeline_write_window[0].is_some() && pipeline_write_window[0] == r {
+                        1
+                    } else {
+                        0
+                    }
+                }
+                ThermoOpcode::Jnz { reg: src_reg, .. } => {
+                    let r = Some(*src_reg);
+                    if pipeline_write_window[0].is_some() && pipeline_write_window[0] == r {
+                        1
+                    } else {
+                        0
+                    }
+                }
+                _ => 0,
             };
 
             // Branch Prediction logic: predict taken for backward branches, not-taken for forward branches
@@ -205,13 +228,10 @@ impl ClockCycleEngine {
                 _ => false,
             };
 
-            let mut latency = instr.execution_latency_cycles_with_mispredict(is_branch_mispredicted);
-            if is_raw_hazard {
-                latency += 1; // 1-cycle RAW pipeline hazard stall
-            }
+            let mut latency = instr.execution_latency_cycles_with_mispredict(is_branch_mispredicted) + raw_stall_cycles;
 
-            // Update last written register destination
-            last_written_reg = match &instr.opcode {
+            // Shift pipeline write window
+            let next_dest = match &instr.opcode {
                 ThermoOpcode::VecAnd { dest_reg, .. }
                 | ThermoOpcode::VecXor { dest_reg, .. }
                 | ThermoOpcode::VecOr { dest_reg, .. }
@@ -220,6 +240,10 @@ impl ClockCycleEngine {
                 | ThermoOpcode::LoadL3 { dest_reg, .. } => Some(*dest_reg),
                 _ => None,
             };
+
+            pipeline_write_window[2] = pipeline_write_window[1];
+            pipeline_write_window[1] = pipeline_write_window[0];
+            pipeline_write_window[0] = next_dest;
 
             self.current_instruction = Some(instr.clone());
             self.stall_cycles_remaining = latency.saturating_sub(1);

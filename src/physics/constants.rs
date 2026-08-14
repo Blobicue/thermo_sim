@@ -45,13 +45,14 @@ pub fn landauer_min_energy_freq(erased_bits: usize, temp: Kelvin, freq_hz: f64) 
 }
 
 
-/// Verify if a proposed energy allocation satisfies Landauer's Principle
-pub fn check_landauer_limit(
+/// Verify if a proposed energy allocation satisfies Landauer's Principle at a given switching frequency
+pub fn check_landauer_limit_freq(
     erased_bits: usize,
     supplied_energy: Joules,
     temp: Kelvin,
+    freq_hz: f64,
 ) -> Result<(), ThermoSimError> {
-    let min_required = landauer_min_energy(erased_bits, temp);
+    let min_required = landauer_min_energy_freq(erased_bits, temp, freq_hz);
     if supplied_energy < min_required {
         Err(ThermoSimError::LandauerLimitViolation {
             erased_bits,
@@ -61,6 +62,15 @@ pub fn check_landauer_limit(
     } else {
         Ok(())
     }
+}
+
+/// Verify if a proposed energy allocation satisfies Landauer's Principle
+pub fn check_landauer_limit(
+    erased_bits: usize,
+    supplied_energy: Joules,
+    temp: Kelvin,
+) -> Result<(), ThermoSimError> {
+    check_landauer_limit_freq(erased_bits, supplied_energy, temp, 3.5e9)
 }
 
 /// Calculate minimum RC propagation delay across an interconnect wire of given length.

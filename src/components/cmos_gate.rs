@@ -170,8 +170,8 @@ impl CmosNand2 {
         };
 
         let c_load = self.nmos_a.total_gate_capacitance().0 * 4.0 * (1.0 + 0.5 * (fan_out as f64));
-        // Fundamental Landauer minimum energy penalty for 2:1 irreversible information destruction
-        let e_landauer = BOLTZMANN_K * ROOM_TEMP_KELVIN * std::f64::consts::LN_2;
+        // Fundamental Landauer minimum energy penalty for 2:1 irreversible information destruction at dynamic junction temperature
+        let e_landauer = BOLTZMANN_K * self.nmos_a.temp.0 * std::f64::consts::LN_2;
         
         let e_dynamic = if switched {
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2));
@@ -252,8 +252,8 @@ impl CmosNor2 {
         };
 
         let c_load = self.pmos_a.total_gate_capacitance().0 * 4.0 * (1.0 + 0.5 * (fan_out as f64));
-        // Fundamental Landauer minimum energy penalty for 2:1 irreversible information destruction
-        let e_landauer = BOLTZMANN_K * ROOM_TEMP_KELVIN * std::f64::consts::LN_2;
+        // Fundamental Landauer minimum energy penalty for 2:1 irreversible information destruction at dynamic junction temperature
+        let e_landauer = BOLTZMANN_K * self.pmos_a.temp.0 * std::f64::consts::LN_2;
         
         let e_dynamic = if switched {
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2));
