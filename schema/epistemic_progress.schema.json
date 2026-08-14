@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ThermoSimEpistemicProgressManifest",
+  "description": "Schema representing formal mathematical and physical progress in the ThermoSim Skill Tree",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "engine",
+    "metadata",
+    "modules",
+    "nodes",
+    "active_capabilities"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Semantic version of the progress schema specification"
+    },
+    "engine": {
+      "type": "string",
+      "description": "Compiler and proof assistant toolchain version"
+    },
+    "timestamp": {
+      "type": "string",
+      "description": "ISO 8601 generation timestamp"
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "total_nodes",
+        "proven_nodes",
+        "frontier_ready_nodes",
+        "locked_nodes",
+        "emergent_horizon_nodes",
+        "active_capabilities_count",
+        "lean_theorems_verified_count",
+        "dual_audit_status"
+      ],
+      "properties": {
+        "total_nodes": { "type": "integer" },
+        "proven_nodes": { "type": "integer" },
+        "frontier_ready_nodes": { "type": "integer" },
+        "locked_nodes": { "type": "integer" },
+        "emergent_horizon_nodes": { "type": "integer" },
+        "active_capabilities_count": { "type": "integer" },
+        "lean_theorems_verified_count": { "type": "integer" },
+        "dual_audit_status": { "type": "string" }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "description", "tier", "color"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "tier": { "type": "integer", "minimum": 0, "maximum": 4 },
+          "color": { "type": "string" }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "module_id",
+          "tier",
+          "status",
+          "prerequisites",
+          "dependents",
+          "required_capabilities",
+          "unlocked_capabilities",
+          "formal_statement",
+          "formal_lean_theorems"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "module_id": { "type": "string" },
+          "tier": { "type": "integer", "minimum": 0, "maximum": 4 },
+          "status": {
+            "type": "string",
+            "enum": ["UnlockedProven", "FrontierReady", "Locked", "EmergentHorizon"]
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "dependents": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "required_capabilities": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "unlocked_capabilities": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "formal_statement": { "type": "string" },
+          "formal_lean_theorems": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "lean_receipt_hash": { "type": ["string", "null"] },
+          "proof_receipt_hash": { "type": ["string", "null"] },
+          "cycles_tested": { "type": "integer" },
+          "energy_joules_tested": { "type": "number" }
+        }
+      }
+    },
+    "active_capabilities": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
