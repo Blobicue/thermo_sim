@@ -2,7 +2,7 @@
 //!
 //! Models theorems as unlockable capability nodes in a topological DAG, enforcing
 //! mechanical physical validation before unlock, automatic dependency wiring,
-//! mathematically verified acyclicity, and emergent horizon synthesis.
+//! Kahn-verified acyclicity, emergent horizon synthesis, and the Capstone Proof-by-Simulation.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use crate::engine::proof_certificate::hmac_sha256;
@@ -28,6 +28,7 @@ pub enum TheoremTier {
     Tier1Microarchitecture = 1,
     Tier2DistributedAndReversible = 2,
     Tier3FormalSynthesis = 3,
+    Tier4Capstone = 4,
 }
 
 /// An individual theorem node in the skill-tree DAG
@@ -98,20 +99,37 @@ impl TheoremTree {
         Self::default()
     }
 
-    /// Populate the standard hierarchy of 11 proven theorems + 5 horizon theorems
+    /// Populate the full 5-tier hierarchy of Axioms, Proven Theorems, Horizons, and the Capstone Meta-Theorem
     pub fn populate_standard_theorems(&mut self) {
-        // Level 0: Axiomatic Root
-        let axiom = TheoremNode::new(
-            "AXIOM_THERMO_COMPUTABILITY",
-            "Axiom of Thermodynamic Computability (Computational Physicalism)",
+        // Tier 0: Foundational Axioms (Ground Truth Roots)
+        self.add_theorem(TheoremNode::new(
+            "AXIOM_01_PHYSICAL_DETERMINISM",
+            "Axiom of Physical Determinism (Silicon Predictability)",
             TheoremTier::Tier0Axiomatic,
             &[],
-            &["thermodynamic_physicalism", "refusal_by_construction", "cycle_indivisibility"],
-            "C(P) <==> forall tau, Div(J_heat) <= Q_max /\\ dV_PDN <= V_droop /\\ dS >= k_B*ln(2)",
-        );
-        self.add_theorem(axiom);
+            &["physical_determinism", "continuous_silicon_manifold"],
+            "Transistors and electromagnetic interconnects are deterministic physical state manifolds governed by Maxwell, Boltzmann, and Fourier laws.",
+        ));
 
-        // Level 1: Microarchitecture
+        self.add_theorem(TheoremNode::new(
+            "AXIOM_02_REFUSAL_BY_CONSTRUCTION",
+            "Axiom of Refusal-by-Construction (Hardware Physical Invariant)",
+            TheoremTier::Tier0Axiomatic,
+            &[],
+            &["refusal_by_construction", "thermodynamic_physicalism"],
+            "C(P) <==> forall tau, Div(J_heat) <= Q_max /\\ dV_PDN <= V_droop /\\ dS >= k_B*ln(2)",
+        ));
+
+        self.add_theorem(TheoremNode::new(
+            "AXIOM_03_CYCLE_INDIVISIBILITY",
+            "Axiom of Cycle Indivisibility (Atomic Time Base)",
+            TheoremTier::Tier0Axiomatic,
+            &[],
+            &["cycle_indivisibility", "atomic_clock_stepper"],
+            "tau_cycle = 1 / f_clock is the irreducible, atomic quantum of computational state advancement.",
+        ));
+
+        // Tier 1: Microarchitecture & Hardware Control (Proven)
         self.add_theorem(TheoremNode::new(
             "T01_THERMO_JIT",
             "Universal Thermodynamic Compilation Theorem",
@@ -143,7 +161,7 @@ impl TheoremTree {
             "T04_CONTINUOUS_MANIFOLD",
             "Continuous Differentiable Silicon Manifold Theorem",
             TheoremTier::Tier1Microarchitecture,
-            &["loss_gradient_compilation"],
+            &["physical_determinism", "loss_gradient_compilation"],
             &["closed_loop_telemetry_autotuning", "msr_rapl_calibration"],
             "theta_{t+1} = theta_t - eta * grad_theta(L_ops_per_watt + L_thermal + L_droop)",
         ));
@@ -166,7 +184,7 @@ impl TheoremTree {
             "tau_local(106 cyc) < tau_cxl(273 cyc) < tau_remote(421 cyc)",
         ));
 
-        // Level 2: Distributed, Reversible & Resilient
+        // Tier 2: Reversibility, Resilience & Distributed Fabric (Proven)
         self.add_theorem(TheoremNode::new(
             "T07_SUB_LANDAUER_REVERSIBLE",
             "Reversible Thermodynamic Sub-Landauer Theorem",
@@ -212,7 +230,7 @@ impl TheoremTree {
             "P_thermo in O(N log N) Joules; NP_thermo in O(2^N) Joules; SubLandauer in dS=0",
         ));
 
-        // Level 3: Formal Lean 4 & Ladderlang Horizons
+        // Tier 3: Formal Lean 4 & Ladderlang Horizons (Frontier)
         self.add_theorem(TheoremNode::new(
             "H01_CHL_ISOMORPHISM",
             "The Curry-Howard-Landauer-Ladder Isomorphism",
@@ -258,12 +276,33 @@ impl TheoremTree {
             "Tactic(SynthesizeASIC(W)) --(aesop/omega)--> RTL_Verilog + Proof(TimingClosure /\\ Power)",
         ));
 
-        // Unlock Axiom by default
-        if let Some(node) = self.nodes.get_mut("AXIOM_THERMO_COMPUTABILITY") {
-            node.status = TheoremStatus::UnlockedProven;
-            node.proof_receipt_hash = Some("AXIOM_GROUND_TRUTH_RFC2104_GENESIS".to_string());
-            for cap in &node.unlocked_capabilities {
-                self.active_capabilities.insert(cap.clone());
+        // Tier 4: The Ultimate Capstone Meta-Theorem
+        self.add_theorem(TheoremNode::new(
+            "OMEGA_PROOF_BY_SIMULATION",
+            "The Theorem of Constructive Environmental Soundness (Proof-by-Physical-Realizability)",
+            TheoremTier::Tier4Capstone,
+            &[
+                "propositions_as_circuits",
+                "receipt_ledger_hardware_binding",
+                "mechanized_semantic_preservation",
+                "closed_loop_telemetry_autotuning",
+            ],
+            &["constructive_environmental_soundness", "unforgeable_physical_proof_by_simulation"],
+            "forall P in Programs, Exec_{E_calibrated}(P) = Success(Telemetry) <==> |- PhysicallySound_Silicon(P)",
+        ));
+
+        // Unlock Axioms by default
+        for axiom_id in [
+            "AXIOM_01_PHYSICAL_DETERMINISM",
+            "AXIOM_02_REFUSAL_BY_CONSTRUCTION",
+            "AXIOM_03_CYCLE_INDIVISIBILITY",
+        ] {
+            if let Some(node) = self.nodes.get_mut(axiom_id) {
+                node.status = TheoremStatus::UnlockedProven;
+                node.proof_receipt_hash = Some(format!("{}_RFC2104_GENESIS", axiom_id));
+                for cap in &node.unlocked_capabilities {
+                    self.active_capabilities.insert(cap.clone());
+                }
             }
         }
 
@@ -599,12 +638,14 @@ impl TheoremTree {
             TheoremTier::Tier1Microarchitecture,
             TheoremTier::Tier2DistributedAndReversible,
             TheoremTier::Tier3FormalSynthesis,
+            TheoremTier::Tier4Capstone,
         ] {
             let tier_title = match tier {
-                TheoremTier::Tier0Axiomatic => "TIER 0: AXIOMATIC PHYSICAL ROOTS (GROUND TRUTH)",
+                TheoremTier::Tier0Axiomatic => "TIER 0: AXIOMATIC PHYSICAL DETERMINISM & GROUND TRUTHS",
                 TheoremTier::Tier1Microarchitecture => "TIER 1: VECTOR MICROARCHITECTURE & HARDWARE ENGINES",
                 TheoremTier::Tier2DistributedAndReversible => "TIER 2: REVERSIBILITY, RESILIENCE & CLUSTER COHERENCE",
                 TheoremTier::Tier3FormalSynthesis => "TIER 3: FORMAL LEAN 4 & LADDERLANG SYNTHESIS HORIZONS",
+                TheoremTier::Tier4Capstone => "TIER 4: THE ULTIMATE CAPSTONE PROOF-BY-SIMULATION META-THEOREM",
             };
             out.push_str(&format!("\n🔷 {}\n", tier_title));
 
@@ -663,6 +704,7 @@ impl TheoremTree {
                     TheoremTier::Tier1Microarchitecture => "Tier1Microarchitecture",
                     TheoremTier::Tier2DistributedAndReversible => "Tier2DistributedAndReversible",
                     TheoremTier::Tier3FormalSynthesis => "Tier3FormalSynthesis",
+                    TheoremTier::Tier4Capstone => "Tier4Capstone",
                 };
 
                 let prereqs_json = format!("[{}]", node.prerequisites.iter().map(|p| format!("\"{}\"", p)).collect::<Vec<_>>().join(", "));

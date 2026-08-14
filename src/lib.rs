@@ -972,15 +972,21 @@ mod tests {
 
         let mut tree = TheoremTree::new();
 
-        // Check Axiom is proven
-        assert_eq!(tree.nodes.get("AXIOM_THERMO_COMPUTABILITY").unwrap().status, TheoremStatus::UnlockedProven);
+        // Check Axioms are proven
+        assert_eq!(tree.nodes.get("AXIOM_01_PHYSICAL_DETERMINISM").unwrap().status, TheoremStatus::UnlockedProven);
+        assert_eq!(tree.nodes.get("AXIOM_02_REFUSAL_BY_CONSTRUCTION").unwrap().status, TheoremStatus::UnlockedProven);
+        assert_eq!(tree.nodes.get("AXIOM_03_CYCLE_INDIVISIBILITY").unwrap().status, TheoremStatus::UnlockedProven);
 
-        // Check T01 and T02 are FrontierReady (since Axiom is proven)
+        // Check T01 and T02 are FrontierReady (since Axioms are proven)
         assert_eq!(tree.nodes.get("T01_THERMO_JIT").unwrap().status, TheoremStatus::FrontierReady);
         assert_eq!(tree.nodes.get("T02_PHYSICAL_REFUSAL").unwrap().status, TheoremStatus::FrontierReady);
 
         // Check T04 is Locked because T01 is not yet proven
         assert_eq!(tree.nodes.get("T04_CONTINUOUS_MANIFOLD").unwrap().status, TheoremStatus::Locked);
+
+        // Check Tier 4 Capstone Meta-Theorem exists and is Locked
+        assert_eq!(tree.nodes.get("OMEGA_PROOF_BY_SIMULATION").unwrap().status, TheoremStatus::Locked);
+        assert_eq!(tree.nodes.get("OMEGA_PROOF_BY_SIMULATION").unwrap().tier, TheoremTier::Tier4Capstone);
     }
 
     #[test]
