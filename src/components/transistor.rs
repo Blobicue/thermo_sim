@@ -194,7 +194,7 @@ impl ScalableTransistor {
         let eps_ox = EPSILON_HFO2 * VACUUM_PERMITTIVITY;
 
         let beta_pf = (q / (std::f64::consts::PI * eps_ox)).sqrt();
-        let pf_exponent = (beta_pf * e_field.sqrt() - phi_b * q) / (k_b * self.temp.0);
+        let pf_exponent = ((beta_pf * q * e_field.sqrt()) - phi_b * q) / (k_b * self.temp.0);
         
         let i_pf = area * e_field * 1.0e-16 * pf_exponent.exp();
         i_pf.clamp(0.0, 1.0e-6)

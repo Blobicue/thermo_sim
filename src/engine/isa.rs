@@ -21,7 +21,7 @@ pub enum ThermoOpcode {
     LoadL3 { dest_reg: usize, cache_line_idx: usize },
     /// Write 512-bit register payload into L1 Cache line (4 cycles)
     StoreL1 { src_reg: usize, cache_line_idx: usize },
-    /// Jump to target_pc if register contains any true bit (1 cycle + 2 cycle mispredict penalty)
+    /// Jump to target_pc if register contains any true bit (1 cycle + 14 cycle mispredict pipeline flush penalty)
     Jnz { reg: usize, target_pc: usize },
     /// Halt Program Execution
     Halt,
