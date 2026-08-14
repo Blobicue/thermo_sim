@@ -271,6 +271,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let lean_verifier = LeanKernelVerifier::new();
             let proof_script = LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
             let theorem_list = [
+                // 0. Constructivist Bedrock (15 theorems)
+                "church_to_bool_true", "church_to_bool_false", "church_not_sound",
+                "church_and_sound", "church_or_sound", "church_xor_sound",
+                "church_to_nat_zero", "church_to_nat_succ",
+                "not_via_nand", "and_via_nand", "or_via_nand", "xor_via_nand",
+                "half_adder_arithmetic_soundness", "full_adder_arithmetic_soundness", "ripple_carry_step_sound",
                 // 1. Clifford+T Diagonal Phase Polynomial Invariants
                 "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
                 "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
@@ -313,6 +319,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let lean_verifier = LeanKernelVerifier::new();
             let proof_script = LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
             let theorem_list = [
+                // 0. Constructivist Bedrock (15 theorems)
+                "church_to_bool_true", "church_to_bool_false", "church_not_sound",
+                "church_and_sound", "church_or_sound", "church_xor_sound",
+                "church_to_nat_zero", "church_to_nat_succ",
+                "not_via_nand", "and_via_nand", "or_via_nand", "xor_via_nand",
+                "half_adder_arithmetic_soundness", "full_adder_arithmetic_soundness", "ripple_carry_step_sound",
                 // 1. Clifford+T Diagonal Phase Polynomial Invariants
                 "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
                 "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
@@ -332,6 +344,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &theorem_list,
                 &proof_script,
             )?;
+
 
             println!("========================================================================================================");
             println!("                                LEAN 4 FORMAL PROOF RECEIPT                                             ");

@@ -5,6 +5,47 @@ namespace FormalLean.Generated.Proof_OMEGA_PROOF_BY_SIMULATION
 Machine-checked by Lean 4 kernel with 0 unproven axioms.
 -/
 
+-- 0. Constructivist Bedrock: Church Encodings, Gate Completeness & Adders
+def ChurchBool := forall {α : Type}, α -> α -> α
+def cTrue : ChurchBool := fun t _ => t
+def cFalse : ChurchBool := fun _ f => f
+def cNot (b : ChurchBool) : ChurchBool := fun t f => b f t
+def cAnd (a b : ChurchBool) : ChurchBool := fun t f => a (b t f) f
+def cOr (a b : ChurchBool) : ChurchBool := fun t f => a t (b t f)
+def cXor (a b : ChurchBool) : ChurchBool := fun t f => a (b f t) (b t f)
+def boolToChurch (b : Bool) : ChurchBool := if b then cTrue else cFalse
+def churchToBool (cb : ChurchBool) : Bool := cb true false
+theorem church_to_bool_true : churchToBool cTrue = true := rfl
+theorem church_to_bool_false : churchToBool cFalse = false := rfl
+theorem church_not_sound (b : Bool) : churchToBool (cNot (boolToChurch b)) = !b := by cases b <;> rfl
+theorem church_and_sound (a b : Bool) : churchToBool (cAnd (boolToChurch a) (boolToChurch b)) = (a && b) := by cases a <;> cases b <;> rfl
+theorem church_or_sound (a b : Bool) : churchToBool (cOr (boolToChurch a) (boolToChurch b)) = (a || b) := by cases a <;> cases b <;> rfl
+theorem church_xor_sound (a b : Bool) : churchToBool (cXor (boolToChurch a) (boolToChurch b)) = xor a b := by cases a <;> cases b <;> rfl
+def ChurchNat := forall {α : Type}, (α -> α) -> α -> α
+def cZero : ChurchNat := fun _ x => x
+def cSucc (n : ChurchNat) : ChurchNat := fun f x => f (n f x)
+def churchToNat (cn : ChurchNat) : Nat := cn (fun n => n + 1) 0
+theorem church_to_nat_zero : churchToNat cZero = 0 := rfl
+theorem church_to_nat_succ (n : ChurchNat) : churchToNat (cSucc n) = churchToNat n + 1 := rfl
+def nandGate (a b : Bool) : Bool := !(a && b)
+theorem not_via_nand (a : Bool) : (!a) = nandGate a a := by cases a <;> rfl
+theorem and_via_nand (a b : Bool) : (a && b) = nandGate (nandGate a b) (nandGate a b) := by cases a <;> cases b <;> rfl
+theorem or_via_nand (a b : Bool) : (a || b) = nandGate (nandGate a a) (nandGate b b) := by cases a <;> cases b <;> rfl
+theorem xor_via_nand (a b : Bool) : xor a b = nandGate (nandGate a (nandGate a b)) (nandGate b (nandGate a b)) := by cases a <;> cases b <;> rfl
+def boolToNat (b : Bool) : Nat := if b then 1 else 0
+def halfAdder (a b : Bool) : Bool × Bool := (xor a b, a && b)
+theorem half_adder_arithmetic_soundness (a b : Bool) : boolToNat a + boolToNat b = 2 * boolToNat (halfAdder a b).2 + boolToNat (halfAdder a b).1 := by cases a <;> cases b <;> rfl
+def fullAdder (a b cin : Bool) : Bool × Bool := let s1 := xor a b; let c1 := a && b; let sum := xor s1 cin; let cout := c1 || (cin && s1); (sum, cout)
+theorem full_adder_arithmetic_soundness (a b cin : Bool) : boolToNat a + boolToNat b + boolToNat cin = 2 * boolToNat (fullAdder a b cin).2 + boolToNat (fullAdder a b cin).1 := by cases a <;> cases b <;> cases cin <;> rfl
+def bitsToNat : List Bool -> Nat | [] => 0 | b :: bs => boolToNat b + 2 * bitsToNat bs
+def rippleCarryAdd (as bs : List Bool) (cin : Bool) : List Bool × Bool := match as, bs with | [], [] => ([], cin) | a :: as', [] => let (s, cout) := fullAdder a false cin; let (res, finalCout) := rippleCarryAdd as' [] cout; (s :: res, finalCout) | [], b :: bs' => let (s, cout) := fullAdder false b cin; let (res, finalCout) := rippleCarryAdd [] bs' cout; (s :: res, finalCout) | a :: as', b :: bs' => let (s, cout) := fullAdder a b cin; let (res, finalCout) := rippleCarryAdd as' bs' cout; (s :: res, finalCout)
+theorem ripple_carry_step_sound (a b cin : Bool) (as bs : List Bool) (ih : bitsToNat as + bitsToNat bs + boolToNat (fullAdder a b cin).2 = bitsToNat (rippleCarryAdd as bs (fullAdder a b cin).2).1 + (2 ^ as.length) * boolToNat (rippleCarryAdd as bs (fullAdder a b cin).2).2) (_h_len : as.length = bs.length) : bitsToNat (a :: as) + bitsToNat (b :: bs) + boolToNat cin = bitsToNat (rippleCarryAdd (a :: as) (b :: bs) cin).1 + (2 ^ (a :: as).length) * boolToNat (rippleCarryAdd (a :: as) (b :: bs) cin).2 := by
+  simp [bitsToNat, rippleCarryAdd, List.length]
+  have h_fa := full_adder_arithmetic_soundness a b cin
+  have h_pow : 2 ^ (as.length + 1) * boolToNat (rippleCarryAdd as bs (fullAdder a b cin).2).2 = 2 * (2 ^ as.length * boolToNat (rippleCarryAdd as bs (fullAdder a b cin).2).2) := by rw [Nat.pow_succ, Nat.mul_comm (2 ^ as.length) 2, Nat.mul_assoc]
+  rw [h_pow]
+  omega
+
 -- 1. Clifford+T Diagonal Phase Polynomial Invariants
 theorem t_fuse_s (k : Nat) : (k + 1 + 1) % 8 = (k + 2) % 8 := by omega
 theorem s_fuse_z (k : Nat) : (k + 2 + 2) % 8 = (k + 4) % 8 := by omega

@@ -196,6 +196,46 @@ impl LeanKernelVerifier {
                # Frontier Horizon Epistemic Proof Suite\n\
                Machine-checked by Lean 4 kernel with 0 unproven axioms.\n\
              -/\n\n\
+             -- 0. Constructivist Bedrock: Church Encodings, Gate Completeness & Adders\n\
+             def ChurchBool := forall {{α : Type}}, α -> α -> α\n\
+             def cTrue : ChurchBool := fun t _ => t\n\
+             def cFalse : ChurchBool := fun _ f => f\n\
+             def cNot (b : ChurchBool) : ChurchBool := fun t f => b f t\n\
+             def cAnd (a b : ChurchBool) : ChurchBool := fun t f => a (b t f) f\n\
+             def cOr (a b : ChurchBool) : ChurchBool := fun t f => a t (b t f)\n\
+             def cXor (a b : ChurchBool) : ChurchBool := fun t f => a (b f t) (b t f)\n\
+             def boolToChurch (b : Bool) : ChurchBool := if b then cTrue else cFalse\n\
+             def churchToBool (cb : ChurchBool) : Bool := cb true false\n\
+             theorem church_to_bool_true : churchToBool cTrue = true := rfl\n\
+             theorem church_to_bool_false : churchToBool cFalse = false := rfl\n\
+             theorem church_not_sound (b : Bool) : churchToBool (cNot (boolToChurch b)) = !b := by cases b <;> rfl\n\
+             theorem church_and_sound (a b : Bool) : churchToBool (cAnd (boolToChurch a) (boolToChurch b)) = (a && b) := by cases a <;> cases b <;> rfl\n\
+             theorem church_or_sound (a b : Bool) : churchToBool (cOr (boolToChurch a) (boolToChurch b)) = (a || b) := by cases a <;> cases b <;> rfl\n\
+             theorem church_xor_sound (a b : Bool) : churchToBool (cXor (boolToChurch a) (boolToChurch b)) = xor a b := by cases a <;> cases b <;> rfl\n\
+             def ChurchNat := forall {{α : Type}}, (α -> α) -> α -> α\n\
+             def cZero : ChurchNat := fun _ x => x\n\
+             def cSucc (n : ChurchNat) : ChurchNat := fun f x => f (n f x)\n\
+             def churchToNat (cn : ChurchNat) : Nat := cn (fun n => n + 1) 0\n\
+             theorem church_to_nat_zero : churchToNat cZero = 0 := rfl\n\
+             theorem church_to_nat_succ (n : ChurchNat) : churchToNat (cSucc n) = churchToNat n + 1 := rfl\n\
+             def nandGate (a b : Bool) : Bool := !(a && b)\n\
+             theorem not_via_nand (a : Bool) : (!a) = nandGate a a := by cases a <;> rfl\n\
+             theorem and_via_nand (a b : Bool) : (a && b) = nandGate (nandGate a b) (nandGate a b) := by cases a <;> cases b <;> rfl\n\
+             theorem or_via_nand (a b : Bool) : (a || b) = nandGate (nandGate a a) (nandGate b b) := by cases a <;> cases b <;> rfl\n\
+             theorem xor_via_nand (a b : Bool) : xor a b = nandGate (nandGate a (nandGate a b)) (nandGate b (nandGate a b)) := by cases a <;> cases b <;> rfl\n\
+             def boolToNat (b : Bool) : Nat := if b then 1 else 0\n\
+             def halfAdder (a b : Bool) : Bool × Bool := (xor a b, a && b)\n\
+             theorem half_adder_arithmetic_soundness (a b : Bool) : boolToNat a + boolToNat b = 2 * boolToNat (halfAdder a b).2 + boolToNat (halfAdder a b).1 := by cases a <;> cases b <;> rfl\n\
+             def fullAdder (a b cin : Bool) : Bool × Bool := let s1 := xor a b; let c1 := a && b; let sum := xor s1 cin; let cout := c1 || (cin && s1); (sum, cout)\n\
+             theorem full_adder_arithmetic_soundness (a b cin : Bool) : boolToNat a + boolToNat b + boolToNat cin = 2 * boolToNat (fullAdder a b cin).2 + boolToNat (fullAdder a b cin).1 := by cases a <;> cases b <;> cases cin <;> rfl\n\
+             def bitsToNat : List Bool -> Nat | [] => 0 | b :: bs => boolToNat b + 2 * bitsToNat bs\n\
+             def rippleCarryAdd (as bs : List Bool) (cin : Bool) : List Bool × Bool := match as, bs with | [], [] => ([], cin) | a :: as', [] => let (s, cout) := fullAdder a false cin; let (res, finalCout) := rippleCarryAdd as' [] cout; (s :: res, finalCout) | [], b :: bs' => let (s, cout) := fullAdder false b cin; let (res, finalCout) := rippleCarryAdd [] bs' cout; (s :: res, finalCout) | a :: as', b :: bs' => let (s, cout) := fullAdder a b cin; let (res, finalCout) := rippleCarryAdd as' bs' cout; (s :: res, finalCout)\n\
+             theorem ripple_carry_step_sound (a b cin : Bool) (as bs : List Bool) (ih : bitsToNat as + bitsToNat bs + boolToNat (fullAdder a b cin).2 = bitsToNat (rippleCarryAdd as bs (fullAdder a b cin).2).1 + (2 ^ as.length) * boolToNat (rippleCarryAdd as bs (fullAdder a b cin).2).2) (_h_len : as.length = bs.length) : bitsToNat (a :: as) + bitsToNat (b :: bs) + boolToNat cin = bitsToNat (rippleCarryAdd (a :: as) (b :: bs) cin).1 + (2 ^ (a :: as).length) * boolToNat (rippleCarryAdd (a :: as) (b :: bs) cin).2 := by\n  \
+              simp [bitsToNat, rippleCarryAdd, List.length]\n  \
+              have h_fa := full_adder_arithmetic_soundness a b cin\n  \
+              have h_pow : 2 ^ (as.length + 1) * boolToNat (rippleCarryAdd as bs (fullAdder a b cin).2).2 = 2 * (2 ^ as.length * boolToNat (rippleCarryAdd as bs (fullAdder a b cin).2).2) := by rw [Nat.pow_succ, Nat.mul_comm (2 ^ as.length) 2, Nat.mul_assoc]\n  \
+              rw [h_pow]\n  \
+              omega\n\n\
              -- 1. Clifford+T Diagonal Phase Polynomial Invariants\n\
              theorem t_fuse_s (k : Nat) : (k + 1 + 1) % 8 = (k + 2) % 8 := by omega\n\
              theorem s_fuse_z (k : Nat) : (k + 2 + 2) % 8 = (k + 4) % 8 := by omega\n\
@@ -205,6 +245,7 @@ impl LeanKernelVerifier {
              theorem t_periodicity (k n : Nat) : (k + 8 * n) % 8 = k % 8 := by omega\n\
              theorem t_cancel_inverse (k : Nat) : (k + 1 + 7) % 8 = k % 8 := by omega\n\
              theorem s_cancel_inverse (k : Nat) : (k + 2 + 6) % 8 = k % 8 := by omega\n\
+
              theorem t_s_commute (k : Nat) : (k + 1 + 2) % 8 = (k + 2 + 1) % 8 := by omega\n\
              theorem t_z_commute (k : Nat) : (k + 1 + 4) % 8 = (k + 4 + 1) % 8 := by omega\n\n\
              -- 2. Inductive Clifford+T Phase Sequence Reduction (Obligation A)\n\

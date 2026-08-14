@@ -151,17 +151,64 @@ impl TheoremTree {
             &[],
             &["cycle_indivisibility", "atomic_clock_stepper"],
             "tau_cycle = 1 / f_clock is the irreducible, atomic quantum of computational state advancement.",
-        ));
+        ).with_lean_theorems(&["t_periodicity"]).with_module("AxiomaticBedrock"));
+
+        self.add_theorem(TheoremNode::new(
+            "B01_CHURCH_LAMBDA_CALCULUS",
+            "Church Lambda-Calculus & Peano Arithmetic Isomorphism",
+            TheoremTier::Tier0Axiomatic,
+            &["refusal_by_construction"],
+            &["church_lambda_calculus", "peano_arithmetic_soundness"],
+            "forall b, churchToBool(cNot b) = !b /\\ forall n, churchToNat(cSucc n) = n + 1",
+        ).with_lean_theorems(&[
+            "church_to_bool_true", "church_to_bool_false", "church_not_sound",
+            "church_and_sound", "church_or_sound", "church_xor_sound",
+            "church_to_nat_zero", "church_to_nat_succ"
+        ]).with_module("AxiomaticBedrock"));
+
+        self.add_theorem(TheoremNode::new(
+            "B02_BOOLEAN_NAND_COMPLETENESS",
+            "NAND (Sheffer Stroke) Functional Completeness Theorem",
+            TheoremTier::Tier0Axiomatic,
+            &["church_lambda_calculus"],
+            &["nand_functional_completeness", "boolean_gate_universality"],
+            "NAND synthesizes {NOT, AND, OR, XOR} functional completeness across all Boolean domains.",
+        ).with_lean_theorems(&[
+            "not_via_nand", "and_via_nand", "or_via_nand", "xor_via_nand"
+        ]).with_module("AxiomaticBedrock"));
+
+        self.add_theorem(TheoremNode::new(
+            "B03_FULL_ADDER_ARITHMETIC",
+            "Discrete 1-Bit Full Adder Arithmetic Soundness Invariant",
+            TheoremTier::Tier0Axiomatic,
+            &["nand_functional_completeness", "physical_determinism"],
+            &["full_adder_discrete_soundness", "binary_carry_arithmetic"],
+            "boolToNat(a) + boolToNat(b) + boolToNat(cin) = 2*boolToNat(Cout) + boolToNat(Sum)",
+        ).with_lean_theorems(&[
+            "half_adder_arithmetic_soundness", "full_adder_arithmetic_soundness"
+        ]).with_module("AxiomaticBedrock"));
+
+        self.add_theorem(TheoremNode::new(
+            "B04_INDUCTIVE_NBIT_RIPPLE_CARRY",
+            "Inductive N-Bit Binary Arithmetic Adder Soundness",
+            TheoremTier::Tier0Axiomatic,
+            &["full_adder_discrete_soundness", "cycle_indivisibility"],
+            &["inductive_nbit_adder_soundness", "scalable_vector_arithmetic"],
+            "bitsToNat(A) + bitsToNat(B) + cin = bitsToNat(Sum) + 2^N * Cout",
+        ).with_lean_theorems(&[
+            "ripple_carry_step_sound"
+        ]).with_module("AxiomaticBedrock"));
 
         // Tier 1: Microarchitecture & Hardware Control (Proven)
         self.add_theorem(TheoremNode::new(
             "T01_THERMO_JIT",
             "Universal Thermodynamic Compilation Theorem",
             TheoremTier::Tier1Microarchitecture,
-            &["thermodynamic_physicalism"],
+            &["thermodynamic_physicalism", "scalable_vector_arithmetic"],
             &["loss_gradient_compilation", "zero_spill_zmm_allocation"],
             "Pi* = argmin_Pi Integral(L_dissipation + lambda*L_latency) dt",
         ));
+
 
         self.add_theorem(TheoremNode::new(
             "T02_PHYSICAL_REFUSAL",

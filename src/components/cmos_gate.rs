@@ -269,3 +269,76 @@ impl CmosNor2 {
         Ok((output_high, Joules(e_dynamic + e_static)))
     }
 }
+
+/// Physical CMOS 1-Bit Half Adder (XOR + AND)
+#[derive(Debug, Clone, Default)]
+pub struct CmosHalfAdder {
+    pub nand1: CmosNand2,
+    pub nand2: CmosNand2,
+    pub nand3: CmosNand2,
+    pub nand4: CmosNand2,
+    pub inv: CmosInverter,
+}
+
+impl CmosHalfAdder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Evaluates 1-bit Half Adder: Sum = a ^ b, Carry = a & b
+    pub fn evaluate(
+        &self,
+        a: bool,
+        b: bool,
+        v_dd: Volts,
+        pulse_width: Seconds,
+    ) -> Result<(bool, bool, Joules), ThermoSimError> {
+        // Constructive NAND-based XOR: nand(nand(a, nand(a,b)), nand(b, nand(a,b)))
+        let (n_ab, e1) = self.nand1.evaluate(a, b, v_dd, 2, pulse_width)?;
+        let (n_a_ab, e2) = self.nand2.evaluate(a, n_ab, v_dd, 1, pulse_width)?;
+        let (n_b_ab, e3) = self.nand3.evaluate(b, n_ab, v_dd, 1, pulse_width)?;
+        let (sum, e4) = self.nand4.evaluate(n_a_ab, n_b_ab, v_dd, 1, pulse_width)?;
+
+        // Carry = !n_ab
+        let (carry, e5) = self.inv.evaluate(n_ab, v_dd, 1, pulse_width)?;
+
+        let total_energy = Joules(e1.0 + e2.0 + e3.0 + e4.0 + e5.0);
+        Ok((sum, carry, total_energy))
+    }
+}
+
+/// Physical CMOS 1-Bit Full Adder (Cascaded Half Adders + OR)
+#[derive(Debug, Clone, Default)]
+pub struct CmosFullAdder {
+    pub ha1: CmosHalfAdder,
+    pub ha2: CmosHalfAdder,
+    pub nor_gate: CmosNor2,
+    pub inv: CmosInverter,
+}
+
+impl CmosFullAdder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Evaluates 1-bit Full Adder: Sum = a ^ b ^ cin, Cout = (a & b) | (cin & (a ^ b))
+    pub fn evaluate(
+        &self,
+        a: bool,
+        b: bool,
+        cin: bool,
+        v_dd: Volts,
+        pulse_width: Seconds,
+    ) -> Result<(bool, bool, Joules), ThermoSimError> {
+        let (s1, c1, e1) = self.ha1.evaluate(a, b, v_dd, pulse_width)?;
+        let (sum, c2, e2) = self.ha2.evaluate(s1, cin, v_dd, pulse_width)?;
+        
+        // OR = !(c1 NOR c2)
+        let (nor_out, e3) = self.nor_gate.evaluate(c1, c2, v_dd, 1, pulse_width)?;
+        let (cout, e4) = self.inv.evaluate(nor_out, v_dd, 1, pulse_width)?;
+
+        let total_energy = Joules(e1.0 + e2.0 + e3.0 + e4.0);
+        Ok((sum, cout, total_energy))
+    }
+}
+

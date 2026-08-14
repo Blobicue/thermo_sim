@@ -979,9 +979,12 @@ mod tests {
         assert_eq!(tree.nodes.get("AXIOM_02_REFUSAL_BY_CONSTRUCTION").unwrap().status, TheoremStatus::UnlockedProven);
         assert_eq!(tree.nodes.get("AXIOM_03_CYCLE_INDIVISIBILITY").unwrap().status, TheoremStatus::UnlockedProven);
 
-        // Check T01 and T02 are FrontierReady (since Axioms are proven)
-        assert_eq!(tree.nodes.get("T01_THERMO_JIT").unwrap().status, TheoremStatus::FrontierReady);
+        // Check B01 and T02 are FrontierReady (since Axioms are proven)
+        assert_eq!(tree.nodes.get("B01_CHURCH_LAMBDA_CALCULUS").unwrap().status, TheoremStatus::FrontierReady);
         assert_eq!(tree.nodes.get("T02_PHYSICAL_REFUSAL").unwrap().status, TheoremStatus::FrontierReady);
+
+        // Check T01 is Locked because B04 is not yet proven
+        assert_eq!(tree.nodes.get("T01_THERMO_JIT").unwrap().status, TheoremStatus::Locked);
 
         // Check T04 is Locked because T01 is not yet proven
         assert_eq!(tree.nodes.get("T04_CONTINUOUS_MANIFOLD").unwrap().status, TheoremStatus::Locked);
@@ -990,6 +993,7 @@ mod tests {
         assert_eq!(tree.nodes.get("OMEGA_PROOF_BY_SIMULATION").unwrap().status, TheoremStatus::Locked);
         assert_eq!(tree.nodes.get("OMEGA_PROOF_BY_SIMULATION").unwrap().tier, TheoremTier::Tier4Capstone);
     }
+
 
     #[test]
     fn test_theorem_tree_prerequisite_enforcement() {
@@ -1008,6 +1012,12 @@ mod tests {
 
         let mut tree = TheoremTree::new();
 
+        // 0. Unlock Constructivist Bedrock
+        tree.mechanically_unlock("B01_CHURCH_LAMBDA_CALCULUS", || Ok((1, 0.0))).unwrap();
+        tree.mechanically_unlock("B02_BOOLEAN_NAND_COMPLETENESS", || Ok((1, 1.0e-12))).unwrap();
+        tree.mechanically_unlock("B03_FULL_ADDER_ARITHMETIC", || Ok((1, 1.0e-12))).unwrap();
+        tree.mechanically_unlock("B04_INDUCTIVE_NBIT_RIPPLE_CARRY", || Ok((8, 8.0e-12))).unwrap();
+
         // 1. Unlock T01
         let r1 = tree.mechanically_unlock("T01_THERMO_JIT", || Ok((51, 9.06e-10))).unwrap();
         assert!(!r1.is_empty());
@@ -1018,6 +1028,7 @@ mod tests {
 
         // 2. Unlock remaining chain
         let _ = tree.mechanically_unlock("T02_PHYSICAL_REFUSAL", || Ok((1, 1.0e-12))).unwrap();
+
         let _ = tree.mechanically_unlock("T03_SWARM_CONVERGENCE", || Ok((26, 1.0e-10))).unwrap();
         let _ = tree.mechanically_unlock("T04_CONTINUOUS_MANIFOLD", || Ok((31, 8.55e-10))).unwrap();
         let _ = tree.mechanically_unlock("T05_SEMANTIC_HOMOMORPHISM", || Ok((124, 3.81e-9))).unwrap();
@@ -1090,6 +1101,12 @@ mod tests {
 
         let mut tree = TheoremTree::new();
 
+        // 0. Unlock Constructivist Bedrock
+        tree.mechanically_unlock("B01_CHURCH_LAMBDA_CALCULUS", || Ok((1, 0.0))).unwrap();
+        tree.mechanically_unlock("B02_BOOLEAN_NAND_COMPLETENESS", || Ok((1, 1.0e-12))).unwrap();
+        tree.mechanically_unlock("B03_FULL_ADDER_ARITHMETIC", || Ok((1, 1.0e-12))).unwrap();
+        tree.mechanically_unlock("B04_INDUCTIVE_NBIT_RIPPLE_CARRY", || Ok((8, 8.0e-12))).unwrap();
+
         // 1. Initial unlock
         let receipt1 = tree.mechanically_unlock("T01_THERMO_JIT", || Ok((51, 9.06e-10))).unwrap();
 
@@ -1161,7 +1178,11 @@ mod tests {
         assert!(res.is_err());
         assert_eq!(tree.nodes.get("H_SPECULATIVE_LOCKED").unwrap().status, TheoremStatus::EmergentHorizon);
 
-        // 2. Unlock prerequisite T01
+        // 2. Unlock Bedrock and prerequisite T01
+        tree.mechanically_unlock("B01_CHURCH_LAMBDA_CALCULUS", || Ok((1, 0.0))).unwrap();
+        tree.mechanically_unlock("B02_BOOLEAN_NAND_COMPLETENESS", || Ok((1, 1.0e-12))).unwrap();
+        tree.mechanically_unlock("B03_FULL_ADDER_ARITHMETIC", || Ok((1, 1.0e-12))).unwrap();
+        tree.mechanically_unlock("B04_INDUCTIVE_NBIT_RIPPLE_CARRY", || Ok((8, 8.0e-12))).unwrap();
         let _ = tree.mechanically_unlock("T01_THERMO_JIT", || Ok((51, 9.06e-10))).unwrap();
 
         // 3. Positive assertion: Staging must now succeed and transition to FrontierReady
@@ -1169,6 +1190,7 @@ mod tests {
         assert!(res_ok.is_ok());
         assert_eq!(tree.nodes.get("H_SPECULATIVE_LOCKED").unwrap().status, TheoremStatus::FrontierReady);
     }
+
 
     #[test]
     fn test_chl_isomorphism_propositions_as_circuits() {
@@ -1304,6 +1326,14 @@ mod tests {
 
         let mut tree = TheoremTree::new();
 
+        // 0. Phase 0: Unlock Constructivist Bedrock
+        for id in [
+            "B01_CHURCH_LAMBDA_CALCULUS", "B02_BOOLEAN_NAND_COMPLETENESS",
+            "B03_FULL_ADDER_ARITHMETIC", "B04_INDUCTIVE_NBIT_RIPPLE_CARRY",
+        ] {
+            let _ = tree.mechanically_unlock(id, || Ok((1, 1.0e-12))).unwrap();
+        }
+
         // 1. Phase 1: Unlock T01 to T11
         for id in [
             "T01_THERMO_JIT", "T02_PHYSICAL_REFUSAL", "T03_SWARM_CONVERGENCE",
@@ -1313,6 +1343,7 @@ mod tests {
         ] {
             let _ = tree.mechanically_unlock(id, || Ok((10, 1.0e-12))).unwrap();
         }
+
 
         // 2. Gate 1: Stage Horizons & Unlock Parallel Wave
         tree.stage_emergent_horizon("H06_SUB_LANDAUER_AUTOTUNER").unwrap();
@@ -1339,9 +1370,10 @@ mod tests {
         assert!(!omega_receipt.is_empty());
         assert_eq!(tree.nodes.get("OMEGA_PROOF_BY_SIMULATION").unwrap().status, TheoremStatus::UnlockedProven);
 
-        // 5. Verify that ALL 22 nodes in the DAG (3 Axioms + 11 Core + 7 Horizons + 1 Capstone) are 100% UnlockedProven!
+        // 5. Verify that ALL 26 nodes in the DAG (3 Axioms + 4 Bedrock + 11 Core + 7 Horizons + 1 Capstone) are 100% UnlockedProven!
         let proven_count = tree.nodes.values().filter(|n| n.status == TheoremStatus::UnlockedProven).count();
-        assert_eq!(proven_count, 22);
+        assert_eq!(proven_count, 26);
+
     }
 
     #[test]
@@ -1930,13 +1962,24 @@ mod tests {
         let verifier = LeanKernelVerifier::new();
         let script = LeanKernelVerifier::generate_frontier_proof_suite("UnitTestFrontierSuite");
         let theorem_list = [
+            // Section 0: Constructivist Bedrock (15 theorems)
+            "church_to_bool_true", "church_to_bool_false", "church_not_sound",
+            "church_and_sound", "church_or_sound", "church_xor_sound",
+            "church_to_nat_zero", "church_to_nat_succ",
+            "not_via_nand", "and_via_nand", "or_via_nand", "xor_via_nand",
+            "half_adder_arithmetic_soundness", "full_adder_arithmetic_soundness", "ripple_carry_step_sound",
+            // Section 1: Clifford+T Phase Polynomials (10 theorems)
             "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
             "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
+            // Section 2: Phase Sequence Reduction (5 theorems)
             "foldPhases_nil", "foldPhases_cons", "foldPhases_fuse_two_t", "foldPhases_fuse_four_t", "foldPhases_cancel_inverse",
+            // Section 3: Reversible Logic (8 theorems)
             "feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse",
             "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
             "xor_involution", "xor_commutative",
+            // Section 4: AST Lowering (4 theorems)
             "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_xor_involution", "evalAst_double_not",
+            // Section 5: Topological Braids (3 theorems)
             "yang_baxter_braid_sound", "fibonacci_fusion_step", "fibonacci_fusion_dimension_sound"
         ];
         let receipt = verifier.verify_proof_script(
@@ -1946,13 +1989,52 @@ mod tests {
         ).unwrap();
 
         assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
-        assert_eq!(receipt.theorem_names.len(), 30);
+        assert_eq!(receipt.theorem_names.len(), 45);
         assert!(!receipt.lean_version.is_empty());
         assert!(!receipt.hmac_seal.is_empty());
     }
 
     #[test]
+    fn test_constructivist_bedrock_cmos_adders_and_arithmetic() {
+        use crate::components::cmos_gate::*;
+        use crate::types::units::{Volts, Seconds};
+
+        let v_dd = Volts(1.0);
+        let pulse = Seconds(1.0e-9);
+
+        // 1. Test CMOS Half Adder truth table: Sum = A ^ B, Carry = A & B
+        let ha = CmosHalfAdder::new();
+        for &(a, b, exp_s, exp_c) in &[
+            (false, false, false, false),
+            (false, true, true, false),
+            (true, false, true, false),
+            (true, true, false, true),
+        ] {
+            let (s, c, e) = ha.evaluate(a, b, v_dd, pulse).unwrap();
+            assert_eq!(s, exp_s, "Half adder sum failed for ({}, {})", a, b);
+            assert_eq!(c, exp_c, "Half adder carry failed for ({}, {})", a, b);
+            assert!(e.0 > 0.0, "Energy must be accounted for");
+        }
+
+        // 2. Test CMOS Full Adder truth table across all 8 input states (2^3)
+        let fa = CmosFullAdder::new();
+        for a in [false, true] {
+            for b in [false, true] {
+                for cin in [false, true] {
+                    let (s, cout, e) = fa.evaluate(a, b, cin, v_dd, pulse).unwrap();
+                    let expected_sum = a ^ b ^ cin;
+                    let expected_cout = (a && b) || (cin && (a ^ b));
+                    assert_eq!(s, expected_sum, "Full adder sum failed for ({}, {}, {})", a, b, cin);
+                    assert_eq!(cout, expected_cout, "Full adder cout failed for ({}, {}, {})", a, b, cin);
+                    assert!(e.0 > 0.0, "Energy must be accounted for");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_lean_kernel_verifier_rejects_sorry_axiom_and_missing_theorems() {
+
         use crate::formal::sc_lean_bridge::LeanKernelVerifier;
         use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
 
