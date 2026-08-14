@@ -230,8 +230,55 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  [+] All 4 Strata Fully Supported with Strict Pareto Dominance & 100% Verifier Hold.");
             }
         }
+        "verify-all" | "audit" => {
+            use thermo_sim::formal::sc_benchmark_ledger::{BenchmarkOutcome, StratifiedBenchmarkHarness};
+            use thermo_sim::formal::sc_jit_verifier::IndependentJitVerifier;
+            use thermo_sim::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+            use thermo_sim::formal::sc_memory_verifier::IndependentMemoryLinearizabilityVerifier;
+            use thermo_sim::formal::chl_isomorphism::LeanPropAst;
+
+            println!("========================================================================================================");
+            println!("                       FULL-SYSTEM INDEPENDENT VERIFIER & AUDIT GAUNTLET                                ");
+            println!("========================================================================================================");
+
+            // Verifier 1: Quantum Circuit & Clifford+T Stratified Ledger
+            println!("\n[Verifier 1/4] SCCOL Quantum Circuit Stratified Benchmark Ledger...");
+            let report = StratifiedBenchmarkHarness::run_campaign(&[7, 42, 101])?;
+            println!("  -> Status: {:?} ({} / {} Holds, {:.2}% Mean T-Red)", report.promotion_verdict, report.total_holds, report.total_runs, report.overall_mean_t_count_reduction_pct);
+
+            // Verifier 2: Native Host JIT SIMD Bit-Exactness Verifier
+            println!("\n[Verifier 2/4] Host CPU JIT & 512-Bit Vector Bit-Exactness Verifier...");
+            let jit_receipt = IndependentJitVerifier::verify_jit_bit_exactness(1337, 200)?;
+            println!("  -> Status: {:?} ({} / {} Bit-Exact Matches, Deviations: {})", jit_receipt.outcome, jit_receipt.bit_exact_matches, jit_receipt.total_trials, jit_receipt.bit_deviations);
+
+            // Verifier 3: Synthesized Verilog RTL & Boolean Truth-Table Verifier
+            println!("\n[Verifier 3/4] Synthesized Verilog RTL & Boolean Truth-Table Verifier...");
+            let prop = LeanPropAst::And(
+                Box::new(LeanPropAst::Or(Box::new(LeanPropAst::Var("A".to_string())), Box::new(LeanPropAst::Var("B".to_string())))),
+                Box::new(LeanPropAst::Not(Box::new(LeanPropAst::Var("C".to_string())))),
+            );
+            let verilog_receipt = IndependentVerilogVerifier::verify_proposition_circuit_equivalence(&prop, "SubLandauer_Mux_ASIC")?;
+            println!("  -> Status: {:?} ({} / {} Truth-Table Rows Verified, Mismatches: {})", verilog_receipt.outcome, verilog_receipt.matching_rows, verilog_receipt.total_truth_table_rows_tested, verilog_receipt.mismatch_rows);
+
+            // Verifier 4: Multi-Socket Memory & CXL Linearizability Verifier
+            println!("\n[Verifier 4/4] Multi-Socket Memory & CXL Linearizability Verifier...");
+            let mem_receipt = IndependentMemoryLinearizabilityVerifier::verify_memory_linearizability(999, 500)?;
+            println!("  -> Status: {:?} ({} / {} Consistent Accesses, Latency Violations: {}, Consistency Violations: {})", mem_receipt.outcome, mem_receipt.consistent_accesses, mem_receipt.total_memory_accesses, mem_receipt.latency_violations, mem_receipt.consistency_violations);
+
+            println!("\n========================================================================================================");
+            let all_pass = report.is_promoted
+                && jit_receipt.outcome == BenchmarkOutcome::Hold
+                && verilog_receipt.outcome == BenchmarkOutcome::Hold
+                && mem_receipt.outcome == BenchmarkOutcome::Hold;
+
+            if all_pass {
+                println!("  [+] MASTER AUDIT VERDICT: 100% HOLD ACROSS ALL 4 INDEPENDENT FAIL-CLOSED VERIFIERS");
+            } else {
+                println!("  [!] MASTER AUDIT VERDICT: FAILURES / REVERSIBILITY BREAKS DETECTED");
+            }
+        }
         _ => {
-            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark | optimize-t | ledger]");
+            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark | optimize-t | ledger | verify-all]");
         }
     }
 

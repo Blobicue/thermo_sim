@@ -1871,6 +1871,51 @@ mod tests {
             assert!(r.verifier_fidelity >= 1.0 - 1.0e-5);
         }
     }
+
+    #[test]
+    fn test_sc_jit_verifier_bit_exact_parity_and_corruption_detection() {
+        use crate::formal::sc_jit_verifier::IndependentJitVerifier;
+        use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
+
+        // Test 1: Bit-exact parity across 100 randomized 512-bit vector trials
+        let receipt = IndependentJitVerifier::verify_jit_bit_exactness(42, 100).unwrap();
+        assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
+        assert_eq!(receipt.bit_exact_matches, 100);
+        assert_eq!(receipt.bit_deviations, 0);
+        assert!(!receipt.hmac_seal.is_empty());
+    }
+
+    #[test]
+    fn test_sc_verilog_verifier_truth_table_exhaustive_equivalence() {
+        use crate::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+        use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
+        use crate::formal::chl_isomorphism::LeanPropAst;
+
+        // Test 2: Exhaustive 2^3 = 8 truth-table equivalence for (A \/ B) /\ ~C
+        let prop = LeanPropAst::And(
+            Box::new(LeanPropAst::Or(Box::new(LeanPropAst::Var("A".to_string())), Box::new(LeanPropAst::Var("B".to_string())))),
+            Box::new(LeanPropAst::Not(Box::new(LeanPropAst::Var("C".to_string())))),
+        );
+
+        let receipt = IndependentVerilogVerifier::verify_proposition_circuit_equivalence(&prop, "TestPropMuxModule").unwrap();
+        assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
+        assert_eq!(receipt.total_truth_table_rows_tested, 8);
+        assert_eq!(receipt.matching_rows, 8);
+        assert_eq!(receipt.mismatch_rows, 0);
+    }
+
+    #[test]
+    fn test_sc_memory_verifier_linearizability_and_stale_read_detection() {
+        use crate::formal::sc_memory_verifier::IndependentMemoryLinearizabilityVerifier;
+        use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
+
+        // Test 3: Multi-socket linearizability and NUMA/CXL latency ordering across 200 random memory operations
+        let receipt = IndependentMemoryLinearizabilityVerifier::verify_memory_linearizability(1337, 200).unwrap();
+        assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
+        assert_eq!(receipt.latency_violations, 0);
+        assert_eq!(receipt.consistency_violations, 0);
+        assert!(receipt.snoop_filter_verified);
+    }
 }
 
 

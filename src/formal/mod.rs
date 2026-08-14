@@ -18,3 +18,6 @@ pub mod photonic_crossbar;
 pub mod topological_benchmark;
 pub mod t_gate_optimizer;
 pub mod sc_benchmark_ledger;
+pub mod sc_jit_verifier;
+pub mod sc_verilog_verifier;
+pub mod sc_memory_verifier;
