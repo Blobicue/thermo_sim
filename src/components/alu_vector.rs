@@ -79,7 +79,7 @@ impl VpAlu512 {
         self.verify_thermal_budget(power_unit)?;
 
         let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
-        out_zmm.bits = out_bits;
+        out_zmm.write_bits(out_bits, energy_unit)?;
 
         Ok((out_zmm, energy_unit, power_unit))
     }
@@ -122,7 +122,7 @@ impl VpAlu512 {
         self.verify_thermal_budget(power_unit)?;
 
         let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
-        out_zmm.bits = out_bits;
+        out_zmm.write_bits(out_bits, energy_unit)?;
 
         Ok((out_zmm, energy_unit, power_unit))
     }
@@ -159,7 +159,7 @@ impl VpAlu512 {
         self.verify_thermal_budget(power_unit)?;
 
         let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
-        out_zmm.bits = out_bits;
+        out_zmm.write_bits(out_bits, energy_unit)?;
 
         Ok((out_zmm, energy_unit, power_unit))
     }

@@ -58,12 +58,13 @@ impl L2Cache1M {
     pub fn write_line(&mut self, line_index: usize, data: [bool; 512]) {
         if line_index < L2_CACHE_LINE_COUNT {
             self.line_valid[line_index] = true;
+            self.mesi_states[line_index] = MesiState::Modified;
             self.storage.insert(line_index, data);
         }
     }
 
     pub fn read_line(
-        &self,
+        &mut self,
         line_index: usize,
         read_duration: Seconds,
         f_clock: Hertz,
@@ -81,6 +82,10 @@ impl L2Cache1M {
                 read_duration,
                 min_access_latency: min_latency,
             });
+        }
+
+        if self.mesi_states[line_index] == MesiState::Invalid {
+            self.mesi_states[line_index] = MesiState::Exclusive;
         }
 
         let out_bits = self.storage.get(&line_index).cloned().unwrap_or([false; 512]);
@@ -189,30 +194,29 @@ impl MemoryHierarchyController {
             return Ok((data, l1_latency, energy));
         }
 
-        // Infinity Fabric Bus Contention Latency Penalty on L1 miss (scales with active core miss requests)
-        let active_core_contention_factor = 2.0; // multi-core bus contention scaling
+        // Infinity Fabric Bus Contention Latency Penalty on L1 miss
+        let active_core_contention_factor = 2.0;
         let bus_contention_delay = (2.0 * active_core_contention_factor) / f_clock.0;
 
         if !force_l2_miss {
             // L1 Miss, L2 Cache Hit (12 cycles + bus cycles)
+            let is_dirty = self.l2.mesi_states.get(l2_index) == Some(&MesiState::Modified);
             let (data, energy) = self.l2.read_line(l2_index, duration, f_clock)?;
             let l2_latency = Seconds(self.l2.min_access_latency(f_clock).0 + bus_contention_delay);
-            
-            // Promote data into L1 (handling dirty eviction writeback energy if replaced line was dirty)
-            let writeback_energy = Joules(2.5e-12); // ~2.5 pJ dirty line writeback to L2
-            let _ = self.l1.write_line(l1_index, data, Joules(1.0e-15));
-            return Ok((data, l2_latency, Joules(energy.0 + writeback_energy.0)));
+            // Writeback energy only if line was modified (dirty writeback ~2.5 pJ)
+            let writeback_energy = if is_dirty { 2.5e-12 } else { 0.0 };
+            return Ok((data, l2_latency, Joules(energy.0 + writeback_energy)));
         }
 
-        // L1 Miss, L2 Miss, L3 3D V-Cache Hit (44 cycles + bus contention cycles)
+        // L1 & L2 Miss, L3 3D V-Cache Hit (44 cycles + 8 bus contention cycles = 52 cycles total)
         let (data, energy) = self.l3.read_line(l3_index, duration, f_clock)?;
-        let l3_latency = Seconds(self.l3.min_access_latency(f_clock).0 + (2.0 * bus_contention_delay));
+        let l3_bus_contention_cycles = 8.0;
+        let l3_latency = Seconds(self.l3.min_access_latency(f_clock).0 + (l3_bus_contention_cycles / f_clock.0));
+        let writeback_energy = 5.0e-12; // DRAM fill writeback energy
 
-        // Promote data into L1 and L2 (with dirty line writeback energy)
-        let writeback_energy = Joules(5.0e-12); // ~5.0 pJ dirty line writeback to L3
-        let _ = self.l1.write_line(l1_index, data, Joules(1.0e-15));
+        self.l1.write_line(l1_index, data, Joules(1.0e-15))?;
         self.l2.write_line(l2_index, data);
 
-        Ok((data, l3_latency, Joules(energy.0 + writeback_energy.0)))
+        Ok((data, l3_latency, Joules(energy.0 + writeback_energy)))
     }
 }

@@ -200,12 +200,19 @@ impl ScalableTransistor {
         i_pf.clamp(0.0, 1.0e-6)
     }
 
-    /// Calculate Total Static Leakage Power Dissipation P_leakage(T) = (I_sub + I_gate + I_pf) * V_ds (Watts)
-    pub fn calculate_static_leakage_power(&self, v_ds: Volts) -> Watts {
+    /// Calculate Total Static Leakage Power Dissipation P_leakage(T) = I_sub * V_ds + (I_gate + I_pf) * V_gs (Watts)
+    pub fn calculate_static_leakage_power_full(&self, v_gs: Volts, v_ds: Volts) -> Watts {
         let i_sub = self.calculate_subthreshold_leakage_current(v_ds);
-        let i_gate = self.calculate_gate_tunneling_leakage_current(v_ds).unwrap_or(1.0e-4);
-        let i_pf = self.calculate_poole_frenkel_leakage_current(v_ds);
-        Watts((i_sub + i_gate + i_pf) * v_ds.0)
+        let i_gate = self.calculate_gate_tunneling_leakage_current(v_gs).unwrap_or(1.0e-6);
+        let i_pf = self.calculate_poole_frenkel_leakage_current(v_gs);
+
+        let p_sub = i_sub * v_ds.0;
+        let p_gate = (i_gate + i_pf) * v_gs.0.abs();
+        Watts(p_sub + p_gate)
+    }
+
+    pub fn calculate_static_leakage_power(&self, v_ds: Volts) -> Watts {
+        self.calculate_static_leakage_power_full(v_ds, v_ds)
     }
 
     /// Dynamically update junction temperature based on dissipated power and thermal resistance theta_ja (K/W)
