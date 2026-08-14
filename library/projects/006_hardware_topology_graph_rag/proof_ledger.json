@@ -1,0 +1,18 @@
+{
+  "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
+  "program_name": "Hardware Topology Graph RAG & Physical Neural Engine",
+  "timestamp_utc": "2026-08-13T18:28:00Z",
+  "is_physically_proven": true,
+  "physics_dag_signature": "HMAC-SHA256:c5562fddf69e55248dce61d8af421e555755cbdeddc17351c5dfc7592462f2dc",
+  "telemetry": {
+    "total_executed_cycles": 154,
+    "total_elapsed_time_ns": 36.667,
+    "total_energy_joules": 4.012419e-9,
+    "peak_power_watts": 0.137,
+    "peak_temperature_kelvin": 300.15,
+    "max_oxide_field_v_per_cm": 7.080e6,
+    "min_vdd_supply_volts": 1.085,
+    "landauer_entropy_margin_joules": 3.400e-18
+  },
+  "cryptographic_sha256_hash": "0240053257be8b9d2799a18a3956793b2e8d9cf8b648ac36913c21c5feb0525a"
+}

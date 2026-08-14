@@ -6,3 +6,4 @@ pub mod native_exporter;
 pub mod proof_certificate;
 pub mod hardware_deployer;
 pub mod project_library;
+pub mod graph_rag;

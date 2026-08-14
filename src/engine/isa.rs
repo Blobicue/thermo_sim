@@ -45,6 +45,8 @@ pub enum ThermoOpcode {
     UsbHostTransfer { dest_reg: usize, payload_bytes: usize },
     /// 10GbE Network Interface Card DMA Packet Transfer (374 CPU cycles / 89.1 ns)
     NicPacketDma { dest_reg: usize, frame_bytes: usize },
+    /// Hardware Topology Graph RAG & Physical Neural Engine Query (42 CPU cycles)
+    GraphRagQuery { dest_reg: usize, target_subsystem_id: usize },
     /// Jump to target_pc if register contains any true bit (1 cycle + 14 cycle mispredict pipeline flush penalty)
     Jnz { reg: usize, target_pc: usize },
     /// Halt Program Execution
@@ -84,6 +86,7 @@ impl ThermoInstruction {
             ThermoOpcode::PchDmiTransfer { .. } => 68,
             ThermoOpcode::UsbHostTransfer { .. } => 210,
             ThermoOpcode::NicPacketDma { .. } => 374,
+            ThermoOpcode::GraphRagQuery { .. } => 42,
             ThermoOpcode::Jnz { .. } => {
                 if branch_mispredicted {
                     1 + 14 // 1 execution cycle + 14-cycle pipeline flush penalty
@@ -140,6 +143,7 @@ impl ThermoProgram {
                 ThermoOpcode::PchDmiTransfer { dest_reg, payload_bytes } => format!("{{\"op\":\"PchDmiTransfer\",\"dest\":{},\"bytes\":{}}}", dest_reg, payload_bytes),
                 ThermoOpcode::UsbHostTransfer { dest_reg, payload_bytes } => format!("{{\"op\":\"UsbHostTransfer\",\"dest\":{},\"bytes\":{}}}", dest_reg, payload_bytes),
                 ThermoOpcode::NicPacketDma { dest_reg, frame_bytes } => format!("{{\"op\":\"NicPacketDma\",\"dest\":{},\"bytes\":{}}}", dest_reg, frame_bytes),
+                ThermoOpcode::GraphRagQuery { dest_reg, target_subsystem_id } => format!("{{\"op\":\"GraphRagQuery\",\"dest\":{},\"subsystem\":{}}}", dest_reg, target_subsystem_id),
                 ThermoOpcode::Jnz { reg, target_pc } => format!("{{\"op\":\"Jnz\",\"reg\":{},\"target\":{}}}", reg, target_pc),
                 ThermoOpcode::Halt => "{\"op\":\"Halt\"}".to_string(),
             };

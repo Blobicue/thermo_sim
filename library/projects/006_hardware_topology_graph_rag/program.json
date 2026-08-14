@@ -1,0 +1,10 @@
+{
+  "name": "Hardware Topology Graph RAG & Physical Neural Engine",
+  "instructions": [
+    {"op":"GraphRagQuery","dest":0,"subsystem":20},
+    {"op":"GraphRagQuery","dest":1,"subsystem":30},
+    {"op":"GraphRagQuery","dest":2,"subsystem":41},
+    {"op":"GpuMmaFP16","dest":3,"src1":0,"src2":1},
+    {"op":"Halt"}
+  ]
+}

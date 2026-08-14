@@ -245,6 +245,8 @@ impl ProjectLibraryManager {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::UsbHostTransfer { dest_reg: extract_num(line, "dest"), payload_bytes: extract_num(line, "bytes") }));
             } else if line.contains("\"op\":\"NicPacketDma\"") {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::NicPacketDma { dest_reg: extract_num(line, "dest"), frame_bytes: extract_num(line, "bytes") }));
+            } else if line.contains("\"op\":\"GraphRagQuery\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: extract_num(line, "dest"), target_subsystem_id: extract_num(line, "subsystem") }));
             } else if line.contains("\"op\":\"Jnz\"") {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::Jnz { reg: extract_num(line, "reg"), target_pc: extract_num(line, "target") }));
             } else if line.contains("\"op\":\"Halt\"") {

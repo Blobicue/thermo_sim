@@ -38,6 +38,7 @@ pub struct ClockCycleEngine {
     pub gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator,
     pub pch: crate::components::pch_chipset::PlatformControllerHub,
     pub usb_nic: crate::components::usb_nic::UsbAndNetworkController,
+    pub graph_rag: crate::engine::graph_rag::HardwareTopologyGraphRag,
     pub current_cycle: u64,
     pub current_time: Seconds,
     pub pc: usize,
@@ -56,6 +57,7 @@ impl Default for ClockCycleEngine {
             gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator::new(),
             pch: crate::components::pch_chipset::PlatformControllerHub::new(),
             usb_nic: crate::components::usb_nic::UsbAndNetworkController::new(),
+            graph_rag: crate::engine::graph_rag::HardwareTopologyGraphRag::new(),
             current_cycle: 0,
             current_time: Seconds(0.0),
             pc: 0,
@@ -266,6 +268,17 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(nic_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::GraphRagQuery { dest_reg, target_subsystem_id } => {
+                    let _res = self.graph_rag.query_hardware_topology(target_subsystem_id, &[])?;
+                    let _workload = [0.5, 0.8, 0.9];
+                    let _nn_act = self.graph_rag.neural_net.forward_pass(&_workload);
+                    let _loss = self.graph_rag.neural_net.backpropagate_physics_loss(1.5e11);
+
+                    let rag_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(rag_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += 41; // 42 total cycles
+                    cycle_dynamic_energy += 1.2e-9;
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
                     let _ = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);

@@ -160,6 +160,16 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
         &pc_sys_prog,
     )?;
 
+    println!("[LIBRARY_INIT] Seeding Project #006: '006_hardware_topology_graph_rag' into Agent Library...");
+    let rag_prog = build_hardware_topology_graph_rag_program();
+    library.register_project(
+        "006_hardware_topology_graph_rag",
+        "Hardware Topology Graph RAG & Physical Neural Engine",
+        "Full-PC Graph RAG Knowledge Index & Neural Backpropagation Engine over Level 0-5 hardware topology.",
+        "Agent_RagNeuralLab",
+        &rag_prog,
+    )?;
+
     Ok(())
 }
 
@@ -217,6 +227,19 @@ fn build_100pct_full_pc_system_program() -> ThermoProgram {
             ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 5, src1_reg: 3, src2_reg: 4 }),
             ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: 5, dram_addr: 0x4000 }),
             ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 5, lba: 150 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_hardware_topology_graph_rag_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Hardware Topology Graph RAG & Physical Neural Engine",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: 0, target_subsystem_id: 20 }), // CPU AVX-512 FMA
+            ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: 1, target_subsystem_id: 30 }), // DDR5 Controller
+            ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: 2, target_subsystem_id: 41 }), // GPU Tensor Core
+            ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 3, src1_reg: 0, src2_reg: 1 }),
             ThermoInstruction::new(ThermoOpcode::Halt),
         ],
     )

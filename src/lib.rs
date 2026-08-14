@@ -638,4 +638,42 @@ mod tests {
         assert_eq!(report.executed_instructions_count, 8);
         assert!(report.total_executed_cycles > 900_000); // Complete PC pipeline execution
     }
+
+    #[test]
+    fn test_hardware_topology_graph_rag_and_neural_net() {
+        use crate::engine::graph_rag::*;
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+
+        // 1. Test Graph RAG Query
+        let mut rag = HardwareTopologyGraphRag::new();
+        let res = rag.query_hardware_topology(20, &[]).unwrap(); // CPU AVX-512 FMA
+        assert_eq!(res.target_node_name, "AVX-512 FMA Vector Unit");
+        assert!(res.optimal_path_nodes.len() >= 2);
+        assert!(res.physical_proof_validity);
+
+        // 2. Test Hardware Neural Network Forward Pass & Backprop
+        let workload = [0.6, 0.7, 0.8];
+        let activations = rag.neural_net.forward_pass(&workload);
+        assert_eq!(activations.len(), 2);
+        
+        let initial_loss = rag.neural_net.current_physics_loss;
+        let new_loss = rag.neural_net.backpropagate_physics_loss(1.5e11);
+        assert!(new_loss >= 0.0);
+
+        // 3. Test Clock Engine GraphRagQuery Instruction Stepping
+        let mut engine = ClockCycleEngine::new();
+        let rag_prog = ThermoProgram::new(
+            "Graph RAG & Neural Query Test",
+            vec![
+                ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: 0, target_subsystem_id: 20 }),
+                ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: 1, target_subsystem_id: 41 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ],
+        );
+
+        let report = engine.run_program(&rag_prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 2);
+        assert!(report.total_executed_cycles >= 84); // 2 * 42 cycles
+    }
 }

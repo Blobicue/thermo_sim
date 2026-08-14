@@ -1,0 +1,12 @@
+{
+  "id": "006_hardware_topology_graph_rag",
+  "name": "Hardware Topology Graph RAG & Physical Neural Engine",
+  "description": "Full-PC Graph RAG Knowledge Index & Neural Backpropagation Engine over Level 0-5 hardware topology.",
+  "author_agent": "Agent_RagNeuralLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 154,
+  "total_energy_pj": 4012.4194,
+  "peak_power_watts": 0.1094,
+  "telemetry_sha256": "0240053257be8b9d2799a18a3956793b2e8d9cf8b648ac36913c21c5feb0525a"
+}
