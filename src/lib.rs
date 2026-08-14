@@ -1936,8 +1936,8 @@ mod tests {
             "feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse",
             "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
             "xor_involution", "xor_commutative",
-            "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_double_not",
-            "yang_baxter_braid_sound", "fibonacci_fusion_dimension_sound"
+            "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_xor_involution", "evalAst_double_not",
+            "yang_baxter_braid_sound", "fibonacci_fusion_step", "fibonacci_fusion_dimension_sound"
         ];
         let receipt = verifier.verify_proof_script(
             "UnitTestFrontierSuite",
@@ -1946,9 +1946,58 @@ mod tests {
         ).unwrap();
 
         assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
-        assert_eq!(receipt.theorem_names.len(), 28);
+        assert_eq!(receipt.theorem_names.len(), 30);
         assert!(!receipt.lean_version.is_empty());
         assert!(!receipt.hmac_seal.is_empty());
+    }
+
+    #[test]
+    fn test_lean_kernel_verifier_rejects_sorry_axiom_and_missing_theorems() {
+        use crate::formal::sc_lean_bridge::LeanKernelVerifier;
+        use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
+
+        let verifier = LeanKernelVerifier::new();
+
+        // 1. Script containing 'sorry'
+        let sorry_script = "theorem fake_proof : True := by sorry\n";
+        let r1 = verifier.verify_proof_script("SorryTest", &["fake_proof"], sorry_script).unwrap();
+        assert!(matches!(r1.outcome, BenchmarkOutcome::Break(_)), "Must reject sorry");
+
+        // 2. Script containing 'axiom'
+        let axiom_script = "axiom fake_axiom : False\n";
+        let r2 = verifier.verify_proof_script("AxiomTest", &["fake_axiom"], axiom_script).unwrap();
+        assert!(matches!(r2.outcome, BenchmarkOutcome::Break(_)), "Must reject unverified axiom declarations");
+
+        // 3. Script missing declared theorem names
+        let missing_script = "theorem actual_thm : True := by rfl\n";
+        let r3 = verifier.verify_proof_script("MissingTest", &["actual_thm", "unwritten_thm"], missing_script).unwrap();
+        assert!(matches!(r3.outcome, BenchmarkOutcome::Break(_)), "Must reject missing theorem names");
+    }
+
+    #[test]
+    fn test_theorem_tree_overwriting_proven_node_is_prevented() {
+        use crate::engine::theorem_tree::{TheoremTree, TheoremNode, TheoremTier, TheoremStatus};
+
+        let mut tree = TheoremTree::new();
+        let axiom_id = "AXIOM_01_PHYSICAL_DETERMINISM";
+        assert_eq!(tree.nodes.get(axiom_id).unwrap().status, TheoremStatus::UnlockedProven);
+        let orig_receipt = tree.nodes.get(axiom_id).unwrap().proof_receipt_hash.clone();
+
+        // Attempt malicious overwrite
+        let bogus = TheoremNode::new(
+            axiom_id,
+            "Bogus Node",
+            TheoremTier::Tier0Axiomatic,
+            &[],
+            &["fake_cap"],
+            "False statement",
+        );
+        tree.add_theorem(bogus);
+
+        // Verify that proven node was NOT overwritten
+        assert_eq!(tree.nodes.get(axiom_id).unwrap().status, TheoremStatus::UnlockedProven);
+        assert_eq!(tree.nodes.get(axiom_id).unwrap().proof_receipt_hash, orig_receipt);
+        assert!(!tree.active_capabilities.contains("fake_cap"));
     }
 }
 

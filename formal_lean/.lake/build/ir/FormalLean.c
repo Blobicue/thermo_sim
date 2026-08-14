@@ -21,6 +21,7 @@ uint8_t lean_nat_dec_le(lean_object*, lean_object*);
 lean_object* lean_nat_to_int(lean_object*);
 lean_object* lean_nat_add(lean_object*, lean_object*);
 lean_object* lean_nat_mod(lean_object*, lean_object*);
+lean_object* lean_nat_sub(lean_object*, lean_object*);
 LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_foldPhases(lean_object*);
 LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_foldPhases___boxed(lean_object*);
 LEAN_EXPORT lean_object* lp_FormalLean___private_FormalLean_0__FormalLean_foldPhases_match__1_splitter___redArg(lean_object*, lean_object*, lean_object*);
@@ -157,6 +158,8 @@ static const lean_ctor_object lp_FormalLean_FormalLean_isYangBaxterPair___closed
 static const lean_object* lp_FormalLean_FormalLean_isYangBaxterPair___closed__5 = (const lean_object*)&lp_FormalLean_FormalLean_isYangBaxterPair___closed__5_value;
 LEAN_EXPORT uint8_t lp_FormalLean_FormalLean_isYangBaxterPair(lean_object*, lean_object*);
 LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_isYangBaxterPair___boxed(lean_object*, lean_object*);
+LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_fib(lean_object*);
+LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_fib___boxed(lean_object*);
 LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_foldPhases(lean_object* v_x_1_){
 _start:
 {
@@ -1860,6 +1863,54 @@ lean_dec(v_w2_588_);
 lean_dec(v_w1_587_);
 v_r_590_ = lean_box(v_res_589_);
 return v_r_590_;
+}
+}
+LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_fib(lean_object* v_x_591_){
+_start:
+{
+lean_object* v_zero_592_; uint8_t v_isZero_593_; 
+v_zero_592_ = lean_unsigned_to_nat(0u);
+v_isZero_593_ = lean_nat_dec_eq(v_x_591_, v_zero_592_);
+if (v_isZero_593_ == 1)
+{
+return v_zero_592_;
+}
+else
+{
+lean_object* v_one_594_; lean_object* v_n_595_; uint8_t v_isZero_596_; 
+v_one_594_ = lean_unsigned_to_nat(1u);
+v_n_595_ = lean_nat_sub(v_x_591_, v_one_594_);
+v_isZero_596_ = lean_nat_dec_eq(v_n_595_, v_zero_592_);
+if (v_isZero_596_ == 1)
+{
+lean_dec(v_n_595_);
+return v_one_594_;
+}
+else
+{
+lean_object* v_n_597_; lean_object* v___x_598_; lean_object* v___x_599_; lean_object* v___x_600_; lean_object* v___x_601_; 
+v_n_597_ = lean_nat_sub(v_n_595_, v_one_594_);
+lean_dec(v_n_595_);
+v___x_598_ = lean_nat_add(v_n_597_, v_one_594_);
+v___x_599_ = lp_FormalLean_FormalLean_fib(v___x_598_);
+lean_dec(v___x_598_);
+v___x_600_ = lp_FormalLean_FormalLean_fib(v_n_597_);
+lean_dec(v_n_597_);
+v___x_601_ = lean_nat_add(v___x_599_, v___x_600_);
+lean_dec(v___x_600_);
+lean_dec(v___x_599_);
+return v___x_601_;
+}
+}
+}
+}
+LEAN_EXPORT lean_object* lp_FormalLean_FormalLean_fib___boxed(lean_object* v_x_602_){
+_start:
+{
+lean_object* v_res_603_; 
+v_res_603_ = lp_FormalLean_FormalLean_fib(v_x_602_);
+lean_dec(v_x_602_);
+return v_res_603_;
 }
 }
 lean_object* initialize_Init(uint8_t builtin);

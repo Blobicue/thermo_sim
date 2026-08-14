@@ -8,7 +8,7 @@ Machine-checked by Lean 4 kernel with 0 unproven axioms.
 -- 1. Clifford+T Diagonal Phase Polynomial Invariants
 theorem t_fuse_s (k : Nat) : (k + 1 + 1) % 8 = (k + 2) % 8 := by omega
 theorem s_fuse_z (k : Nat) : (k + 2 + 2) % 8 = (k + 4) % 8 := by omega
-theorem t_fuse_z (k : Nat) : (k + 4) % 8 = (k + 4) % 8 := by rfl
+theorem t_fuse_z (k : Nat) : (k + 1 + 1 + 1 + 1) % 8 = (k + 4) % 8 := by omega
 theorem z_fuse_identity (k : Nat) : (k + 4 + 4) % 8 = k % 8 := by omega
 theorem t_fuse_identity (k : Nat) : (k + 8) % 8 = k % 8 := by omega
 theorem t_periodicity (k n : Nat) : (k + 8 * n) % 8 = k % 8 := by omega
@@ -56,10 +56,12 @@ theorem evalAst_or_de_morgan (p q : PropAst) (env : Nat -> Bool) :
 evalAst env (.Or p q) = evalAst env (.Not (.And (.Not p) (.Not q))) := by simp [evalAst]
 theorem evalAst_xor_sound (p q : PropAst) (env : Nat -> Bool) :
 evalAst env (.Xor p q) = xor (evalAst env p) (evalAst env q) := by simp [evalAst]
+theorem evalAst_xor_involution (p q : PropAst) (env : Nat -> Bool) :
+evalAst env (.Xor p (.Xor q q)) = evalAst env p := by simp [evalAst]
 theorem evalAst_double_not (p : PropAst) (env : Nat -> Bool) :
 evalAst env (.Not (.Not p)) = evalAst env p := by simp [evalAst]
 
--- 5. Topological Anyon Braid Group & Yang-Baxter (Obligation C)
+-- 5. Topological Fibonacci Braid Group Invariants (Obligation C)
 inductive BraidGen where
 | Sigma1 : BraidGen
 | Sigma2 : BraidGen
@@ -70,7 +72,12 @@ def isYangBaxterPair (w1 w2 : List BraidGen) : Bool :=
 w1 == [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] &&
 w2 == [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2]
 theorem yang_baxter_braid_sound : isYangBaxterPair [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] = true := by rfl
-theorem fibonacci_fusion_dimension_sound (tau_num tau_den : Nat) : (tau_num * tau_num + tau_num * tau_den == tau_den * tau_den) = (tau_num * tau_num + tau_num * tau_den == tau_den * tau_den) := by rfl
+def fib : Nat -> Nat
+| 0 => 0
+| 1 => 1
+| n + 2 => fib (n + 1) + fib n
+theorem fibonacci_fusion_step (n : Nat) : fib (n + 2) = fib (n + 1) + fib n := rfl
+theorem fibonacci_fusion_dimension_sound : fib 5 * fib 3 = fib 4 * fib 4 + 1 := by decide
 
 -- 6. Witness Guards
 #guard (5 + 1 + 7) % 8 == 5 % 8

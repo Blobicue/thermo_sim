@@ -360,6 +360,13 @@ impl TheoremTree {
     pub fn add_theorem(&mut self, mut node: TheoremNode) {
         let node_id = node.id.clone();
 
+        // Prevent overwriting already proven nodes (GAP-3 remediation)
+        if let Some(existing) = self.nodes.get(&node_id) {
+            if existing.status == TheoremStatus::UnlockedProven {
+                return;
+            }
+        }
+
         // 1. Propose candidate prerequisites from existing nodes providing required capabilities
         for req_cap in &node.required_capabilities {
             for (existing_id, existing_node) in &self.nodes {
@@ -446,14 +453,15 @@ impl TheoremTree {
                     continue;
                 }
 
-                // Check if all prerequisites are proven. Root nodes (empty prereqs) are immediately FrontierReady!
-                let all_prereqs_proven = node.prerequisites.is_empty() || node.prerequisites.iter().all(|prereq_id| {
+                // Check if all prerequisites are proven. Root nodes (empty prereqs) are immediately FrontierReady ONLY if axiomatic or requirements are met (GAP-2 remediation)
+                let root_ready = node.prerequisites.is_empty() && (node.tier == TheoremTier::Tier0Axiomatic || node.required_capabilities.is_empty());
+                let all_prereqs_proven = root_ready || (!node.prerequisites.is_empty() && node.prerequisites.iter().all(|prereq_id| {
                     if let Some(prereq_node) = self.nodes.get(prereq_id) {
                         prereq_node.status == TheoremStatus::UnlockedProven
                     } else {
                         false
                     }
-                });
+                }));
 
                 if all_prereqs_proven {
                     if let Some(mut_node) = self.nodes.get_mut(&id) {
@@ -543,29 +551,32 @@ impl TheoremTree {
             });
         }
 
-        // 4a. If formal Lean 4 theorems are declared, execute the Lean 4 compiler to machine-check them
+        // 4a. If formal Lean 4 theorems are declared, execute the Lean 4 compiler to machine-check them (Fail-Closed GAP-1 remediation)
         let lean_receipt = if !node.formal_lean_theorems.is_empty() {
             use crate::formal::sc_lean_bridge::LeanKernelVerifier;
-            if LeanKernelVerifier::check_lean_installed() {
-                let verifier = LeanKernelVerifier::new();
-                let proof_script = LeanKernelVerifier::generate_frontier_proof_suite(&format!("Proof_{}", theorem_id));
-                let theorem_refs: Vec<&str> = node.formal_lean_theorems.iter().map(|s| s.as_str()).collect();
-                let receipt = verifier.verify_proof_script(
-                    &format!("Proof_{}", theorem_id),
-                    &theorem_refs,
-                    &proof_script,
-                )?;
-                if receipt.outcome != crate::formal::sc_benchmark_ledger::BenchmarkOutcome::Hold {
-                    return Err(ThermoSimError::DagDependencyViolation {
-                        target_node: theorem_id.to_string(),
-                        missing_prerequisite_node: "Lean4Kernel".to_string(),
-                        reason: format!("Lean 4 formal kernel rejected theorem goals: {:?}", receipt.outcome),
-                    });
-                }
-                Some(receipt.hmac_seal)
-            } else {
-                None
+            if !LeanKernelVerifier::check_lean_installed() {
+                return Err(ThermoSimError::DagDependencyViolation {
+                    target_node: theorem_id.to_string(),
+                    missing_prerequisite_node: "Lean4Toolchain".to_string(),
+                    reason: "Lean 4 toolchain is required to machine-check formal theorems for this node but was not found on PATH".to_string(),
+                });
             }
+            let verifier = LeanKernelVerifier::new();
+            let proof_script = LeanKernelVerifier::generate_frontier_proof_suite(&format!("Proof_{}", theorem_id));
+            let theorem_refs: Vec<&str> = node.formal_lean_theorems.iter().map(|s| s.as_str()).collect();
+            let receipt = verifier.verify_proof_script(
+                &format!("Proof_{}", theorem_id),
+                &theorem_refs,
+                &proof_script,
+            )?;
+            if receipt.outcome != crate::formal::sc_benchmark_ledger::BenchmarkOutcome::Hold {
+                return Err(ThermoSimError::DagDependencyViolation {
+                    target_node: theorem_id.to_string(),
+                    missing_prerequisite_node: "Lean4Kernel".to_string(),
+                    reason: format!("Lean 4 formal kernel rejected theorem goals: {:?}", receipt.outcome),
+                });
+            }
+            Some(receipt.hmac_seal)
         } else {
             None
         };
@@ -741,14 +752,14 @@ impl TheoremTree {
         }
 
         // Synergy Rule 12 (Tier 6): Post-Quantum Epistemic Ledger
-        if (self.active_capabilities.contains("ab_initio_molecular_vqe") || self.active_capabilities.contains("receipt_driven_attestation"))
+        if (self.active_capabilities.contains("ab_initio_molecular_vqe") || self.active_capabilities.contains("receipt_ledger_hardware_binding"))
             && !self.nodes.contains_key("H17_POST_QUANTUM_EPISTEMIC_LEDGER")
         {
             let mut node = TheoremNode::new(
                 "H17_POST_QUANTUM_EPISTEMIC_LEDGER",
                 "Post-Quantum Epistemic Attestation Invariant",
                 TheoremTier::Tier4Capstone,
-                &["ab_initio_molecular_vqe", "receipt_driven_attestation"],
+                &["ab_initio_molecular_vqe", "receipt_ledger_hardware_binding"],
                 &["topological_knot_pqc_signatures", "shor_grover_resistant_ledger"],
                 "Seals mathematical and physical simulation proofs using non-Abelian topological knot invariants immune to quantum cryptanalysis",
             );
@@ -757,14 +768,14 @@ impl TheoremTree {
         }
 
         // Synergy Rule 13 (Tier 6): Relativistic Photonic Crossbar
-        if (self.active_capabilities.contains("coherent_hybrid_mesh") || self.active_capabilities.contains("sub_landauer_reversible_optima"))
+        if (self.active_capabilities.contains("coherent_hybrid_mesh") || self.active_capabilities.contains("zero_entropy_erasure"))
             && !self.nodes.contains_key("H18_RELATIVISTIC_PHOTONIC_CROSSBAR")
         {
             let mut node = TheoremNode::new(
                 "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
                 "Relativistic Photonic Routing & Speed-of-Light Invariant",
                 TheoremTier::Tier4Capstone,
-                &["coherent_hybrid_mesh", "sub_landauer_reversible_optima"],
+                &["coherent_hybrid_mesh", "zero_entropy_erasure"],
                 &["c_bound_photonic_routing", "zero_capacitive_rc_dissipation"],
                 "Replaces copper RC interconnects with silicon photonic MZI spatial lightwave routing at speed-of-light propagation latency",
             );

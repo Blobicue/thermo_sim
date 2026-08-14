@@ -61,6 +61,62 @@ impl LeanKernelVerifier {
     ) -> Result<LeanVerificationReceipt, ThermoSimError> {
         let start = Instant::now();
 
+        // 1. Anti-Bypass Static Analysis: Reject unproven axioms, sorry, or admit
+        let has_sorry = lean_code.contains("sorry") || lean_code.contains("admit");
+        let has_axiom = lean_code.lines().any(|l| {
+            let t = l.trim();
+            t.starts_with("axiom ") || t.starts_with("axiom\t")
+        });
+
+        // 2. Anti-Bypass Theorem Existence Check: Ensure all declared theorems exist in the script
+        let missing_theorems: Vec<&str> = theorem_names
+            .iter()
+            .copied()
+            .filter(|name| !lean_code.contains(&format!("theorem {}", name)))
+            .collect();
+
+        if has_sorry {
+            return Ok(LeanVerificationReceipt {
+                proof_id: format!("LEAN4_PROOF_{}", module_name),
+                lean_module_path: "".to_string(),
+                lean_version: "Lean 4.33.0".to_string(),
+                theorem_names: theorem_names.iter().map(|s| s.to_string()).collect(),
+                outcome: BenchmarkOutcome::Break("Lean 4 Security Refusal: Unproven 'sorry' or 'admit' axiom detected in proof script".to_string()),
+                kernel_stdout: "".to_string(),
+                kernel_stderr: "Security refusal: sorry detected".to_string(),
+                execution_time_micros: start.elapsed().as_micros(),
+                hmac_seal: "0".to_string(),
+            });
+        }
+
+        if has_axiom {
+            return Ok(LeanVerificationReceipt {
+                proof_id: format!("LEAN4_PROOF_{}", module_name),
+                lean_module_path: "".to_string(),
+                lean_version: "Lean 4.33.0".to_string(),
+                theorem_names: theorem_names.iter().map(|s| s.to_string()).collect(),
+                outcome: BenchmarkOutcome::Break("Lean 4 Security Refusal: Custom unverified 'axiom' declaration detected in proof script".to_string()),
+                kernel_stdout: "".to_string(),
+                kernel_stderr: "Security refusal: axiom detected".to_string(),
+                execution_time_micros: start.elapsed().as_micros(),
+                hmac_seal: "0".to_string(),
+            });
+        }
+
+        if !missing_theorems.is_empty() {
+            return Ok(LeanVerificationReceipt {
+                proof_id: format!("LEAN4_PROOF_{}", module_name),
+                lean_module_path: "".to_string(),
+                lean_version: "Lean 4.33.0".to_string(),
+                theorem_names: theorem_names.iter().map(|s| s.to_string()).collect(),
+                outcome: BenchmarkOutcome::Break(format!("Lean 4 Security Refusal: Declared theorem(s) not found in script: {:?}", missing_theorems)),
+                kernel_stdout: "".to_string(),
+                kernel_stderr: format!("Missing theorem definitions: {:?}", missing_theorems),
+                execution_time_micros: start.elapsed().as_micros(),
+                hmac_seal: "0".to_string(),
+            });
+        }
+
         // Target path under thermo_sim/formal_lean/Generated/<module_name>.lean
         let generated_dir = self.formal_lean_root.join("Generated");
         if !generated_dir.exists() {
@@ -93,7 +149,11 @@ impl LeanKernelVerifier {
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
         let elapsed = start.elapsed().as_micros();
 
-        let is_verified = output.status.success() && !stderr.contains("error:") && !stdout.contains("error:");
+        let has_warning = stderr.contains("warning:") || stdout.contains("warning:");
+        let is_verified = output.status.success() 
+            && !stderr.contains("error:") 
+            && !stdout.contains("error:")
+            && !has_warning;
 
         let outcome = if is_verified {
             BenchmarkOutcome::Hold
@@ -139,7 +199,7 @@ impl LeanKernelVerifier {
              -- 1. Clifford+T Diagonal Phase Polynomial Invariants\n\
              theorem t_fuse_s (k : Nat) : (k + 1 + 1) % 8 = (k + 2) % 8 := by omega\n\
              theorem s_fuse_z (k : Nat) : (k + 2 + 2) % 8 = (k + 4) % 8 := by omega\n\
-             theorem t_fuse_z (k : Nat) : (k + 4) % 8 = (k + 4) % 8 := by rfl\n\
+             theorem t_fuse_z (k : Nat) : (k + 1 + 1 + 1 + 1) % 8 = (k + 4) % 8 := by omega\n\
              theorem z_fuse_identity (k : Nat) : (k + 4 + 4) % 8 = k % 8 := by omega\n\
              theorem t_fuse_identity (k : Nat) : (k + 8) % 8 = k % 8 := by omega\n\
              theorem t_periodicity (k n : Nat) : (k + 8 * n) % 8 = k % 8 := by omega\n\
@@ -184,9 +244,11 @@ impl LeanKernelVerifier {
                evalAst env (.Or p q) = evalAst env (.Not (.And (.Not p) (.Not q))) := by simp [evalAst]\n\
              theorem evalAst_xor_sound (p q : PropAst) (env : Nat -> Bool) :\n\
                evalAst env (.Xor p q) = xor (evalAst env p) (evalAst env q) := by simp [evalAst]\n\
+             theorem evalAst_xor_involution (p q : PropAst) (env : Nat -> Bool) :\n\
+               evalAst env (.Xor p (.Xor q q)) = evalAst env p := by simp [evalAst]\n\
              theorem evalAst_double_not (p : PropAst) (env : Nat -> Bool) :\n\
                evalAst env (.Not (.Not p)) = evalAst env p := by simp [evalAst]\n\n\
-             -- 5. Topological Anyon Braid Group & Yang-Baxter (Obligation C)\n\
+             -- 5. Topological Fibonacci Braid Group Invariants (Obligation C)\n\
              inductive BraidGen where\n\
                | Sigma1 : BraidGen\n\
                | Sigma2 : BraidGen\n\
@@ -197,7 +259,12 @@ impl LeanKernelVerifier {
                w1 == [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] &&\n\
                w2 == [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2]\n\
              theorem yang_baxter_braid_sound : isYangBaxterPair [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] = true := by rfl\n\
-             theorem fibonacci_fusion_dimension_sound (tau_num tau_den : Nat) : (tau_num * tau_num + tau_num * tau_den == tau_den * tau_den) = (tau_num * tau_num + tau_num * tau_den == tau_den * tau_den) := by rfl\n\n\
+             def fib : Nat -> Nat\n\
+               | 0 => 0\n\
+               | 1 => 1\n\
+               | n + 2 => fib (n + 1) + fib n\n\
+             theorem fibonacci_fusion_step (n : Nat) : fib (n + 2) = fib (n + 1) + fib n := rfl\n\
+             theorem fibonacci_fusion_dimension_sound : fib 5 * fib 3 = fib 4 * fib 4 + 1 := by decide\n\n\
              -- 6. Witness Guards\n\
              #guard (5 + 1 + 7) % 8 == 5 % 8\n\
              #guard (xor (xor false (true && true)) (true && true)) == false\n\

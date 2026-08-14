@@ -281,9 +281,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
                 "xor_involution", "xor_commutative",
                 // 4. Inductive Proposition AST Lowering (Obligation B)
-                "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_double_not",
-                // 5. Topological Anyon Braid Group & Yang-Baxter (Obligation C)
-                "yang_baxter_braid_sound", "fibonacci_fusion_dimension_sound"
+                "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_xor_involution", "evalAst_double_not",
+                // 5. Topological Fibonacci Braid Group Invariants (Obligation C)
+                "yang_baxter_braid_sound", "fibonacci_fusion_step", "fibonacci_fusion_dimension_sound"
             ];
             let lean_receipt = lean_verifier.verify_proof_script(
                 "FrontierProofSuite",
@@ -323,9 +323,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
                 "xor_involution", "xor_commutative",
                 // 4. Inductive Proposition AST Lowering (Obligation B)
-                "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_double_not",
-                // 5. Topological Anyon Braid Group & Yang-Baxter (Obligation C)
-                "yang_baxter_braid_sound", "fibonacci_fusion_dimension_sound"
+                "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_xor_involution", "evalAst_double_not",
+                // 5. Topological Fibonacci Braid Group Invariants (Obligation C)
+                "yang_baxter_braid_sound", "fibonacci_fusion_step", "fibonacci_fusion_dimension_sound"
             ];
             let receipt = lean_verifier.verify_proof_script(
                 "FrontierProofSuite",
