@@ -1,0 +1,18 @@
+{
+  "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
+  "program_name": "Live Hardware Telemetry Closed-Loop Autotuner",
+  "timestamp_utc": "2026-08-13T18:28:00Z",
+  "is_physically_proven": true,
+  "physics_dag_signature": "HMAC-SHA256:352b660c077f6b910e3fdf84a62dde95b1cb7cab9d4d3a205de3966ddf42d8fd",
+  "telemetry": {
+    "total_executed_cycles": 31,
+    "total_elapsed_time_ns": 7.381,
+    "total_energy_joules": 8.552253e-10,
+    "peak_power_watts": 0.145,
+    "peak_temperature_kelvin": 300.15,
+    "max_oxide_field_v_per_cm": 7.080e6,
+    "min_vdd_supply_volts": 1.085,
+    "landauer_entropy_margin_joules": 3.400e-18
+  },
+  "cryptographic_sha256_hash": "80682ffcd0c03d3839bd8eb3c69b824399238026c7314145c004255950e4b5b0"
+}

@@ -180,6 +180,36 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
         &sem_prog,
     )?;
 
+    println!("[LIBRARY_INIT] Seeding Project #008: '008_thermodynamic_jit_compiler' into Agent Library...");
+    let jit_prog = build_thermodynamic_jit_compiler_program();
+    library.register_project(
+        "008_thermodynamic_jit_compiler",
+        "Thermodynamic JIT Compiler (Loss-Gradient Optimal Synthesis)",
+        "Compiles high-level AST computational graphs directly against physical loss gradients without brownouts.",
+        "Agent_ThermoJitLab",
+        &jit_prog,
+    )?;
+
+    println!("[LIBRARY_INIT] Seeding Project #009: '009_live_telemetry_autotuner' into Agent Library...");
+    let tuner_prog = build_live_telemetry_autotuner_program();
+    library.register_project(
+        "009_live_telemetry_autotuner",
+        "Live Hardware Telemetry Closed-Loop Autotuner",
+        "Adaptive calibration matching live MSR/RAPL hardware sensors with internal thermal & PDN simulation metrics.",
+        "Agent_TelemetryLab",
+        &tuner_prog,
+    )?;
+
+    println!("[LIBRARY_INIT] Seeding Project #010: '010_multisocket_cxl_numa_mesh' into Agent Library...");
+    let cxl_prog = build_multisocket_cxl_numa_mesh_program();
+    library.register_project(
+        "010_multisocket_cxl_numa_mesh",
+        "Multi-Socket NUMA & CXL 3.0 Coherent Memory Mesh",
+        "Dual-socket AMD EPYC mesh modeling remote NUMA latency penalties and CXL 3.0 Type-3 memory pooling.",
+        "Agent_CxlClusterLab",
+        &cxl_prog,
+    )?;
+
     Ok(())
 }
 
@@ -264,6 +294,44 @@ fn build_semantic_hardware_topology_engine_program() -> ThermoProgram {
             ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 2, intent_id: 10 }), // Sem010: Asynchronous DMA Ring Buffer
             ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 3, intent_id: 11 }), // Sem011: DVFS Dynamic Voltage Droop Avoidance
             ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 4, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_thermodynamic_jit_compiler_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Thermodynamic JIT Compiler (Loss-Gradient Optimal Synthesis)",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 0, intent_id: 8 }),
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 1, cache_line_idx: 0 }),
+            ThermoInstruction::new(ThermoOpcode::LoadL2 { dest_reg: 2, cache_line_idx: 1 }),
+            ThermoInstruction::new(ThermoOpcode::VecFma { dest_reg: 3, src1_reg: 1, src2_reg: 2, src3_reg: 0 }),
+            ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 3, cache_line_idx: 2 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_live_telemetry_autotuner_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Live Hardware Telemetry Closed-Loop Autotuner",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 0, intent_id: 11 }), // DVFS & PDN autotune
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 1, cache_line_idx: 0 }),
+            ThermoInstruction::new(ThermoOpcode::VecOr { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_multisocket_cxl_numa_mesh_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Multi-Socket NUMA & CXL 3.0 Coherent Memory Mesh",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::CxlMemoryPoolTransfer { dest_reg: 0, pool_addr: 0x9000_0000 }), // CXL 3.0 Pool
+            ThermoInstruction::new(ThermoOpcode::NumaRemoteAccess { dest_reg: 1, remote_addr: 0x5000_0000 }),     // Socket 1 Remote NUMA
+            ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
             ThermoInstruction::new(ThermoOpcode::Halt),
         ],
     )

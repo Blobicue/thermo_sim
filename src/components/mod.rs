@@ -10,3 +10,4 @@ pub mod nvme_ssd;
 pub mod gpu_tensor;
 pub mod pch_chipset;
 pub mod usb_nic;
+pub mod cxl_mesh;

@@ -1,0 +1,9 @@
+{
+  "name": "Live Hardware Telemetry Closed-Loop Autotuner",
+  "instructions": [
+    {"op":"SemanticQuery","dest":0,"intent":11},
+    {"op":"LoadL1","dest":1,"line":0},
+    {"op":"VecOr","dest":2,"src1":0,"src2":1},
+    {"op":"Halt"}
+  ]
+}

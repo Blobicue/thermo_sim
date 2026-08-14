@@ -105,6 +105,14 @@ impl NativeBinaryExporter {
                     asm.push_str(&format!("    // High-Level Semantic Optimization Intent Query (Intent #{})\n", intent_id));
                     asm.push_str(&format!("    vmovdqu64 0x{:x}(%r14), %zmm{}\n", intent_id * 64, dest_reg));
                 }
+                ThermoOpcode::CxlMemoryPoolTransfer { dest_reg, pool_addr } => {
+                    asm.push_str(&format!("    // CXL 3.0 Type-3 Pooled Memory Device Transfer (Addr 0x{:x})\n", pool_addr));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r15), %zmm{}\n", pool_addr, dest_reg));
+                }
+                ThermoOpcode::NumaRemoteAccess { dest_reg, remote_addr } => {
+                    asm.push_str(&format!("    // Multi-Socket NUMA Remote Node Access across Infinity Fabric (Addr 0x{:x})\n", remote_addr));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r11), %zmm{}\n", remote_addr, dest_reg));
+                }
                 ThermoOpcode::Jnz { reg, target_pc } => {
                     asm.push_str(&format!("    vptestmd %zmm{}, %zmm{}, %k1\n", reg, reg));
                     asm.push_str(&format!("    kmovw %k1, %eax\n"));

@@ -1,0 +1,12 @@
+{
+  "id": "009_live_telemetry_autotuner",
+  "name": "Live Hardware Telemetry Closed-Loop Autotuner",
+  "description": "Adaptive calibration matching live MSR/RAPL hardware sensors with internal thermal & PDN simulation metrics.",
+  "author_agent": "Agent_TelemetryLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 31,
+  "total_energy_pj": 855.2253,
+  "peak_power_watts": 0.1159,
+  "telemetry_sha256": "80682ffcd0c03d3839bd8eb3c69b824399238026c7314145c004255950e4b5b0"
+}

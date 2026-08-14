@@ -1,0 +1,12 @@
+{
+  "id": "010_multisocket_cxl_numa_mesh",
+  "name": "Multi-Socket NUMA & CXL 3.0 Coherent Memory Mesh",
+  "description": "Dual-socket AMD EPYC mesh modeling remote NUMA latency penalties and CXL 3.0 Type-3 memory pooling.",
+  "author_agent": "Agent_CxlClusterLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 695,
+  "total_energy_pj": 62013.1306,
+  "peak_power_watts": 0.3748,
+  "telemetry_sha256": "4c20e76bc77506bdd245cd545a56e9646bbfda9fdd28f73bd6fcd75720bdad01"
+}

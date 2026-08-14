@@ -705,4 +705,117 @@ mod tests {
         assert_eq!(report.executed_instructions_count, 2);
         assert!(report.total_executed_cycles >= 48); // 2 * 24 cycles
     }
+
+    #[test]
+    fn test_thermodynamic_jit_compiler_compilation_and_execution() {
+        use crate::engine::thermo_jit::*;
+        use crate::engine::clock_stepper::*;
+        use crate::types::errors::ThermoSimError;
+
+        let mut jit = ThermodynamicJitCompiler::new();
+        
+        // 1. Comprehensive AST covering all operations: FMA, Add, Sub, Mul, BitwiseAnd, BitwiseOr, BitwiseXor, ConstantVector, Variable, MatrixMultiply
+        let ast = ExprAst::MatrixMultiply {
+            a: Box::new(ExprAst::Fma {
+                a: Box::new(ExprAst::BitwiseAnd(
+                    Box::new(ExprAst::Add(
+                        Box::new(ExprAst::ConstantVector([1; 8])),
+                        Box::new(ExprAst::MemoryLoad { cache_line_idx: 1 }),
+                    )),
+                    Box::new(ExprAst::Sub(
+                        Box::new(ExprAst::Variable(0)),
+                        Box::new(ExprAst::MemoryLoad { cache_line_idx: 2 }),
+                    )),
+                )),
+                b: Box::new(ExprAst::BitwiseOr(
+                    Box::new(ExprAst::Mul(
+                        Box::new(ExprAst::MemoryLoad { cache_line_idx: 3 }),
+                        Box::new(ExprAst::MemoryLoad { cache_line_idx: 4 }),
+                    )),
+                    Box::new(ExprAst::BitwiseXor(
+                        Box::new(ExprAst::MemoryLoad { cache_line_idx: 5 }),
+                        Box::new(ExprAst::ConstantVector([2; 8])),
+                    )),
+                )),
+                c: Box::new(ExprAst::MemoryLoad { cache_line_idx: 6 }),
+            }),
+            b: Box::new(ExprAst::MemoryLoad { cache_line_idx: 7 }),
+        };
+
+        let compiled_program = jit.compile_expression_to_proven_program("ComprehensiveJitAst", &ast).unwrap();
+        assert!(compiled_program.instructions.len() >= 10);
+
+        let mut engine = ClockCycleEngine::new();
+        let report = engine.run_program(&compiled_program).unwrap();
+        assert!(report.executed_instructions_count >= 8);
+        assert!(report.total_energy_joules > 0.0);
+
+        // 2. Test physical refusal on unphysical target OPS/Watt
+        let mut unphysical_jit = ThermodynamicJitCompiler::new();
+        unphysical_jit.target_ops_per_watt = 1.0e20; // Absurdly unphysical target
+        let simple_ast = ExprAst::MemoryLoad { cache_line_idx: 0 };
+        let refusal_res = unphysical_jit.compile_expression_to_proven_program("RefusalTest", &simple_ast);
+        assert!(matches!(refusal_res, Err(ThermoSimError::ThermalBudgetExceeded { .. })));
+    }
+
+    #[test]
+    fn test_telemetry_autotuner_closed_loop_convergence() {
+        use crate::engine::telemetry_autotuner::*;
+
+        let mut autotuner = TelemetryAutotuner::new();
+        let live_sample = SiliconTelemetrySample {
+            physical_rdtsc_cycles: 1000,
+            rapl_package_joules: 5.2e-8,
+            msr_junction_temp_c: 68.5,
+            estimated_voltage_droop_v: 0.02,
+        };
+
+        for _ in 0..10 {
+            let residual = autotuner.calibrate_step(&live_sample, 1005, 5.15e-8);
+            assert!(residual >= 0.0);
+        }
+
+        assert!(autotuner.is_converged());
+        assert!(autotuner.calibrated_theta_tim > 0.0);
+        assert!(autotuner.calibrated_theta_sink > 0.0);
+    }
+
+    #[test]
+    fn test_multisocket_cxl_mesh_numa_contention() {
+        use crate::components::cxl_mesh::*;
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+
+        let mut cxl = CxlMeshTopology::new();
+
+        // 1. Local NUMA access
+        let (lat_local, _, is_rem_local) = cxl.perform_memory_access(0, 0x1000_0000, false);
+        assert_eq!(lat_local, 106);
+        assert!(!is_rem_local);
+
+        // 2. Remote NUMA access across Infinity Fabric
+        let (lat_remote, _, is_rem_remote) = cxl.perform_memory_access(0, 0x5000_0000, true);
+        assert_eq!(lat_remote, 421);
+        assert!(is_rem_remote);
+        assert_eq!(cxl.cross_socket_invalidation_traffic_bytes, 64);
+
+        // 3. CXL 3.0 Type-3 Pooled Memory access
+        let (lat_cxl, _, is_cxl_pool) = cxl.perform_memory_access(0, 0x9000_0000, false);
+        assert_eq!(lat_cxl, 273);
+        assert!(is_cxl_pool);
+
+        // 4. Stepper Execution
+        let mut engine = ClockCycleEngine::new();
+        let cxl_prog = ThermoProgram::new(
+            "CXL Memory Mesh Test",
+            vec![
+                ThermoInstruction::new(ThermoOpcode::CxlMemoryPoolTransfer { dest_reg: 0, pool_addr: 0x9000_0000 }),
+                ThermoInstruction::new(ThermoOpcode::NumaRemoteAccess { dest_reg: 1, remote_addr: 0x5000_0000 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ],
+        );
+        let report = engine.run_program(&cxl_prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 2);
+        assert!(report.total_executed_cycles >= 694); // 273 + 421
+    }
 }

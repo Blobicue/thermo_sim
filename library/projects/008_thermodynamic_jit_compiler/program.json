@@ -1,0 +1,11 @@
+{
+  "name": "Thermodynamic JIT Compiler (Loss-Gradient Optimal Synthesis)",
+  "instructions": [
+    {"op":"SemanticQuery","dest":0,"intent":8},
+    {"op":"LoadL1","dest":1,"line":0},
+    {"op":"LoadL2","dest":2,"line":1},
+    {"op":"VecFma","dest":3,"src1":1,"src2":2,"src3":0},
+    {"op":"StoreL1","src":3,"line":2},
+    {"op":"Halt"}
+  ]
+}

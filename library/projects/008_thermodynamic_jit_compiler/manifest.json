@@ -1,0 +1,12 @@
+{
+  "id": "008_thermodynamic_jit_compiler",
+  "name": "Thermodynamic JIT Compiler (Loss-Gradient Optimal Synthesis)",
+  "description": "Compiles high-level AST computational graphs directly against physical loss gradients without brownouts.",
+  "author_agent": "Agent_ThermoJitLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 51,
+  "total_energy_pj": 906.0716,
+  "peak_power_watts": 0.0746,
+  "telemetry_sha256": "b557f56608cfaebca80fe02f89385d747427a0cb83db220af3235bf130e6a494"
+}

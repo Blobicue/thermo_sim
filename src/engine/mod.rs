@@ -7,3 +7,5 @@ pub mod proof_certificate;
 pub mod hardware_deployer;
 pub mod project_library;
 pub mod graph_rag;
+pub mod thermo_jit;
+pub mod telemetry_autotuner;

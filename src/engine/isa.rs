@@ -49,6 +49,10 @@ pub enum ThermoOpcode {
     GraphRagQuery { dest_reg: usize, target_subsystem_id: usize },
     /// High-Level Semantic Optimization Intent Query (24 CPU cycles)
     SemanticQuery { dest_reg: usize, intent_id: usize },
+    /// CXL 3.0 Type-3 Pooled Memory Device Transfer (273 CPU cycles / 65 ns)
+    CxlMemoryPoolTransfer { dest_reg: usize, pool_addr: u64 },
+    /// Multi-Socket NUMA Remote Node Access across Infinity Fabric (421 CPU cycles / 100 ns)
+    NumaRemoteAccess { dest_reg: usize, remote_addr: u64 },
     /// Jump to target_pc if register contains any true bit (1 cycle + 14 cycle mispredict pipeline flush penalty)
     Jnz { reg: usize, target_pc: usize },
     /// Halt Program Execution
@@ -90,6 +94,8 @@ impl ThermoInstruction {
             ThermoOpcode::NicPacketDma { .. } => 374,
             ThermoOpcode::GraphRagQuery { .. } => 42,
             ThermoOpcode::SemanticQuery { .. } => 24,
+            ThermoOpcode::CxlMemoryPoolTransfer { .. } => 273,
+            ThermoOpcode::NumaRemoteAccess { .. } => 421,
             ThermoOpcode::Jnz { .. } => {
                 if branch_mispredicted {
                     1 + 14 // 1 execution cycle + 14-cycle pipeline flush penalty
@@ -148,6 +154,8 @@ impl ThermoProgram {
                 ThermoOpcode::NicPacketDma { dest_reg, frame_bytes } => format!("{{\"op\":\"NicPacketDma\",\"dest\":{},\"bytes\":{}}}", dest_reg, frame_bytes),
                 ThermoOpcode::GraphRagQuery { dest_reg, target_subsystem_id } => format!("{{\"op\":\"GraphRagQuery\",\"dest\":{},\"subsystem\":{}}}", dest_reg, target_subsystem_id),
                 ThermoOpcode::SemanticQuery { dest_reg, intent_id } => format!("{{\"op\":\"SemanticQuery\",\"dest\":{},\"intent\":{}}}", dest_reg, intent_id),
+                ThermoOpcode::CxlMemoryPoolTransfer { dest_reg, pool_addr } => format!("{{\"op\":\"CxlMemoryPoolTransfer\",\"dest\":{},\"addr\":{}}}", dest_reg, pool_addr),
+                ThermoOpcode::NumaRemoteAccess { dest_reg, remote_addr } => format!("{{\"op\":\"NumaRemoteAccess\",\"dest\":{},\"addr\":{}}}", dest_reg, remote_addr),
                 ThermoOpcode::Jnz { reg, target_pc } => format!("{{\"op\":\"Jnz\",\"reg\":{},\"target\":{}}}", reg, target_pc),
                 ThermoOpcode::Halt => "{\"op\":\"Halt\"}".to_string(),
             };

@@ -39,6 +39,7 @@ pub struct ClockCycleEngine {
     pub pch: crate::components::pch_chipset::PlatformControllerHub,
     pub usb_nic: crate::components::usb_nic::UsbAndNetworkController,
     pub graph_rag: crate::engine::graph_rag::HardwareTopologyGraphRag,
+    pub cxl_mesh: crate::components::cxl_mesh::CxlMeshTopology,
     pub current_cycle: u64,
     pub current_time: Seconds,
     pub pc: usize,
@@ -58,6 +59,7 @@ impl Default for ClockCycleEngine {
             pch: crate::components::pch_chipset::PlatformControllerHub::new(),
             usb_nic: crate::components::usb_nic::UsbAndNetworkController::new(),
             graph_rag: crate::engine::graph_rag::HardwareTopologyGraphRag::new(),
+            cxl_mesh: crate::components::cxl_mesh::CxlMeshTopology::new(),
             current_cycle: 0,
             current_time: Seconds(0.0),
             pc: 0,
@@ -293,6 +295,24 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(sem_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 23; // 24 total cycles
                     cycle_dynamic_energy += 8.5e-10;
+                }
+                ThermoOpcode::CxlMemoryPoolTransfer { dest_reg, pool_addr } => {
+                    let (latency, energy, _) = self.cxl_mesh.perform_memory_access(0, pool_addr, false);
+                    let cxl_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(cxl_data, Joules(1.0e-15));
+                    if latency > 1 {
+                        self.stall_cycles_remaining += latency - 1;
+                    }
+                    cycle_dynamic_energy += energy;
+                }
+                ThermoOpcode::NumaRemoteAccess { dest_reg, remote_addr } => {
+                    let (latency, energy, _) = self.cxl_mesh.perform_memory_access(0, remote_addr, false);
+                    let numa_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(numa_data, Joules(1.0e-15));
+                    if latency > 1 {
+                        self.stall_cycles_remaining += latency - 1;
+                    }
+                    cycle_dynamic_energy += energy;
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
                     let _ = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);

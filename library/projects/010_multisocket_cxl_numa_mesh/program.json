@@ -1,0 +1,9 @@
+{
+  "name": "Multi-Socket NUMA & CXL 3.0 Coherent Memory Mesh",
+  "instructions": [
+    {"op":"CxlMemoryPoolTransfer","dest":0,"addr":2415919104},
+    {"op":"NumaRemoteAccess","dest":1,"addr":1342177280},
+    {"op":"VecXor","dest":2,"src1":0,"src2":1},
+    {"op":"Halt"}
+  ]
+}
