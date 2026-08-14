@@ -45,8 +45,8 @@ impl ProofCertificateGenerator {
         let landauer_margin = 3.4e-18;
 
         let raw_telemetry = format!(
-            "PROGRAM={}|CYCLES={}|TIME_NS={:.6}|ENERGY_J={:.6e}|AVG_P_W={:.6}|PEAK_T_K={:.6}|MAX_EOX={:.6e}|MIN_VDD={:.6}|LANDAUER_MARGIN={:.6e}",
-            program.name, report.total_executed_cycles, report.total_elapsed_time_ns,
+            "PROGRAM={}|PROVEN={}|CYCLES={}|TIME_NS={:.6}|ENERGY_J={:.6e}|AVG_P_W={:.6}|PEAK_T_K={:.6}|MAX_EOX={:.6e}|MIN_VDD={:.6}|LANDAUER_MARGIN={:.6e}",
+            program.name, is_dag_valid, report.total_executed_cycles, report.total_elapsed_time_ns,
             report.total_energy_joules, report.average_power_watts, report.peak_temperature_k,
             max_oxide_field, min_vdd_supply, landauer_margin
         );

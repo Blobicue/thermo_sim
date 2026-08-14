@@ -52,6 +52,9 @@ Whenever a gap is discovered in `thermo_sim`, it must be classified under one of
 | **GAP-03** | **Idle & Time-Ticking Disconnect** | Component state (e.g. DRAM $t_{\text{REFI}}$ refresh) only advances during explicit calls, ignoring CPU idle cycles. | Stepper must tick elapsed time (`dram.tick_time(dt)`) unconditionally on every clock cycle. |
 | **GAP-04** | **Simplification & Idealization Drift** | Omitting physical non-idealities (e.g. Flash wear leveling, $t_{\text{RAS}}$ active bounds, thermal dissipation). | Audit physical components against published IEEE semiconductor timing standards. |
 | **GAP-05** | **CLI Verification Gate Bypass** | CLI test commands intercept specific IDs (e.g. `if id == "001"`) and fall back to dummy passes for all other projects. | Remove hardcoded CLI branches. Commands must call generic `load_program()` and `deploy_program()` for all IDs. |
+| **GAP-06** | **HMAC Signed Payload Omission** | Generating HMAC signatures over raw telemetry while omitting the physical compliance flag (`is_physically_proven`). | Include `is_physically_proven` and physical refusal variables in the HMAC payload string. |
+| **GAP-07** | **Swarm Prompt Blindness & Sycophancy** | Auditor subagents agreeing with lead agent prompts or suffering context truncation over large modules. | Divide swarms into Red Team (forbidden from approving without failing unit tests) and Blue Team (patchers). |
+| **GAP-08** | **Static Reading vs Dynamic Execution** | Auditors relying purely on visual inspection instead of writing and running executable unit tests (`cargo test`). | Require auditor subagents to write and execute adversarial unit test scripts to prove edge-case failures. |
 
 ---
 
