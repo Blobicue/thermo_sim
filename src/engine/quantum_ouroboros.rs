@@ -4,10 +4,10 @@
 //! Uses topological quantum Grover search and Quantum Phase Estimation (QPE) running on
 //! available logical qubits to solve the NP-hard braid-word search problem for Solovay-Kitaev
 //! T-gate synthesis in O(sqrt(N)) time, recursively compressing anyon braid depths and scaling
-//! logical qubit counts by 4x per generation up to Planetary & Mega-Qubit Scales (1,048,576+ Qubits):
+//! logical qubit counts by 4x per generation up to Galactic & Billion-Qubit Scales (1,073,741,824+ Qubits):
 //!
-//!   Gen 1 (16Q)   ===> Gen 2 (64Q)     ===> Gen 3 (256Q)    ===> Gen 4 (1,024Q)
-//!   Gen 5 (4,096Q) ===> Gen 6 (16,384Q) ===> Gen 7 (65,536Q) ===> Gen 8 (1,048,576Q)
+//!   Gen 1 (16Q)     ===> Gen 4 (4,096Q)      ===> Gen 8 (1,048,576Q / 1M Qubits)
+//!   Gen 10 (16.7MQ) ===> Gen 12 (268.4MQ)    ===> Gen 14 (1,073,741,824Q / 1.07 Billion Qubits)
 //!
 //!   Scaling Law: Q(g) = 16 * 4^{g-1} Logical Qubits (3 * Q(g) Physical Fibonacci Anyons)
 //!   Entropy Invariant: \Delta S = 0.0 J/K (Strict Unitary Isentropic Reversibility)
@@ -71,7 +71,7 @@ impl QuantumOuroborosEngine {
         }
 
         // Step 2: Calculate recursive quantum acceleration & braid compression
-        // Grover quadratic speedup: S_q = sqrt(2^L) -> 2.0x, 4.0x, 8.0x, 16.0x, 32.0x, 64.0x, 128.0x, 256.0x
+        // Grover quadratic speedup: S_q = sqrt(2^L) -> 2.0x, 4.0x, ... 16,384.0x at Gen 14
         let speedup = 2.0_f64.powi(gen_idx as i32);
         let compression = 1.0 + (gen_idx as f64) * 0.75;
         let precision = 1.0e-9 / (10.0_f64.powi(gen_idx as i32));
@@ -113,13 +113,13 @@ impl QuantumOuroborosEngine {
         Ok(reports)
     }
 
-    /// Execute recursive dogfooding until target logical qubit capacity is achieved (e.g. 1,048,576 Qubits)
+    /// Execute recursive dogfooding until target logical qubit capacity is achieved (e.g. 1,073,741,824 Qubits)
     pub fn run_to_target_qubits(&mut self, target_qubits: usize) -> Result<Vec<QuantumDogfoodGenerationReport>, ThermoSimError> {
         let mut reports = Vec::new();
         while self.current_logical_qubits < target_qubits {
             let rep = self.execute_dogfood_generation()?;
             reports.push(rep);
-            if self.current_generation > 20 {
+            if self.current_generation > 30 {
                 break; // Safeguard against unbounded iteration
             }
         }

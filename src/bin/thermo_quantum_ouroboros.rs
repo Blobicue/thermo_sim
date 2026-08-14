@@ -18,7 +18,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("========================================================================================================");
 
     let mut engine = QuantumOuroborosEngine::new();
-    let reports = if mode == "million" {
+    let reports = if mode == "billion" {
+        println!("[*] Launching Cosmological Scale Quantum Singularity Gauntlet (Target: 1,073,741,824 Logical Qubits)...");
+        engine.run_to_target_qubits(1_073_741_824)?
+    } else if mode == "million" {
         println!("[*] Launching Planetary Scale Quantum Singularity Gauntlet (Target: 1,048,576 Logical Qubits)...");
         engine.run_to_target_qubits(1_048_576)?
     } else {

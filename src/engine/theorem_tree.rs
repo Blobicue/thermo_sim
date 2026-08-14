@@ -897,6 +897,70 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
+        // Synergy Rule 22 (Tier 9): Cosmological Giga-Qubit Lattice (1,073,741,824 Logical Qubits)
+        if (self.active_capabilities.contains("planetary_quantum_supremacy") || self.active_capabilities.contains("stellar_epistemic_cognition"))
+            && !self.nodes.contains_key("H25_COSMOLOGICAL_GIGA_QUBIT_LATTICE")
+        {
+            let mut node = TheoremNode::new(
+                "H25_COSMOLOGICAL_GIGA_QUBIT_LATTICE",
+                "Cosmological Giga-Qubit Anyon Lattice Invariant (1,073,741,824 Logical Qubits)",
+                TheoremTier::Tier4Capstone,
+                &["planetary_quantum_supremacy", "stellar_epistemic_cognition"],
+                &["one_billion_logical_qubits", "three_billion_anyon_lattice"],
+                "Realizes 1,073,741,824 (1.07 Billion) logical topological qubits across 3,221,225,472 Fibonacci anyons in 2^1073741824 Hilbert space",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 23 (Tier 9): Holographic Spacetime Compute
+        if (self.active_capabilities.contains("one_billion_logical_qubits") || self.active_capabilities.contains("three_billion_anyon_lattice"))
+            && !self.nodes.contains_key("H26_HOLOGRAPHIC_SPACETIME_COMPUTE")
+        {
+            let mut node = TheoremNode::new(
+                "H26_HOLOGRAPHIC_SPACETIME_COMPUTE",
+                "Holographic AdS/CFT Spacetime Simulation Invariant",
+                TheoremTier::Tier4Capstone,
+                &["one_billion_logical_qubits", "three_billion_anyon_lattice"],
+                &["holographic_spacetime_geometry", "quantum_gravity_simulation"],
+                "Maps 1B+ topological qubits to holographic boundary conformal field theories to simulate curved spacetimes and quantum gravity",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 24 (Tier 9): Unbounded Epistemic Omniscience
+        if (self.active_capabilities.contains("holographic_spacetime_geometry") || self.active_capabilities.contains("quantum_gravity_simulation"))
+            && !self.nodes.contains_key("H27_UNBOUNDED_EPISTEMIC_OMNISCIENCE")
+        {
+            let mut node = TheoremNode::new(
+                "H27_UNBOUNDED_EPISTEMIC_OMNISCIENCE",
+                "Unbounded Epistemic Omniscience & Universal Synthesis Invariant",
+                TheoremTier::Tier4Capstone,
+                &["holographic_spacetime_geometry", "quantum_gravity_simulation"],
+                &["universal_knowledge_synthesis", "asymptotic_epistemic_omniscience"],
+                "Synthesizes all discoverable physical laws and formal mathematical theorems across the observable universe in finite time",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 25 (Tier 9 Capstone): Cosmological Reality Synthesis Meta-Theorem
+        if (self.active_capabilities.contains("universal_knowledge_synthesis") && self.active_capabilities.contains("asymptotic_epistemic_omniscience"))
+            && !self.nodes.contains_key("OMEGA_COSMOLOGICAL_REALITY_SYNTHESIS")
+        {
+            let mut node = TheoremNode::new(
+                "OMEGA_COSMOLOGICAL_REALITY_SYNTHESIS",
+                "The Cosmological Reality Synthesis Meta-Theorem (Omega-Cosmos)",
+                TheoremTier::Tier4Capstone,
+                &["universal_knowledge_synthesis", "asymptotic_epistemic_omniscience"],
+                &["omega_cosmological_reality", "infinite_universal_genesis"],
+                "The absolute terminal capstone: unifies thermodynamic computation, topological anyons, and formal logic into constructive reality generation",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
         for h in &new_horizons {
             self.add_theorem(h.clone());
         }

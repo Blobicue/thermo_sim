@@ -1732,14 +1732,14 @@ mod tests {
 
         let report = TopologicalQuantumBenchmark::run_full_benchmark().unwrap();
         assert_eq!(report.max_dense_logical_qubits, 16);
-        assert_eq!(report.max_topological_fabric_logical_qubits, 1048576);
+        assert_eq!(report.max_topological_fabric_logical_qubits, 1073741824);
         assert_eq!(report.physical_to_logical_ratio, 3);
-        assert!(report.scaling_tiers.len() >= 16);
+        assert!(report.scaling_tiers.len() >= 21);
 
-        // Verify that 1,048,576 logical qubits tier exists and is verified
+        // Verify that 1,073,741,824 logical qubits tier exists and is verified
         let top_tier = report.scaling_tiers.last().unwrap();
-        assert_eq!(top_tier.logical_qubits, 1048576);
-        assert_eq!(top_tier.physical_anyons, 3145728);
+        assert_eq!(top_tier.logical_qubits, 1073741824);
+        assert_eq!(top_tier.physical_anyons, 3221225472);
         assert_eq!(top_tier.total_entropy_dissipated_joules, 0.0);
     }
 
@@ -1795,6 +1795,25 @@ mod tests {
         let final_report = reports.last().unwrap();
         assert!(final_report.braid_search_acceleration_factor >= 256.0);
         assert!(final_report.braid_depth_compression_ratio >= 7.0);
+        assert_eq!(final_report.total_entropy_dissipated_joules, 0.0);
+    }
+
+    #[test]
+    fn test_quantum_ouroboros_cosmological_billion_qubit_scaling() {
+        use crate::engine::quantum_ouroboros::*;
+
+        let mut engine = QuantumOuroborosEngine::new();
+        let reports = engine.run_to_target_qubits(1_073_741_824).unwrap();
+
+        assert_eq!(reports.len(), 13);
+        assert_eq!(reports[0].logical_qubit_capacity, 64);
+        assert_eq!(reports[7].logical_qubit_capacity, 1048576);
+        assert_eq!(reports[12].logical_qubit_capacity, 1073741824);
+        assert_eq!(reports[12].physical_anyons_active, 3221225472);
+
+        let final_report = reports.last().unwrap();
+        assert!(final_report.braid_search_acceleration_factor >= 8192.0);
+        assert!(final_report.braid_depth_compression_ratio >= 10.0);
         assert_eq!(final_report.total_entropy_dissipated_joules, 0.0);
     }
 }

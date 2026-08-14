@@ -70,5 +70,50 @@
     "compression_ratio": 7,
     "t_gate_precision": 0.00000000000000001,
     "knot_seal": "208a9ef40efd891c758d480180e7aeea6bb97aad9979604aad8b1a34c7b1283f"
+  },
+  {
+    "generation": 9,
+    "logical_qubits": 4194304,
+    "physical_anyons": 12582912,
+    "grover_speedup": 512,
+    "compression_ratio": 7.75,
+    "t_gate_precision": 0.000000000000000001,
+    "knot_seal": "5273ce5984c24ee02b2328924472050e74227fd3f36c89972167af1c965bd3eb"
+  },
+  {
+    "generation": 10,
+    "logical_qubits": 16777216,
+    "physical_anyons": 50331648,
+    "grover_speedup": 1024,
+    "compression_ratio": 8.5,
+    "t_gate_precision": 0.00000000000000000010000000000000001,
+    "knot_seal": "64373f3a15d3c18673938b9af3c15bf8e71d0d160ff385a50ee5a354303439d9"
+  },
+  {
+    "generation": 11,
+    "logical_qubits": 67108864,
+    "physical_anyons": 201326592,
+    "grover_speedup": 2048,
+    "compression_ratio": 9.25,
+    "t_gate_precision": 0.000000000000000000010000000000000001,
+    "knot_seal": "919d2ff1f89a1caf9f45e1c0d4cfc7290799a8ef1968b6857c775669f1e3e18b"
+  },
+  {
+    "generation": 12,
+    "logical_qubits": 268435456,
+    "physical_anyons": 805306368,
+    "grover_speedup": 4096,
+    "compression_ratio": 10,
+    "t_gate_precision": 0.0000000000000000000010000000000000001,
+    "knot_seal": "1b590119da4926c995af34fcc1309969dc48e820ad6499938e6238c30362eddd"
+  },
+  {
+    "generation": 13,
+    "logical_qubits": 1073741824,
+    "physical_anyons": 3221225472,
+    "grover_speedup": 8192,
+    "compression_ratio": 10.75,
+    "t_gate_precision": 0.0000000000000000000001,
+    "knot_seal": "2a37c05557244280c65f9b4542b1838c4d15a2c70fd16445c925fde297cf279c"
   }
 ]
