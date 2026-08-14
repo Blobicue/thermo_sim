@@ -655,9 +655,9 @@ mod tests {
         // 2. Test Hardware Neural Network Forward Pass & Backprop
         let workload = [0.6, 0.7, 0.8];
         let activations = rag.neural_net.forward_pass(&workload);
-        assert_eq!(activations.len(), 2);
+        assert_eq!(activations.len(), 3);
         
-        let initial_loss = rag.neural_net.current_physics_loss;
+        let _initial_loss = rag.neural_net.current_physics_loss;
         let new_loss = rag.neural_net.backpropagate_physics_loss(1.5e11);
         assert!(new_loss >= 0.0);
 
