@@ -17,3 +17,4 @@ pub mod pqc_ledger;
 pub mod photonic_crossbar;
 pub mod topological_benchmark;
 pub mod t_gate_optimizer;
+pub mod sc_benchmark_ledger;

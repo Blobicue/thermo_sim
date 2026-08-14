@@ -1805,6 +1805,72 @@ mod tests {
         assert!(report.is_strictly_unitary);
         assert_eq!(report.total_dissipated_entropy_joules, 0.0);
     }
+
+    #[test]
+    fn test_independent_verifier_detects_semantic_corruption_as_break() {
+        use crate::formal::sc_benchmark_ledger::*;
+        use crate::formal::t_gate_optimizer::*;
+
+        let mut c_orig = CliffordTCircuit::new(2);
+        c_orig.add(CliffordTGate::H(0));
+        c_orig.add(CliffordTGate::Cnot(0, 1)); // Bell state circuit
+
+        // Intentionally corrupted candidate (replaced CNOT with Z)
+        let mut c_corrupt = CliffordTCircuit::new(2);
+        c_corrupt.add(CliffordTGate::H(0));
+        c_corrupt.add(CliffordTGate::Z(1));
+
+        let (fidelity, is_equiv) = IndependentEquivalenceVerifier::verify_circuit_equivalence(&c_orig, &c_corrupt).unwrap();
+        assert!(!is_equiv);
+        assert!(fidelity < 0.99);
+    }
+
+    #[test]
+    fn test_independent_verifier_certifies_valid_optimizations_as_hold() {
+        use crate::formal::sc_benchmark_ledger::*;
+        use crate::formal::t_gate_optimizer::*;
+
+        let mut c_orig = CliffordTCircuit::new(2);
+        c_orig.add(CliffordTGate::T(0));
+        c_orig.add(CliffordTGate::T(0)); // Equivalent to S(0)
+
+        let mut c_opt = CliffordTCircuit::new(2);
+        c_opt.add(CliffordTGate::S(0));
+
+        let (fidelity, is_equiv) = IndependentEquivalenceVerifier::verify_circuit_equivalence(&c_orig, &c_opt).unwrap();
+        assert!(is_equiv);
+        assert!((fidelity - 1.0).abs() < 1.0e-5);
+    }
+
+    #[test]
+    fn test_stratified_benchmark_suite_execution_across_all_four_strata() {
+        use crate::formal::sc_benchmark_ledger::*;
+
+        let seeds = [7, 42];
+        let report = StratifiedBenchmarkHarness::run_campaign(&seeds).unwrap();
+
+        assert_eq!(report.total_runs, 8); // 2 seeds * 4 strata
+        assert_eq!(report.total_breaks, 0); // Zero reversibility breaks
+        assert_eq!(report.total_opens, 0); // Zero resource bounds exceeded
+        assert_eq!(report.total_holds, 8); // 100% verifier holds
+        assert!(report.overall_mean_t_count_reduction_pct >= 0.0);
+        assert!(report.is_promoted);
+    }
+
+    #[test]
+    fn test_campaign_receipt_ledger_integrity_and_promotion_decision() {
+        use crate::formal::sc_benchmark_ledger::*;
+
+        let seeds = [1337];
+        let report = StratifiedBenchmarkHarness::run_campaign(&seeds).unwrap();
+
+        assert_eq!(report.receipts.len(), 4);
+        for r in &report.receipts {
+            assert_eq!(r.outcome, BenchmarkOutcome::Hold);
+            assert!(!r.hmac_seal.is_empty());
+            assert!(r.verifier_fidelity >= 1.0 - 1.0e-5);
+        }
+    }
 }
 
 

@@ -181,8 +181,57 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("     Optimized Circuit: Total Gates = {}, T-Count = {}, T-Depth = {}", m_opt3.total_gates, m_opt3.t_count, m_opt3.t_depth);
             println!("     -> T-Count: {} -> {}, T-Depth: {} -> {}", m_orig3.t_count, m_opt3.t_count, m_orig3.t_depth, m_opt3.t_depth);
         }
+        "ledger" | "campaign" => {
+            use thermo_sim::formal::sc_benchmark_ledger::{CircuitStratum, StratifiedBenchmarkHarness};
+
+            println!("[*] Executing Predeclared Stratified Benchmark Campaign (SCCOL v1)...\n");
+            let seeds = [7, 8, 9, 42, 101, 1337];
+            let report = StratifiedBenchmarkHarness::run_campaign(&seeds)?;
+
+            println!("========================================================================================================");
+            println!("                                CAMPAIGN AUDIT & PROMOTION REPORT                                       ");
+            println!("========================================================================================================");
+            println!("  [+] Campaign Name        : {}", report.campaign_name);
+            println!("  [+] Total Executions     : {} runs across 4 Strata", report.total_runs);
+            println!("  [+] Verified Holds [HOLD]: {} / {}", report.total_holds, report.total_runs);
+            println!("  [+] Violations    [BREAK]: {}", report.total_breaks);
+            println!("  [+] Resource-Bound [OPEN]: {}", report.total_opens);
+            println!("  [+] Overall T-Reduction  : {:.2}% (Mean across all candidates)", report.overall_mean_t_count_reduction_pct);
+            println!("  [+] Promotion Decision   : {}", report.promotion_verdict);
+            println!("--------------------------------------------------------------------------------------------------------");
+            println!("| Stratum Name                               | Holds | Breaks | Mean T-Red | Max T-Red | CNOT Overhead | Supported |");
+            println!("--------------------------------------------------------------------------------------------------------");
+
+            let strata = [
+                CircuitStratum::Stratum1ReversibleArithmetic,
+                CircuitStratum::Stratum2QuantumAlgorithms,
+                CircuitStratum::Stratum3SeededRandomCliffordT,
+                CircuitStratum::Stratum4PhasePolynomialParity,
+            ];
+
+            for s in &strata {
+                if let Some(sum) = report.stratum_summaries.get(s) {
+                    println!(
+                        "| {:<42} | {:>5} | {:>6} | {:>9.1}% | {:>8.1}% | {:>12.2}x | {:>9} |",
+                        s.name(),
+                        sum.hold_count,
+                        sum.break_count,
+                        sum.mean_t_count_reduction_pct,
+                        sum.max_t_count_reduction_pct,
+                        sum.mean_cnot_overhead_ratio,
+                        if sum.is_stratum_supported { "YES" } else { "NO" }
+                    );
+                }
+            }
+            println!("--------------------------------------------------------------------------------------------------------");
+            if !report.blockers.is_empty() {
+                println!("  [!] Promotion Blockers   : {:?}", report.blockers);
+            } else {
+                println!("  [+] All 4 Strata Fully Supported with Strict Pareto Dominance & 100% Verifier Hold.");
+            }
+        }
         _ => {
-            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark | optimize-t]");
+            println!("Usage: thermo_quantum [bell | ghz | qft | grover | scale <num_qubits> | benchmark | optimize-t | ledger]");
         }
     }
 
