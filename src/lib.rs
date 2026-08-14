@@ -403,7 +403,8 @@ mod tests {
         let report = engine.run_program(&prog).unwrap();
 
         assert_eq!(report.executed_instructions_count, 4);
-        assert_eq!(report.total_executed_cycles, 25); // 4 + 16 + 1 + 4 = 25 cycles
+        // 4 (L1) + 16 (L2) + 2 (VecXor + RAW stall) + 5 (StoreL1 + RAW stall) = 27 cycles
+        assert_eq!(report.total_executed_cycles, 27);
         assert!(report.total_energy_joules > 0.0);
         assert!(report.average_power_watts > 0.0);
     }

@@ -96,6 +96,7 @@ impl PhysicsDag {
                 DagNodeId::Logic201Inverter,
                 DagNodeId::Logic202Nand2,
                 DagNodeId::Logic203Nor2,
+                DagNodeId::Logic204FanOutDriveController,
                 DagNodeId::Logic205ZmmRegister512,
                 DagNodeId::Phys004RcWireDelay,
                 DagNodeId::Phys006PackageTdpCeiling,

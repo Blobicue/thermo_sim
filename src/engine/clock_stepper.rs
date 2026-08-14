@@ -178,6 +178,7 @@ impl ClockCycleEngine {
     pub fn run_program(&mut self, program: &ThermoProgram) -> Result<ExecutionReport, ThermoSimError> {
         self.pc = 0;
         let mut executed_instr_count = 0;
+        let mut last_written_reg: Option<usize> = None;
 
         while self.pc < program.instructions.len() {
             let instr = program.instructions[self.pc].clone();
@@ -185,7 +186,43 @@ impl ClockCycleEngine {
                 break;
             }
 
-            let latency = instr.execution_latency_cycles();
+            // Check RAW (Read-After-Write) hazard: insert 1-cycle pipeline stall if reading recently written ZMM register
+            let is_raw_hazard = match &instr.opcode {
+                ThermoOpcode::VecAnd { src1_reg, src2_reg, .. }
+                | ThermoOpcode::VecXor { src1_reg, src2_reg, .. }
+                | ThermoOpcode::VecOr { src1_reg, src2_reg, .. } => {
+                    Some(*src1_reg) == last_written_reg || Some(*src2_reg) == last_written_reg
+                }
+                ThermoOpcode::StoreL1 { src_reg, .. } => Some(*src_reg) == last_written_reg,
+                _ => false,
+            };
+
+            // Branch Prediction logic: predict taken for backward branches, not-taken for forward branches
+            let is_branch_mispredicted = match &instr.opcode {
+                ThermoOpcode::Jnz { reg, target_pc } => {
+                    let branch_taken = self.processor.cores[0].zmm_registers[*reg].bits.iter().any(|&b| b);
+                    let predict_taken = *target_pc <= self.pc;
+                    branch_taken != predict_taken
+                }
+                _ => false,
+            };
+
+            let mut latency = instr.execution_latency_cycles_with_mispredict(is_branch_mispredicted);
+            if is_raw_hazard {
+                latency += 1; // 1-cycle RAW pipeline hazard stall
+            }
+
+            // Update last written register destination
+            last_written_reg = match &instr.opcode {
+                ThermoOpcode::VecAnd { dest_reg, .. }
+                | ThermoOpcode::VecXor { dest_reg, .. }
+                | ThermoOpcode::VecOr { dest_reg, .. }
+                | ThermoOpcode::LoadL1 { dest_reg, .. }
+                | ThermoOpcode::LoadL2 { dest_reg, .. }
+                | ThermoOpcode::LoadL3 { dest_reg, .. } => Some(*dest_reg),
+                _ => None,
+            };
+
             self.current_instruction = Some(instr.clone());
             self.stall_cycles_remaining = latency.saturating_sub(1);
 

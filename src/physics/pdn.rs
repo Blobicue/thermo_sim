@@ -72,13 +72,13 @@ impl PowerDeliveryNetwork {
         let vrm_recovery_rate = 0.05 * (clock_period.0 / 2.5e-6);
         self.q_deficit = (self.q_deficit * (1.0 - vrm_recovery_rate)).max(0.0);
 
-        // Combined impedance droop: I * R_esr + (L_trace + L_esl) * di/dt + Q_deficit / C_dec
+        // Combined impedance droop/overshoot: I * R_esr + (L_trace + L_esl) * di/dt + Q_deficit / C_dec
         let esr_droop = (new_current_draw - 5.0).max(0.0) * self.r_esr;
         let l_total = self.trace_inductance + self.l_esl;
         let l_droop = l_total * di_dt;
         let cap_droop = self.q_deficit / self.dec_capacitance;
 
-        let net_droop_volts = (esr_droop + l_droop + cap_droop).max(0.0);
+        let net_droop_volts = esr_droop + l_droop + cap_droop;
 
         let v_effective = Volts(self.nominal_v_dd.0 - net_droop_volts);
         let min_threshold = Volts(MIN_OPERATING_VDD_THRESHOLD);

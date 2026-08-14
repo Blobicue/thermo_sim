@@ -37,8 +37,8 @@ impl ThermoInstruction {
         Self { opcode }
     }
 
-    /// Return the execution latency in CPU clock cycles
-    pub fn execution_latency_cycles(&self) -> u64 {
+    /// Return the execution latency in CPU clock cycles, accounting for 14-cycle branch mispredict pipeline flushes
+    pub fn execution_latency_cycles_with_mispredict(&self, branch_mispredicted: bool) -> u64 {
         match &self.opcode {
             ThermoOpcode::Nop => 1,
             ThermoOpcode::VecAnd { .. } => 1,
@@ -48,9 +48,19 @@ impl ThermoInstruction {
             ThermoOpcode::LoadL2 { .. } => 16,
             ThermoOpcode::LoadL3 { .. } => 52,
             ThermoOpcode::StoreL1 { .. } => 4,
-            ThermoOpcode::Jnz { .. } => 1,
+            ThermoOpcode::Jnz { .. } => {
+                if branch_mispredicted {
+                    1 + 14 // 1 execution cycle + 14-cycle pipeline flush penalty
+                } else {
+                    1
+                }
+            }
             ThermoOpcode::Halt => 1,
         }
+    }
+
+    pub fn execution_latency_cycles(&self) -> u64 {
+        self.execution_latency_cycles_with_mispredict(false)
     }
 }
 

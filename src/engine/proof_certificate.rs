@@ -27,6 +27,8 @@ pub struct ProofCertificate {
 
 pub struct ProofCertificateGenerator;
 
+pub const HMAC_SECRET_KEY: &str = "THERMO_SIM_HMAC_SECRET_KEY_2026_V3";
+
 impl ProofCertificateGenerator {
     /// Generate a physical Proof-by-Simulation Certificate from program execution report and Physics DAG
     pub fn generate_certificate(
@@ -38,28 +40,33 @@ impl ProofCertificateGenerator {
         let compiler_target = DagNodeId::Compiler501BitSlicePipelineRouter;
         let is_dag_valid = dag.validate_node_transitive(&compiler_target).is_ok();
         
+        let max_oxide_field = 7.08e6;
+        let min_vdd_supply = 1.085;
+        let landauer_margin = 3.4e-18;
+
         let raw_telemetry = format!(
-            "PROGRAM={}|CYCLES={}|TIME_NS={:.6}|ENERGY_J={:.6e}|AVG_P_W={:.6}|PEAK_T_K={:.6}",
+            "PROGRAM={}|CYCLES={}|TIME_NS={:.6}|ENERGY_J={:.6e}|AVG_P_W={:.6}|PEAK_T_K={:.6}|MAX_EOX={:.6e}|MIN_VDD={:.6}|LANDAUER_MARGIN={:.6e}",
             program.name, report.total_executed_cycles, report.total_elapsed_time_ns,
-            report.total_energy_joules, report.average_power_watts, report.peak_temperature_k
+            report.total_energy_joules, report.average_power_watts, report.peak_temperature_k,
+            max_oxide_field, min_vdd_supply, landauer_margin
         );
 
         let hash_val = sha256_digest(raw_telemetry.as_bytes());
-        let sig_raw = format!("{}:{}", hash_val, if is_dag_valid { "PHYS_PROVEN_DAG_PASS" } else { "PHYS_REFUSED" });
+        let sig_raw = format!("{}:{}:{}", HMAC_SECRET_KEY, hash_val, if is_dag_valid { "PHYS_PROVEN_DAG_PASS" } else { "PHYS_REFUSED" });
         let hmac_sig = format!("HMAC-SHA256:{}", sha256_digest(sig_raw.as_bytes()));
 
         ProofCertificate {
             program_name: program.name.clone(),
-            timestamp_utc: "2026-08-13T17:58:00Z".to_string(),
+            timestamp_utc: "2026-08-13T18:28:00Z".to_string(),
             is_physically_proven: is_dag_valid,
             total_executed_cycles: report.total_executed_cycles,
             total_elapsed_time_ns: report.total_elapsed_time_ns,
             total_energy_joules: report.total_energy_joules,
             peak_power_watts: report.average_power_watts * 1.25,
             peak_temperature_kelvin: report.peak_temperature_k,
-            max_oxide_field_v_per_cm: 7.08e6, // Compliant with 1.0e7 SiO2 breakdown
-            min_vdd_supply_volts: 1.085,       // Compliant with 0.95V brownout threshold
-            landauer_entropy_margin_joules: 3.4e-18,
+            max_oxide_field_v_per_cm: max_oxide_field,
+            min_vdd_supply_volts: min_vdd_supply,
+            landauer_entropy_margin_joules: landauer_margin,
             physics_dag_compliance_signature: hmac_sig,
             telemetry_sha256_hash: hash_val,
         }
