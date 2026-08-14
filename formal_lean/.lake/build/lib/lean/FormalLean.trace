@@ -1,10 +1,10 @@
 {"synthetic": false,
  "schemaVersion": "2025-09-10",
  "outputs":
- {"o": ["886eb49fc925a065.olean"],
+ {"o": ["1921efb733a5fbc1.olean"],
   "m": false,
-  "i": "b71b25fbbe6da38a.ilean",
-  "c": "47e74270d0cf3071.c"},
+  "i": "8f7a4bd3a2a6bd7a.ilean",
+  "c": "c8364282ab938350.c"},
  "log":
  [{"message":
    ".> LEAN_PATH=C:\\Users\\Owen\\thermo_sim\\formal_lean\\.lake\\build\\lib\\lean c:\\Users\\Owen\\.elan\\toolchains\\leanprover--lean4---v4.33.0\\bin\\lean.exe C:\\Users\\Owen\\thermo_sim\\formal_lean\\FormalLean.lean -o C:\\Users\\Owen\\thermo_sim\\formal_lean\\.lake\\build\\lib\\lean\\FormalLean.olean -i C:\\Users\\Owen\\thermo_sim\\formal_lean\\.lake\\build\\lib\\lean\\FormalLean.ilean -c C:\\Users\\Owen\\thermo_sim\\formal_lean\\.lake\\build\\ir\\FormalLean.c --setup C:\\Users\\Owen\\thermo_sim\\formal_lean\\.lake\\build\\ir\\FormalLean.setup.json --json",
@@ -22,10 +22,10 @@
   ["Lean 4.33.0, commit d8b18978322de05a8f3dba51ef03cf5461676c17",
    "3eca9d16ab6c877d"],
   ["C:\\Users\\Owen\\thermo_sim\\formal_lean\\FormalLean.lean",
-   "a1db9dec1c83a1d4"],
+   "e0210e25fa58ddfa"],
   ["options", "00000000000006bb"],
   ["isModule: false", "feefd2a0d3a1847e"],
   ["Module.name: FormalLean", "7c1f92ad0b4303d4"],
   ["Package.id?: (some FormalLean)", "b3815bff564aaf87"],
   ["Module.leanArgs: #[]", "00000000000006bb"]],
- "depHash": "6aabba14a76ff5d8"}
+ "depHash": "68627bbdccb3f832"}

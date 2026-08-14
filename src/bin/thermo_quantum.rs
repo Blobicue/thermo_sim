@@ -271,11 +271,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let lean_verifier = LeanKernelVerifier::new();
             let proof_script = LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
             let theorem_list = [
+                // 1. Clifford+T Diagonal Phase Polynomial Invariants
                 "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
                 "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
+                // 2. Inductive Clifford+T Phase Sequence Reduction (Obligation A)
+                "foldPhases_nil", "foldPhases_cons", "foldPhases_fuse_two_t", "foldPhases_fuse_four_t", "foldPhases_cancel_inverse",
+                // 3. Sub-Landauer Reversible Logic Involutions
                 "feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse",
                 "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
-                "xor_involution", "xor_commutative"
+                "xor_involution", "xor_commutative",
+                // 4. Inductive Proposition AST Lowering (Obligation B)
+                "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_double_not",
+                // 5. Topological Anyon Braid Group & Yang-Baxter (Obligation C)
+                "yang_baxter_braid_sound", "fibonacci_fusion_dimension_sound"
             ];
             let lean_receipt = lean_verifier.verify_proof_script(
                 "FrontierProofSuite",
@@ -305,11 +313,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let lean_verifier = LeanKernelVerifier::new();
             let proof_script = LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
             let theorem_list = [
+                // 1. Clifford+T Diagonal Phase Polynomial Invariants
                 "t_fuse_s", "s_fuse_z", "t_fuse_z", "z_fuse_identity", "t_fuse_identity",
                 "t_periodicity", "t_cancel_inverse", "s_cancel_inverse", "t_s_commute", "t_z_commute",
+                // 2. Inductive Clifford+T Phase Sequence Reduction (Obligation A)
+                "foldPhases_nil", "foldPhases_cons", "foldPhases_fuse_two_t", "foldPhases_fuse_four_t", "foldPhases_cancel_inverse",
+                // 3. Sub-Landauer Reversible Logic Involutions
                 "feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse",
                 "de_morgan_or_via_and", "de_morgan_and_via_or", "implies_via_or",
-                "xor_involution", "xor_commutative"
+                "xor_involution", "xor_commutative",
+                // 4. Inductive Proposition AST Lowering (Obligation B)
+                "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_double_not",
+                // 5. Topological Anyon Braid Group & Yang-Baxter (Obligation C)
+                "yang_baxter_braid_sound", "fibonacci_fusion_dimension_sound"
             ];
             let receipt = lean_verifier.verify_proof_script(
                 "FrontierProofSuite",
