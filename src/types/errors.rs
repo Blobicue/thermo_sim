@@ -72,6 +72,13 @@ pub enum ThermoSimError {
         max_valid_index: usize,
     },
 
+    /// Supply voltage dropped below minimum operating threshold due to L*di/dt transient droop
+    VoltageDroopBrownout {
+        v_dd_droop: Volts,
+        min_v_dd_threshold: Volts,
+        current_di_dt: f64,
+    },
+
     /// Attempted upper-level execution without satisfying lower-level DAG physics dependencies
     DagDependencyViolation {
         target_node: String,
@@ -158,6 +165,13 @@ impl std::fmt::Display for ThermoSimError {
                     f,
                     "MEMORY REFUSAL [Cache Line Out of Bounds]: Index {} exceeds max valid cache line index {}.",
                     requested_index, max_valid_index
+                )
+            }
+            ThermoSimError::VoltageDroopBrownout { v_dd_droop, min_v_dd_threshold, current_di_dt } => {
+                write!(
+                    f,
+                    "PDN REFUSAL [Voltage Droop Brownout]: Supply voltage sags to {:.3} V (below {:.3} V threshold) under di/dt transient of {:.2e} A/s.",
+                    v_dd_droop.0, min_v_dd_threshold.0, current_di_dt
                 )
             }
             ThermoSimError::DagDependencyViolation { target_node, missing_prerequisite_node, reason } => {

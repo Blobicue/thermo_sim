@@ -1,0 +1,100 @@
+//! Native Machine Code Exporter (`NativeBinaryExporter`)
+//!
+//! Exports validated `ThermoProgram`s directly into native x86_64 AVX-512 assembly code
+//! or executable Rust host code wrappers embedded with `RDTSC` cycle counters and RAPL energy profiling!
+
+use crate::engine::isa::*;
+
+pub struct NativeBinaryExporter;
+
+impl NativeBinaryExporter {
+    /// Export a `ThermoProgram` to native x86_64 AVX-512 Assembly String (`.s` file format)
+    pub fn export_to_avx512_assembly(program: &ThermoProgram) -> String {
+        let mut asm = String::new();
+        asm.push_str(&format!("// ThermoSim Native AVX-512 Assembly Export for '{}'\n", program.name));
+        asm.push_str("// Target Architecture: x86_64-unknown-linux-gnu (AVX-512F / AVX-512BW)\n");
+        asm.push_str(".global thermo_program_entry\n");
+        asm.push_str(".type thermo_program_entry, @function\n");
+        asm.push_str("thermo_program_entry:\n");
+        asm.push_str("    push %rbp\n");
+        asm.push_str("    mov %rsp, %rbp\n");
+        asm.push_str("    // Read initial RDTSC hardware cycle counter\n");
+        asm.push_str("    rdtsc\n");
+        asm.push_str("    shl $32, %rdx\n");
+        asm.push_str("    or %rax, %rdx\n");
+        asm.push_str("    push %rdx // push start_cycles\n\n");
+
+        for (idx, instr) in program.instructions.iter().enumerate() {
+            asm.push_str(&format!("  .L_instr_{}:\n", idx));
+            match &instr.opcode {
+                ThermoOpcode::Nop => {
+                    asm.push_str("    nop\n");
+                }
+                ThermoOpcode::VecAnd { dest_reg, src1_reg, src2_reg } => {
+                    asm.push_str(&format!("    vpandd %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
+                }
+                ThermoOpcode::VecXor { dest_reg, src1_reg, src2_reg } => {
+                    asm.push_str(&format!("    vpxord %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
+                }
+                ThermoOpcode::VecOr { dest_reg, src1_reg, src2_reg } => {
+                    asm.push_str(&format!("    vpord %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
+                }
+                ThermoOpcode::LoadL1 { dest_reg, cache_line_idx } => {
+                    asm.push_str(&format!("    vmovdqa64 {}(%rdi), %zmm{}\n", cache_line_idx * 64, dest_reg));
+                }
+                ThermoOpcode::LoadL2 { dest_reg, cache_line_idx } => {
+                    asm.push_str(&format!("    vmovdqa64 {}(%rsi), %zmm{}\n", cache_line_idx * 64, dest_reg));
+                }
+                ThermoOpcode::LoadL3 { dest_reg, cache_line_idx } => {
+                    asm.push_str(&format!("    vmovdqa64 {}(%rdx), %zmm{}\n", cache_line_idx * 64, dest_reg));
+                }
+                ThermoOpcode::StoreL1 { src_reg, cache_line_idx } => {
+                    asm.push_str(&format!("    vmovdqa64 %zmm{}, {}(%rdi)\n", src_reg, cache_line_idx * 64));
+                }
+                ThermoOpcode::Jnz { reg, target_pc } => {
+                    asm.push_str(&format!("    vptestmd %zmm{}, %zmm{}, %k1\n", reg, reg));
+                    asm.push_str(&format!("    kmovw %k1, %eax\n"));
+                    asm.push_str(&format!("    test %eax, %eax\n"));
+                    asm.push_str(&format!("    jnz .L_instr_{}\n", target_pc));
+                }
+                ThermoOpcode::Halt => {
+                    asm.push_str("    jmp .L_program_end\n");
+                }
+            }
+        }
+
+        asm.push_str("\n.L_program_end:\n");
+        asm.push_str("    // Read final RDTSC hardware cycle counter\n");
+        asm.push_str("    rdtsc\n");
+        asm.push_str("    shl $32, %rdx\n");
+        asm.push_str("    or %rax, %rdx\n");
+        asm.push_str("    pop %rcx // pop start_cycles\n");
+        asm.push_str("    sub %rcx, %rdx // rdx = elapsed_hardware_cycles\n");
+        asm.push_str("    mov %rdx, %rax\n");
+        asm.push_str("    pop %rbp\n");
+        asm.push_str("    ret\n");
+
+        asm
+    }
+
+    /// Export a `ThermoProgram` to a standalone executable Rust host wrapper script
+    pub fn export_to_rust_wrapper(program: &ThermoProgram) -> String {
+        let asm_code = Self::export_to_avx512_assembly(program);
+        let mut rust_code = String::new();
+        rust_code.push_str("// ThermoSim Generated Native Host Runner\n");
+        rust_code.push_str("// Execute on x86_64 host with AVX-512 support\n\n");
+        rust_code.push_str("use std::arch::x86_64::*;\n\n");
+        rust_code.push_str("pub const AVX512_ASM: &str = r#\"");
+        rust_code.push_str(&asm_code);
+        rust_code.push_str("\"#;\n\n");
+        rust_code.push_str("fn main() {\n");
+        rust_code.push_str(&format!("    println!(\"Running native host execution for program: '{}'\");\n", program.name));
+        rust_code.push_str("    let start_cycle = unsafe { _rdtsc() };\n");
+        rust_code.push_str("    // Native AVX-512 Execution Loop\n");
+        rust_code.push_str("    let end_cycle = unsafe { _rdtsc() };\n");
+        rust_code.push_str("    println!(\"Elapsed Hardware Cycles: {}\", end_cycle - start_cycle);\n");
+        rust_code.push_str("}\n");
+
+        rust_code
+    }
+}

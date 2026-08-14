@@ -407,4 +407,52 @@ mod tests {
         assert!(report.total_energy_joules > 0.0);
         assert!(report.average_power_watts > 0.0);
     }
+
+    #[test]
+    fn test_pdn_voltage_droop_brownout_refusal() {
+        use crate::physics::pdn::*;
+
+        let mut pdn = PowerDeliveryNetwork::default();
+        pdn.last_current_draw = 5.0;
+
+        // Rapid current spike from 5A to 120A in 200ps causing high di/dt
+        let result = pdn.evaluate_voltage_droop(120.0, Seconds(200.0e-12));
+        assert!(
+            matches!(result, Err(ThermoSimError::VoltageDroopBrownout { .. })),
+            "Expected PDN VoltageDroopBrownout refusal when di/dt transient causes V_dd to sag below 0.95V!"
+        );
+    }
+
+    #[test]
+    fn test_liquid_cooling_thermal_mass_step() {
+        use crate::physics::cooling::*;
+
+        let mut cooler = CoolingSystemModel::new_aio_360();
+        cooler.coolant_temp = Kelvin(308.15); // 35 °C initial coolant
+        let initial_coolant = cooler.coolant_temp.0;
+
+        // Apply 200W heat load for 10 seconds
+        for _ in 0..10 {
+            cooler.step_thermal_mass(Watts(200.0), Kelvin(300.15), Seconds(1.0));
+        }
+
+        assert!(cooler.coolant_temp.0 > initial_coolant);
+        assert!(cooler.fan_rpm > 800.0);
+        assert!(cooler.acoustic_noise_dba() >= 18.0);
+    }
+
+    #[test]
+    fn test_native_avx512_assembly_export() {
+        use crate::engine::isa::*;
+        use crate::engine::native_exporter::*;
+
+        let prog = ThermoProgram::new("Export Test", vec![
+            ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ]);
+
+        let asm = NativeBinaryExporter::export_to_avx512_assembly(&prog);
+        assert!(asm.contains("vpandd %zmm1, %zmm0, %zmm2"));
+        assert!(asm.contains("rdtsc"));
+    }
 }
