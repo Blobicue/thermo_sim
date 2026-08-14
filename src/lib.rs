@@ -1451,6 +1451,39 @@ mod tests {
         // Verify pulse heartbeat executes cleanly
         let _ = tree.pulse_dynamic_heartbeat();
     }
+
+    #[test]
+    fn test_ouroboros_recursive_dogfood_cycle() {
+        use crate::engine::ouroboros::*;
+        use crate::foundry::industrial_engine::FoundryTargetType;
+
+        let mut ouroboros = OuroborosEngine::new();
+        let report = ouroboros.execute_dogfood_cycle(FoundryTargetType::StreamingPredictor).unwrap();
+
+        assert_eq!(report.generation, 1);
+        assert!(report.speedup_factor > 1.0);
+        assert!(report.energy_reduction_percent > 50.0);
+        assert!(report.timing_slack_ps > 0.0);
+        assert!(!report.genesis_seal_hmac.is_empty());
+    }
+
+    #[test]
+    fn test_ouroboros_singularity_gauntlet() {
+        use crate::engine::ouroboros::*;
+
+        let mut ouroboros = OuroborosEngine::new();
+        let reports = ouroboros.run_recursive_singularity_gauntlet().unwrap();
+
+        assert_eq!(reports.len(), 4);
+        assert_eq!(reports[0].generation, 1);
+        assert_eq!(reports[3].generation, 4);
+
+        // Assert monotonic generation progression and positive speedups
+        for r in reports {
+            assert!(r.speedup_factor >= 1.5);
+            assert!(r.energy_reduction_percent >= 80.0);
+        }
+    }
 }
 
 

@@ -16,3 +16,4 @@ pub mod thermo_complexity;
 pub mod theorem_tree;
 pub mod adiabatic_autotuner;
 pub mod cluster_morphogenesis;
+pub mod ouroboros;

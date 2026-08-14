@@ -1,0 +1,37 @@
+{
+  "total_generations": 4,
+  "generations": [
+    {
+      "generation": 1,
+      "target_hotspot": "GraphRAG_Path_Predictor",
+      "speedup_factor": 2.00,
+      "energy_reduction_percent": 85.0,
+      "artifact_id": "MANUF_ART_aether_stream_predictor_512",
+      "genesis_seal_hmac": "5d749e4627c4e8533ea5ef7b017312c5c3a0e22f801a07f7b33a4ce83db163e0"
+    },
+    {
+      "generation": 2,
+      "target_hotspot": "Reversible_Bitfield_Blender",
+      "speedup_factor": 2.50,
+      "energy_reduction_percent": 85.0,
+      "artifact_id": "MANUF_ART_sub_landauer_reversible_alu_512",
+      "genesis_seal_hmac": "17e9155e80ffc2f21f908deaee0baea2e68e6da43a2ce8b4ff395b87213b23f8"
+    },
+    {
+      "generation": 3,
+      "target_hotspot": "Distributed_Snoop_Barrier",
+      "speedup_factor": 3.00,
+      "energy_reduction_percent": 85.0,
+      "artifact_id": "MANUF_ART_cluster_cxl_mesh_crossbar_16s",
+      "genesis_seal_hmac": "e47819b7bfc39e11620a28bc6a190e8536481913bde1b65adaffddbabe96e9e4"
+    },
+    {
+      "generation": 4,
+      "target_hotspot": "NIC_DMA_Ring_Parser",
+      "speedup_factor": 3.50,
+      "energy_reduction_percent": 85.0,
+      "artifact_id": "MANUF_ART_nic_100gbe_packet_classifier",
+      "genesis_seal_hmac": "a139237eb85928c294e908c3e8ebfa46b79bca0afccfd958eceff11d12a80c5b"
+    }
+  ]
+}
