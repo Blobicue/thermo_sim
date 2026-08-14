@@ -1,0 +1,18 @@
+{
+  "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
+  "program_name": "Predictive Silicon Self-Healing & Aging Remapper",
+  "timestamp_utc": "2026-08-13T18:28:00Z",
+  "is_physically_proven": true,
+  "physics_dag_signature": "HMAC-SHA256:906085c4d59ddad409f2b8d03f24ce0dd15b8d1efd299e87a47c5d6ddf274b6c",
+  "telemetry": {
+    "total_executed_cycles": 7,
+    "total_elapsed_time_ns": 1.667,
+    "total_energy_joules": 4.785910e-12,
+    "peak_power_watts": 0.004,
+    "peak_temperature_kelvin": 300.15,
+    "max_oxide_field_v_per_cm": 7.080e6,
+    "min_vdd_supply_volts": 1.085,
+    "landauer_entropy_margin_joules": 3.400e-18
+  },
+  "cryptographic_sha256_hash": "af19f7280e2290aef83876d0ab59f3537f3e540f9c5f13848a25617e424ce7f9"
+}

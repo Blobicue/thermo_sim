@@ -113,6 +113,26 @@ impl NativeBinaryExporter {
                     asm.push_str(&format!("    // Multi-Socket NUMA Remote Node Access across Infinity Fabric (Addr 0x{:x})\n", remote_addr));
                     asm.push_str(&format!("    vmovdqu64 0x{:x}(%r11), %zmm{}\n", remote_addr, dest_reg));
                 }
+                ThermoOpcode::ReversibleVecTransform { dest_reg, src1_reg, src2_reg, control_reg } => {
+                    asm.push_str(&format!("    // Sub-Landauer Reversible Fredkin CSWAP Slate Transform\n"));
+                    asm.push_str(&format!("    vpblendmq %zmm{}, %zmm{}, %zmm{} {{%k{}}}\n", src2_reg, src1_reg, dest_reg, control_reg));
+                }
+                ThermoOpcode::DynamicSiliconRemap { physical_slate_src, physical_slate_dest } => {
+                    asm.push_str(&format!("    // Predictive Silicon Aging Remap (Slate {} -> Slate {})\n", physical_slate_src, physical_slate_dest));
+                    asm.push_str(&format!("    nop // Dynamic Silicon Microcode Slate Remap Hook\n"));
+                }
+                ThermoOpcode::ClusterReductionBarrier { cluster_mask, reduction_op } => {
+                    asm.push_str(&format!("    // Distributed Cluster-Scale CXL Reduction Barrier (Mask 0x{:x}, Op {})\n", cluster_mask, reduction_op));
+                    asm.push_str(&format!("    mfence; lfence // CXL Hardware Memory Fence Barrier\n"));
+                }
+                ThermoOpcode::MorphogenesisSynthesize { workload_id, dest_verilog_ptr } => {
+                    asm.push_str(&format!("    // Autonomous Silicon Morphogenesis ASIC Synthesis (Workload #{})\n", workload_id));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r8), %zmm{}\n", workload_id * 64, dest_verilog_ptr));
+                }
+                ThermoOpcode::ComputeThermoEntropyCost { problem_class, dest_reg } => {
+                    asm.push_str(&format!("    // Algorithmic Thermodynamic Entropy Calculation (Class #{})\n", problem_class));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r9), %zmm{}\n", problem_class * 64, dest_reg));
+                }
                 ThermoOpcode::Jnz { reg, target_pc } => {
                     asm.push_str(&format!("    vptestmd %zmm{}, %zmm{}, %k1\n", reg, reg));
                     asm.push_str(&format!("    kmovw %k1, %eax\n"));

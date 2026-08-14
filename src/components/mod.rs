@@ -11,3 +11,5 @@ pub mod gpu_tensor;
 pub mod pch_chipset;
 pub mod usb_nic;
 pub mod cxl_mesh;
+pub mod reversible_gate;
+pub mod distributed_cxl;

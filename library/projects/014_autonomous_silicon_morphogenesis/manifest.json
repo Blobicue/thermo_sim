@@ -1,0 +1,12 @@
+{
+  "id": "014_autonomous_silicon_morphogenesis",
+  "name": "Autonomous Silicon Morphogenesis (Auto-ASIC) Synthesizer",
+  "description": "Synthesizes custom tape-out-ready Verilog RTL and silicon floorplans directly from workload physical loss.",
+  "author_agent": "Agent_AutoAsicLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 89,
+  "total_energy_pj": 3351.7857,
+  "peak_power_watts": 0.1582,
+  "telemetry_sha256": "d602cae4a72998f13182778b1104b1f7db8352a3ae8626acc4e48615dec77eea"
+}

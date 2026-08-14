@@ -1,0 +1,9 @@
+{
+  "name": "Predictive Silicon Self-Healing & Aging Remapper",
+  "instructions": [
+    {"op":"LoadL1","dest":0,"line":0},
+    {"op":"DynamicSiliconRemap","src":0,"dest":33},
+    {"op":"VecOr","dest":1,"src1":0,"src2":0},
+    {"op":"Halt"}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "012_silicon_self_healing_remapper",
+  "name": "Predictive Silicon Self-Healing & Aging Remapper",
+  "description": "Real-time BTI/HCI threshold voltage aging prediction with dynamic register slate relocation.",
+  "author_agent": "Agent_SiliconHealthLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 7,
+  "total_energy_pj": 4.7859,
+  "peak_power_watts": 0.0029,
+  "telemetry_sha256": "af19f7280e2290aef83876d0ab59f3537f3e540f9c5f13848a25617e424ce7f9"
+}

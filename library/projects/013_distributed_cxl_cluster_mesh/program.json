@@ -1,0 +1,9 @@
+{
+  "name": "Distributed Cluster-Scale CXL 3.0 Parallel Mesh",
+  "instructions": [
+    {"op":"LoadL1","dest":0,"line":0},
+    {"op":"ClusterReductionBarrier","mask":15,"op_type":1},
+    {"op":"StoreL1","src":0,"line":1},
+    {"op":"Halt"}
+  ]
+}

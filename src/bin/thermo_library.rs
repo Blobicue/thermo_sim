@@ -210,6 +210,56 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
         &cxl_prog,
     )?;
 
+    println!("[LIBRARY_INIT] Seeding Project #011: '011_sub_landauer_reversible_engine' into Agent Library...");
+    let rev_prog = build_sub_landauer_reversible_engine_program();
+    library.register_project(
+        "011_sub_landauer_reversible_engine",
+        "Reversible Sub-Landauer Thermodynamic Vector Engine",
+        "Bijective Fredkin CSWAP & Toffoli CCNOT vector state transitions operating below Landauer erasure limit.",
+        "Agent_ReversibleLogicLab",
+        &rev_prog,
+    )?;
+
+    println!("[LIBRARY_INIT] Seeding Project #012: '012_silicon_self_healing_remapper' into Agent Library...");
+    let remap_prog = build_silicon_self_healing_remapper_program();
+    library.register_project(
+        "012_silicon_self_healing_remapper",
+        "Predictive Silicon Self-Healing & Aging Remapper",
+        "Real-time BTI/HCI threshold voltage aging prediction with dynamic register slate relocation.",
+        "Agent_SiliconHealthLab",
+        &remap_prog,
+    )?;
+
+    println!("[LIBRARY_INIT] Seeding Project #013: '013_distributed_cxl_cluster_mesh' into Agent Library...");
+    let dist_prog = build_distributed_cxl_cluster_mesh_program();
+    library.register_project(
+        "013_distributed_cxl_cluster_mesh",
+        "Distributed Cluster-Scale CXL 3.0 Parallel Mesh",
+        "4-socket cluster parallel vector reduction barrier over high-bandwidth CXL 3.0 Type-3 memory pool.",
+        "Agent_DistributedClusterLab",
+        &dist_prog,
+    )?;
+
+    println!("[LIBRARY_INIT] Seeding Project #014: '014_autonomous_silicon_morphogenesis' into Agent Library...");
+    let morph_prog = build_autonomous_silicon_morphogenesis_program();
+    library.register_project(
+        "014_autonomous_silicon_morphogenesis",
+        "Autonomous Silicon Morphogenesis (Auto-ASIC) Synthesizer",
+        "Synthesizes custom tape-out-ready Verilog RTL and silicon floorplans directly from workload physical loss.",
+        "Agent_AutoAsicLab",
+        &morph_prog,
+    )?;
+
+    println!("[LIBRARY_INIT] Seeding Project #015: '015_thermodynamic_complexity_analyzer' into Agent Library...");
+    let comp_prog = build_thermodynamic_complexity_analyzer_program();
+    library.register_project(
+        "015_thermodynamic_complexity_analyzer",
+        "Algorithmic Thermodynamic Complexity Engine (P_thermo vs NP_thermo)",
+        "Quantifies physical entropy generation ΔS and Joule dissipation scaling curves across problem classes.",
+        "Agent_ThermoTheoryLab",
+        &comp_prog,
+    )?;
+
     Ok(())
 }
 
@@ -331,6 +381,68 @@ fn build_multisocket_cxl_numa_mesh_program() -> ThermoProgram {
         vec![
             ThermoInstruction::new(ThermoOpcode::CxlMemoryPoolTransfer { dest_reg: 0, pool_addr: 0x9000_0000 }), // CXL 3.0 Pool
             ThermoInstruction::new(ThermoOpcode::NumaRemoteAccess { dest_reg: 1, remote_addr: 0x5000_0000 }),     // Socket 1 Remote NUMA
+            ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_sub_landauer_reversible_engine_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Reversible Sub-Landauer Thermodynamic Vector Engine",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 1, cache_line_idx: 1 }),
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 2, cache_line_idx: 2 }),
+            ThermoInstruction::new(ThermoOpcode::ReversibleVecTransform { dest_reg: 3, src1_reg: 0, src2_reg: 1, control_reg: 2 }),
+            ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 3, cache_line_idx: 3 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_silicon_self_healing_remapper_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Predictive Silicon Self-Healing & Aging Remapper",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
+            ThermoInstruction::new(ThermoOpcode::DynamicSiliconRemap { physical_slate_src: 0, physical_slate_dest: 33 }),
+            ThermoInstruction::new(ThermoOpcode::VecOr { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_distributed_cxl_cluster_mesh_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Distributed Cluster-Scale CXL 3.0 Parallel Mesh",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
+            ThermoInstruction::new(ThermoOpcode::ClusterReductionBarrier { cluster_mask: 0x0F, reduction_op: 1 }),
+            ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 0, cache_line_idx: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_autonomous_silicon_morphogenesis_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Autonomous Silicon Morphogenesis (Auto-ASIC) Synthesizer",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 0, intent_id: 8 }),
+            ThermoInstruction::new(ThermoOpcode::MorphogenesisSynthesize { workload_id: 42, dest_verilog_ptr: 1 }),
+            ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_thermodynamic_complexity_analyzer_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Algorithmic Thermodynamic Complexity Engine (P_thermo vs NP_thermo)",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::ComputeThermoEntropyCost { problem_class: 1, dest_reg: 0 }), // P_thermo class
+            ThermoInstruction::new(ThermoOpcode::ComputeThermoEntropyCost { problem_class: 2, dest_reg: 1 }), // NP_thermo class
             ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
             ThermoInstruction::new(ThermoOpcode::Halt),
         ],

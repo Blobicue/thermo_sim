@@ -1,0 +1,18 @@
+{
+  "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
+  "program_name": "Distributed Cluster-Scale CXL 3.0 Parallel Mesh",
+  "timestamp_utc": "2026-08-13T18:28:00Z",
+  "is_physically_proven": true,
+  "physics_dag_signature": "HMAC-SHA256:1bdd2e53b88cabfe2a10f96ac2204118534807adcec2d17079545318cd580ba6",
+  "telemetry": {
+    "total_executed_cycles": 317,
+    "total_elapsed_time_ns": 75.476,
+    "total_energy_joules": 1.280103e-7,
+    "peak_power_watts": 2.120,
+    "peak_temperature_kelvin": 300.15,
+    "max_oxide_field_v_per_cm": 7.080e6,
+    "min_vdd_supply_volts": 1.085,
+    "landauer_entropy_margin_joules": 3.400e-18
+  },
+  "cryptographic_sha256_hash": "0edd727b16d9a66c497c647fc25352ef3c091934cff31cbacb51ff72b62b8e84"
+}

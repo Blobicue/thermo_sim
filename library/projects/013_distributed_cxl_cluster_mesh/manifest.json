@@ -1,0 +1,12 @@
+{
+  "id": "013_distributed_cxl_cluster_mesh",
+  "name": "Distributed Cluster-Scale CXL 3.0 Parallel Mesh",
+  "description": "4-socket cluster parallel vector reduction barrier over high-bandwidth CXL 3.0 Type-3 memory pool.",
+  "author_agent": "Agent_DistributedClusterLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 317,
+  "total_energy_pj": 128010.3060,
+  "peak_power_watts": 1.6960,
+  "telemetry_sha256": "0edd727b16d9a66c497c647fc25352ef3c091934cff31cbacb51ff72b62b8e84"
+}

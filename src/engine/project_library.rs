@@ -253,6 +253,16 @@ impl ProjectLibraryManager {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::CxlMemoryPoolTransfer { dest_reg: extract_num(line, "dest"), pool_addr: extract_num(line, "addr") as u64 }));
             } else if line.contains("\"op\":\"NumaRemoteAccess\"") {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::NumaRemoteAccess { dest_reg: extract_num(line, "dest"), remote_addr: extract_num(line, "addr") as u64 }));
+            } else if line.contains("\"op\":\"ReversibleVecTransform\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::ReversibleVecTransform { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2"), control_reg: extract_num(line, "control") }));
+            } else if line.contains("\"op\":\"DynamicSiliconRemap\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::DynamicSiliconRemap { physical_slate_src: extract_num(line, "src"), physical_slate_dest: extract_num(line, "dest") }));
+            } else if line.contains("\"op\":\"ClusterReductionBarrier\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::ClusterReductionBarrier { cluster_mask: extract_num(line, "mask") as u64, reduction_op: extract_num(line, "op_type") as u8 }));
+            } else if line.contains("\"op\":\"MorphogenesisSynthesize\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::MorphogenesisSynthesize { workload_id: extract_num(line, "workload"), dest_verilog_ptr: extract_num(line, "ptr") }));
+            } else if line.contains("\"op\":\"ComputeThermoEntropyCost\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::ComputeThermoEntropyCost { problem_class: extract_num(line, "class"), dest_reg: extract_num(line, "dest") }));
             } else if line.contains("\"op\":\"Jnz\"") {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::Jnz { reg: extract_num(line, "reg"), target_pc: extract_num(line, "target") }));
             } else if line.contains("\"op\":\"Halt\"") {

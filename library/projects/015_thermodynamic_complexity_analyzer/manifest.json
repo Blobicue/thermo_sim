@@ -1,0 +1,12 @@
+{
+  "id": "015_thermodynamic_complexity_analyzer",
+  "name": "Algorithmic Thermodynamic Complexity Engine (P_thermo vs NP_thermo)",
+  "description": "Quantifies physical entropy generation ΔS and Joule dissipation scaling curves across problem classes.",
+  "author_agent": "Agent_ThermoTheoryLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 37,
+  "total_energy_pj": 10151.0842,
+  "peak_power_watts": 1.1523,
+  "telemetry_sha256": "e562b07037b9d591c706a4d52d0759aed1bb2d841aff73b32476fa53396ea140"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Autonomous Silicon Morphogenesis (Auto-ASIC) Synthesizer",
+  "instructions": [
+    {"op":"SemanticQuery","dest":0,"intent":8},
+    {"op":"MorphogenesisSynthesize","workload":42,"ptr":1},
+    {"op":"VecAnd","dest":2,"src1":0,"src2":1},
+    {"op":"Halt"}
+  ]
+}

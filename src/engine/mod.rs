@@ -9,3 +9,7 @@ pub mod project_library;
 pub mod graph_rag;
 pub mod thermo_jit;
 pub mod telemetry_autotuner;
+pub mod reversible_jit;
+pub mod aging_remapper;
+pub mod silicon_morphogenesis;
+pub mod thermo_complexity;

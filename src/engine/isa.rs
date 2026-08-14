@@ -53,6 +53,16 @@ pub enum ThermoOpcode {
     CxlMemoryPoolTransfer { dest_reg: usize, pool_addr: u64 },
     /// Multi-Socket NUMA Remote Node Access across Infinity Fabric (421 CPU cycles / 100 ns)
     NumaRemoteAccess { dest_reg: usize, remote_addr: u64 },
+    /// Reversible Bijective Sub-Landauer Vector Transform (1 CPU cycle)
+    ReversibleVecTransform { dest_reg: usize, src1_reg: usize, src2_reg: usize, control_reg: usize },
+    /// Predictive Silicon Self-Healing Slate Remapping (1 CPU cycle)
+    DynamicSiliconRemap { physical_slate_src: usize, physical_slate_dest: usize },
+    /// Distributed Cluster-Scale CXL 3.0 Parallel Vector Reduction Barrier (308 CPU cycles)
+    ClusterReductionBarrier { cluster_mask: u64, reduction_op: u8 },
+    /// Autonomous Silicon Morphogenesis ASIC Synthesis (64 CPU cycles)
+    MorphogenesisSynthesize { workload_id: usize, dest_verilog_ptr: usize },
+    /// Algorithmic Thermodynamic Complexity Entropy Calculation (18 CPU cycles)
+    ComputeThermoEntropyCost { problem_class: usize, dest_reg: usize },
     /// Jump to target_pc if register contains any true bit (1 cycle + 14 cycle mispredict pipeline flush penalty)
     Jnz { reg: usize, target_pc: usize },
     /// Halt Program Execution
@@ -96,6 +106,11 @@ impl ThermoInstruction {
             ThermoOpcode::SemanticQuery { .. } => 24,
             ThermoOpcode::CxlMemoryPoolTransfer { .. } => 273,
             ThermoOpcode::NumaRemoteAccess { .. } => 421,
+            ThermoOpcode::ReversibleVecTransform { .. } => 1,
+            ThermoOpcode::DynamicSiliconRemap { .. } => 1,
+            ThermoOpcode::ClusterReductionBarrier { .. } => 343,
+            ThermoOpcode::MorphogenesisSynthesize { .. } => 64,
+            ThermoOpcode::ComputeThermoEntropyCost { .. } => 18,
             ThermoOpcode::Jnz { .. } => {
                 if branch_mispredicted {
                     1 + 14 // 1 execution cycle + 14-cycle pipeline flush penalty
@@ -156,6 +171,11 @@ impl ThermoProgram {
                 ThermoOpcode::SemanticQuery { dest_reg, intent_id } => format!("{{\"op\":\"SemanticQuery\",\"dest\":{},\"intent\":{}}}", dest_reg, intent_id),
                 ThermoOpcode::CxlMemoryPoolTransfer { dest_reg, pool_addr } => format!("{{\"op\":\"CxlMemoryPoolTransfer\",\"dest\":{},\"addr\":{}}}", dest_reg, pool_addr),
                 ThermoOpcode::NumaRemoteAccess { dest_reg, remote_addr } => format!("{{\"op\":\"NumaRemoteAccess\",\"dest\":{},\"addr\":{}}}", dest_reg, remote_addr),
+                ThermoOpcode::ReversibleVecTransform { dest_reg, src1_reg, src2_reg, control_reg } => format!("{{\"op\":\"ReversibleVecTransform\",\"dest\":{},\"src1\":{},\"src2\":{},\"control\":{}}}", dest_reg, src1_reg, src2_reg, control_reg),
+                ThermoOpcode::DynamicSiliconRemap { physical_slate_src, physical_slate_dest } => format!("{{\"op\":\"DynamicSiliconRemap\",\"src\":{},\"dest\":{}}}", physical_slate_src, physical_slate_dest),
+                ThermoOpcode::ClusterReductionBarrier { cluster_mask, reduction_op } => format!("{{\"op\":\"ClusterReductionBarrier\",\"mask\":{},\"op_type\":{}}}", cluster_mask, reduction_op),
+                ThermoOpcode::MorphogenesisSynthesize { workload_id, dest_verilog_ptr } => format!("{{\"op\":\"MorphogenesisSynthesize\",\"workload\":{},\"ptr\":{}}}", workload_id, dest_verilog_ptr),
+                ThermoOpcode::ComputeThermoEntropyCost { problem_class, dest_reg } => format!("{{\"op\":\"ComputeThermoEntropyCost\",\"class\":{},\"dest\":{}}}", problem_class, dest_reg),
                 ThermoOpcode::Jnz { reg, target_pc } => format!("{{\"op\":\"Jnz\",\"reg\":{},\"target\":{}}}", reg, target_pc),
                 ThermoOpcode::Halt => "{\"op\":\"Halt\"}".to_string(),
             };

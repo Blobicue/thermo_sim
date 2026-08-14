@@ -1,0 +1,9 @@
+{
+  "name": "Algorithmic Thermodynamic Complexity Engine (P_thermo vs NP_thermo)",
+  "instructions": [
+    {"op":"ComputeThermoEntropyCost","class":1,"dest":0},
+    {"op":"ComputeThermoEntropyCost","class":2,"dest":1},
+    {"op":"VecXor","dest":2,"src1":0,"src2":1},
+    {"op":"Halt"}
+  ]
+}

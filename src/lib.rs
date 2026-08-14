@@ -818,4 +818,151 @@ mod tests {
         assert_eq!(report.executed_instructions_count, 2);
         assert!(report.total_executed_cycles >= 694); // 273 + 421
     }
+
+    #[test]
+    fn test_reversible_sub_landauer_zero_entropy_erasure() {
+        use crate::components::reversible_gate::*;
+        use crate::engine::reversible_jit::*;
+        use crate::engine::clock_stepper::*;
+        use crate::types::units::Joules;
+
+        let mut gate_engine = ReversibleGateEngine::new();
+        // 1. Assert zero Landauer erasure dissipation on reversible logic
+        let e_rev = gate_engine.calculate_erasure_dissipation(true, 512);
+        assert_eq!(e_rev.0, 0.0);
+
+        let e_irrev = gate_engine.calculate_erasure_dissipation(false, 512);
+        assert!(e_irrev.0 > 0.0);
+
+        // 2. Test Fredkin CSWAP bitwise transformation
+        let control = [true; 512];
+        let mut a = [true; 512];
+        let mut b = [false; 512];
+        let (loss, is_rev) = gate_engine.execute_fredkin_cswap_512(&control, &mut a, &mut b);
+        assert!(is_rev);
+        assert!(loss.0 > 0.0);
+        assert_eq!(a[0], false);
+        assert_eq!(b[0], true);
+
+        // 3. Test Reversible JIT Compiler and execute on vector engine
+        let mut rev_jit = ReversibleJitCompiler::new();
+        let ast = vec![
+            ReversibleAstNode::ReversibleCswap { control_reg: 2, reg_a: 0, reg_b: 1 },
+            ReversibleAstNode::ReversibleCcnot { reg_a: 0, reg_b: 1, target_c: 3 },
+            ReversibleAstNode::BennettChargeRecovery { reg: REVERSIBLE_SCRATCH_REG },
+        ];
+        let prog = rev_jit.compile_reversible_pipeline("SubLandauerTest", &ast).unwrap();
+        assert_eq!(prog.instructions.len(), 7); // 3 (cswap) + 2 (ccnot) + 1 (recovery) + 1 (halt)
+
+        let mut engine = ClockCycleEngine::new();
+        // Pre-populate registers to verify bit transformations
+        let _ = engine.processor.cores[0].zmm_registers[0].write_bits([true; 512], Joules(1e-15));
+        let _ = engine.processor.cores[0].zmm_registers[1].write_bits([false; 512], Joules(1e-15));
+        let _ = engine.processor.cores[0].zmm_registers[2].write_bits([true; 512], Joules(1e-15)); // Control = true
+        let _ = engine.processor.cores[0].zmm_registers[3].write_bits([false; 512], Joules(1e-15));
+
+        let report = engine.run_program(&prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 6);
+
+        // CSWAP with control=true must swap zmm0 (true) and zmm1 (false) -> zmm0=false, zmm1=true
+        assert_eq!(engine.processor.cores[0].zmm_registers[0].bits[0], false);
+        assert_eq!(engine.processor.cores[0].zmm_registers[1].bits[0], true);
+    }
+
+    #[test]
+    fn test_silicon_self_healing_aging_remapping() {
+        use crate::engine::aging_remapper::*;
+
+        let mut remapper = SiliconAgingRemapper::new();
+        assert_eq!(remapper.get_physical_slate(0), 0);
+
+        // 1. Simulate high duty cycle activity to trigger monotonic BTI threshold drift
+        let mut remapped = false;
+        let mut target_slate = 0;
+        for _ in 0..100 {
+            let (target, is_remap) = remapper.record_activity_and_check_remapping(0, 10_000_000, 360.0);
+            if is_remap {
+                remapped = true;
+                target_slate = target;
+                break;
+            }
+        }
+
+        assert!(remapped);
+        assert!(target_slate >= 32);
+        assert_eq!(remapper.get_physical_slate(0), target_slate);
+        assert_eq!(remapper.total_self_healing_remaps_count, 1);
+
+        // 2. Simulate cool rest cycles and verify dynamic BTI relaxation / recovery
+        for _ in 0..200 {
+            let _ = remapper.record_activity_and_check_remapping(1, 100_000, 300.0);
+        }
+        // Original slate 0 should have recovered and un-quarantined
+        let slate0_state = remapper.slate_wear_table.get(&0).unwrap();
+        assert!(!slate0_state.is_quarantined_for_cooling);
+    }
+
+    #[test]
+    fn test_distributed_cxl_cluster_reduction_barrier() {
+        use crate::components::distributed_cxl::*;
+        use crate::engine::clock_stepper::*;
+        use crate::engine::isa::*;
+
+        let mut cluster = DistributedCxlFabric::new();
+        // 4-socket barrier (cluster mask 0x0F = 0b1111)
+        let (latency, energy) = cluster.execute_cluster_vector_reduction(0x0F);
+        assert_eq!(latency, 343); // 273 + (2 * 35) = 343 cycles
+        assert!(energy > 0.0);
+        assert_eq!(cluster.cluster_nodes[0].snoop_filter_hits, 1);
+
+        // Stepper execution
+        let mut engine = ClockCycleEngine::new();
+        let barrier_prog = ThermoProgram::new(
+            "CXL Cluster Barrier Test",
+            vec![
+                ThermoInstruction::new(ThermoOpcode::ClusterReductionBarrier { cluster_mask: 0x0F, reduction_op: 1 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ],
+        );
+        let report = engine.run_program(&barrier_prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 1);
+        assert!(report.total_executed_cycles >= 343);
+    }
+
+    #[test]
+    fn test_silicon_morphogenesis_rtl_synthesis() {
+        use crate::engine::silicon_morphogenesis::*;
+
+        let mut morph = SiliconMorphogenesisEngine::new();
+        let asic = morph.synthesize_workload_asic("CryptoTensorCore512", 512, 1.5e11);
+
+        assert_eq!(asic.module_name, "CryptoTensorCore512");
+        assert_eq!(asic.target_vector_width_bits, 512);
+        assert_eq!(asic.pipeline_depth_stages, 5);
+        assert!(asic.estimated_area_mm2 > 1.0);
+        assert!(asic.synthesizable_verilog_code.contains("module CryptoTensorCore512"));
+        assert!(asic.synthesizable_verilog_code.contains("stage_pipe [0:4]"));
+    }
+
+    #[test]
+    fn test_thermodynamic_complexity_entropy_metrics() {
+        use crate::engine::thermo_complexity::*;
+
+        let mut analyzer = ThermodynamicComplexityAnalyzer::new();
+
+        // 1. Sub-Landauer: ΔS = 0
+        let m_sub = analyzer.analyze_algorithm_complexity(ThermoComplexityClass::SubLandauerReversible, 100);
+        assert_eq!(m_sub.total_erased_bits, 0);
+        assert_eq!(m_sub.physical_entropy_joules_per_kelvin, 0.0);
+
+        // 2. P_thermo: O(N log N)
+        let m_p = analyzer.analyze_algorithm_complexity(ThermoComplexityClass::PThermodynamic, 100);
+        assert!(m_p.total_erased_bits > 0);
+        assert!(m_p.physical_entropy_joules_per_kelvin > 0.0);
+
+        // 3. NP_thermo: O(2^N)
+        let m_np = analyzer.analyze_algorithm_complexity(ThermoComplexityClass::NPThermodynamic, 20);
+        assert!(m_np.total_erased_bits >= (1 << 20));
+        assert!(m_np.total_dissipated_energy_joules > m_p.total_dissipated_energy_joules);
+    }
 }

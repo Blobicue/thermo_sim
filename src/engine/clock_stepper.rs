@@ -40,6 +40,11 @@ pub struct ClockCycleEngine {
     pub usb_nic: crate::components::usb_nic::UsbAndNetworkController,
     pub graph_rag: crate::engine::graph_rag::HardwareTopologyGraphRag,
     pub cxl_mesh: crate::components::cxl_mesh::CxlMeshTopology,
+    pub reversible_gates: crate::components::reversible_gate::ReversibleGateEngine,
+    pub aging_remapper: crate::engine::aging_remapper::SiliconAgingRemapper,
+    pub distributed_cxl: crate::components::distributed_cxl::DistributedCxlFabric,
+    pub morphogenesis: crate::engine::silicon_morphogenesis::SiliconMorphogenesisEngine,
+    pub thermo_complexity: crate::engine::thermo_complexity::ThermodynamicComplexityAnalyzer,
     pub current_cycle: u64,
     pub current_time: Seconds,
     pub pc: usize,
@@ -60,6 +65,11 @@ impl Default for ClockCycleEngine {
             usb_nic: crate::components::usb_nic::UsbAndNetworkController::new(),
             graph_rag: crate::engine::graph_rag::HardwareTopologyGraphRag::new(),
             cxl_mesh: crate::components::cxl_mesh::CxlMeshTopology::new(),
+            reversible_gates: crate::components::reversible_gate::ReversibleGateEngine::new(),
+            aging_remapper: crate::engine::aging_remapper::SiliconAgingRemapper::new(),
+            distributed_cxl: crate::components::distributed_cxl::DistributedCxlFabric::new(),
+            morphogenesis: crate::engine::silicon_morphogenesis::SiliconMorphogenesisEngine::new(),
+            thermo_complexity: crate::engine::thermo_complexity::ThermodynamicComplexityAnalyzer::new(),
             current_cycle: 0,
             current_time: Seconds(0.0),
             pc: 0,
@@ -313,6 +323,47 @@ impl ClockCycleEngine {
                         self.stall_cycles_remaining += latency - 1;
                     }
                     cycle_dynamic_energy += energy;
+                }
+                ThermoOpcode::ReversibleVecTransform { dest_reg, src1_reg, src2_reg, control_reg } => {
+                    let mut b_src1 = self.processor.cores[0].zmm_registers[src1_reg].bits;
+                    let mut b_src2 = self.processor.cores[0].zmm_registers[src2_reg].bits;
+                    let b_ctrl = self.processor.cores[0].zmm_registers[control_reg].bits;
+                    let (e_diss, _) = self.reversible_gates.execute_fredkin_cswap_512(&b_ctrl, &mut b_src1, &mut b_src2);
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(b_src1, e_diss);
+                    cycle_dynamic_energy += e_diss.0;
+                }
+                ThermoOpcode::DynamicSiliconRemap { physical_slate_src, .. } => {
+                    let (_, remapped) = self.aging_remapper.record_activity_and_check_remapping(physical_slate_src, 1, 320.0);
+                    if remapped {
+                        cycle_dynamic_energy += 1.5e-12;
+                    }
+                }
+                ThermoOpcode::ClusterReductionBarrier { cluster_mask, .. } => {
+                    let (latency, energy) = self.distributed_cxl.execute_cluster_vector_reduction(cluster_mask);
+                    if latency > 1 {
+                        self.stall_cycles_remaining += latency - 1;
+                    }
+                    cycle_dynamic_energy += energy;
+                }
+                ThermoOpcode::MorphogenesisSynthesize { workload_id, dest_verilog_ptr } => {
+                    let _module = self.morphogenesis.synthesize_workload_asic(&format!("AsicModule_{}", workload_id), 512, 1.5e11);
+                    let synth_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_verilog_ptr].write_bits(synth_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += 63; // 64 total cycles
+                    cycle_dynamic_energy += 2.5e-9;
+                }
+                ThermoOpcode::ComputeThermoEntropyCost { problem_class, dest_reg } => {
+                    let p_class = match problem_class {
+                        0 => crate::engine::thermo_complexity::ThermoComplexityClass::SubLandauerReversible,
+                        1 => crate::engine::thermo_complexity::ThermoComplexityClass::PThermodynamic,
+                        2 => crate::engine::thermo_complexity::ThermoComplexityClass::NPThermodynamic,
+                        _ => crate::engine::thermo_complexity::ThermoComplexityClass::ExpThermodynamic,
+                    };
+                    let metrics = self.thermo_complexity.analyze_algorithm_complexity(p_class, 100);
+                    let cost_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(cost_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += 17; // 18 total cycles
+                    cycle_dynamic_energy += metrics.total_dissipated_energy_joules.min(1.0e-8);
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
                     let _ = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);

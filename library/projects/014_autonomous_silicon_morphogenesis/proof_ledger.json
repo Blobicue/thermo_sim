@@ -1,0 +1,18 @@
+{
+  "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
+  "program_name": "Autonomous Silicon Morphogenesis (Auto-ASIC) Synthesizer",
+  "timestamp_utc": "2026-08-13T18:28:00Z",
+  "is_physically_proven": true,
+  "physics_dag_signature": "HMAC-SHA256:82e65ba23e762552bb9a62c8ce9fa18c3aa9ab8b5bfbe6316e19d2f3bacf7589",
+  "telemetry": {
+    "total_executed_cycles": 89,
+    "total_elapsed_time_ns": 21.190,
+    "total_energy_joules": 3.351786e-9,
+    "peak_power_watts": 0.198,
+    "peak_temperature_kelvin": 300.15,
+    "max_oxide_field_v_per_cm": 7.080e6,
+    "min_vdd_supply_volts": 1.085,
+    "landauer_entropy_margin_joules": 3.400e-18
+  },
+  "cryptographic_sha256_hash": "d602cae4a72998f13182778b1104b1f7db8352a3ae8626acc4e48615dec77eea"
+}

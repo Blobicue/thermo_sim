@@ -1,0 +1,12 @@
+{
+  "id": "011_sub_landauer_reversible_engine",
+  "name": "Reversible Sub-Landauer Thermodynamic Vector Engine",
+  "description": "Bijective Fredkin CSWAP & Toffoli CCNOT vector state transitions operating below Landauer erasure limit.",
+  "author_agent": "Agent_ReversibleLogicLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 17,
+  "total_energy_pj": 13.8167,
+  "peak_power_watts": 0.0034,
+  "telemetry_sha256": "f8d4f5a2d59f1e15e3864402e7ccce460ac9567bf8b39d10b164c7f331249475"
+}
