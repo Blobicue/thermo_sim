@@ -15,5 +15,4 @@ pub mod hybrid_mesh;
 pub mod quantum_vqe;
 pub mod pqc_ledger;
 pub mod photonic_crossbar;
-pub mod quantum_organism;
 pub mod topological_benchmark;

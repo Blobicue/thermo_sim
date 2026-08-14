@@ -5,7 +5,6 @@
 
 use std::arch::x86_64::*;
 use std::io::Write;
-use thermo_sim::*;
 use thermo_sim::engine::isa::*;
 use thermo_sim::engine::clock_stepper::*;
 use thermo_sim::engine::proof_certificate::*;
@@ -46,12 +45,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Step 2: Prepare 64-byte L1 Cache Aligned Memory Buffers on Host CPU
     println!("[HOST_INIT] Allocating 64-byte L1 cache-aligned operand memory buffers on Host CPU...");
     let mut operand_a = [0u64; 8]; // 512 bits = 8 x 64-bit words
-    let mut operand_b = [0u64; 8];
+    let operand_b = [0x5555555555555555u64; 8];
     let mut output_res = [0u64; 8];
 
     // Seed test bit-plane streams: A = all 1s, B = alternating bits
     operand_a.fill(0xFFFFFFFFFFFFFFFF);
-    operand_b = [0x5555555555555555; 8];
 
     println!("[HOST_INIT] Operand A: 512 bits of 0xFF...FF (all 1s)");
     println!("[HOST_INIT] Operand B: 512 bits of 0x55...55 (alternating 01s)\n");

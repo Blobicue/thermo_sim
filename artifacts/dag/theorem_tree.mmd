@@ -1,29 +1,41 @@
 graph TD
-    T02_PHYSICAL_REFUSAL["T02_PHYSICAL_REFUSAL: Physical Refusal Invariant Theorem"]
-    style T02_PHYSICAL_REFUSAL fill:#fff3cd,stroke:#ffc107,stroke-width:2px;
-    T02_PHYSICAL_REFUSAL --> T05_SEMANTIC_HOMOMORPHISM
-    T02_PHYSICAL_REFUSAL --> H01_CHL_ISOMORPHISM
-    T02_PHYSICAL_REFUSAL --> H04_SCP_TO_SILICON
-    T09_DISTRIBUTED_CXL_COHERENCE["T09_DISTRIBUTED_CXL_COHERENCE: Distributed Cluster-Scale CXL 3.0 Coherence Invariant"]
-    style T09_DISTRIBUTED_CXL_COHERENCE fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    T09_DISTRIBUTED_CXL_COHERENCE --> H04_SCP_TO_SILICON
+    T05_SEMANTIC_HOMOMORPHISM["T05_SEMANTIC_HOMOMORPHISM: Semantic-Thermodynamic Homomorphism Theorem"]
+    style T05_SEMANTIC_HOMOMORPHISM fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    T05_SEMANTIC_HOMOMORPHISM --> T10_SILICON_MORPHOGENESIS
+    T05_SEMANTIC_HOMOMORPHISM --> T11_THERMO_COMPLEXITY
     T10_SILICON_MORPHOGENESIS["T10_SILICON_MORPHOGENESIS: Autonomous Silicon Morphogenesis (Auto-ASIC) Theorem"]
     style T10_SILICON_MORPHOGENESIS fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
     T10_SILICON_MORPHOGENESIS --> H05_LEAN_TACTIC_MORPHOGENESIS
-    T06_NUMA_CXL_PARTITION["T06_NUMA_CXL_PARTITION: NUMA-CXL Partition Invariant Theorem"]
-    style T06_NUMA_CXL_PARTITION fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    T06_NUMA_CXL_PARTITION --> T09_DISTRIBUTED_CXL_COHERENCE
+    H02_STREAM_QUANTIZATION["H02_STREAM_QUANTIZATION: The O(1) Universal Stream Quantization Theorem"]
+    style H02_STREAM_QUANTIZATION fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
     H03_COMPCERT_THERMO["H03_COMPCERT_THERMO: Formally Verified Thermodynamic Compiler Theorem (CompCert-Thermo)"]
     style H03_COMPCERT_THERMO fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
     H03_COMPCERT_THERMO --> H05_LEAN_TACTIC_MORPHOGENESIS
     H03_COMPCERT_THERMO --> OMEGA_PROOF_BY_SIMULATION
-    H05_LEAN_TACTIC_MORPHOGENESIS["H05_LEAN_TACTIC_MORPHOGENESIS: Mechanized Lean-Tactic Silicon Morphogenesis (Auto-ASIC Proof Synthesis)"]
-    style H05_LEAN_TACTIC_MORPHOGENESIS fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    T03_SWARM_CONVERGENCE["T03_SWARM_CONVERGENCE: Subagent Autonomous Convergence Theorem"]
-    style T03_SWARM_CONVERGENCE fill:#fff3cd,stroke:#ffc107,stroke-width:2px;
-    AXIOM_01_PHYSICAL_DETERMINISM["AXIOM_01_PHYSICAL_DETERMINISM: Axiom of Physical Determinism (Silicon Predictability)"]
-    style AXIOM_01_PHYSICAL_DETERMINISM fill:#d4edda,stroke:#28a745,stroke-width:2px;
-    AXIOM_01_PHYSICAL_DETERMINISM --> T04_CONTINUOUS_MANIFOLD
+    T04_CONTINUOUS_MANIFOLD["T04_CONTINUOUS_MANIFOLD: Continuous Differentiable Silicon Manifold Theorem"]
+    style T04_CONTINUOUS_MANIFOLD fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    T04_CONTINUOUS_MANIFOLD --> T08_SILICON_SELF_HEALING
+    T04_CONTINUOUS_MANIFOLD --> OMEGA_PROOF_BY_SIMULATION
+    T09_DISTRIBUTED_CXL_COHERENCE["T09_DISTRIBUTED_CXL_COHERENCE: Distributed Cluster-Scale CXL 3.0 Coherence Invariant"]
+    style T09_DISTRIBUTED_CXL_COHERENCE fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    T09_DISTRIBUTED_CXL_COHERENCE --> H04_SCP_TO_SILICON
+    H01_CHL_ISOMORPHISM["H01_CHL_ISOMORPHISM: The Curry-Howard-Landauer-Ladder Isomorphism"]
+    style H01_CHL_ISOMORPHISM fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    H01_CHL_ISOMORPHISM --> H03_COMPCERT_THERMO
+    H01_CHL_ISOMORPHISM --> OMEGA_PROOF_BY_SIMULATION
+    T06_NUMA_CXL_PARTITION["T06_NUMA_CXL_PARTITION: NUMA-CXL Partition Invariant Theorem"]
+    style T06_NUMA_CXL_PARTITION fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    T06_NUMA_CXL_PARTITION --> T09_DISTRIBUTED_CXL_COHERENCE
+    H04_SCP_TO_SILICON["H04_SCP_TO_SILICON: Receipt-Driven Hardware Attestation Invariant (SCP-to-Silicon)"]
+    style H04_SCP_TO_SILICON fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    H04_SCP_TO_SILICON --> OMEGA_PROOF_BY_SIMULATION
+    OMEGA_PROOF_BY_SIMULATION["OMEGA_PROOF_BY_SIMULATION: The Theorem of Constructive Environmental Soundness (Proof-by-Physical-Realizability)"]
+    style OMEGA_PROOF_BY_SIMULATION fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    T07_SUB_LANDAUER_REVERSIBLE["T07_SUB_LANDAUER_REVERSIBLE: Reversible Thermodynamic Sub-Landauer Theorem"]
+    style T07_SUB_LANDAUER_REVERSIBLE fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    T07_SUB_LANDAUER_REVERSIBLE --> T11_THERMO_COMPLEXITY
+    T07_SUB_LANDAUER_REVERSIBLE --> H01_CHL_ISOMORPHISM
+    T07_SUB_LANDAUER_REVERSIBLE --> H02_STREAM_QUANTIZATION
     T01_THERMO_JIT["T01_THERMO_JIT: Universal Thermodynamic Compilation Theorem"]
     style T01_THERMO_JIT fill:#fff3cd,stroke:#ffc107,stroke-width:2px;
     T01_THERMO_JIT --> T04_CONTINUOUS_MANIFOLD
@@ -31,40 +43,28 @@ graph TD
     T01_THERMO_JIT --> T07_SUB_LANDAUER_REVERSIBLE
     T01_THERMO_JIT --> T10_SILICON_MORPHOGENESIS
     T01_THERMO_JIT --> H03_COMPCERT_THERMO
-    T05_SEMANTIC_HOMOMORPHISM["T05_SEMANTIC_HOMOMORPHISM: Semantic-Thermodynamic Homomorphism Theorem"]
-    style T05_SEMANTIC_HOMOMORPHISM fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    T05_SEMANTIC_HOMOMORPHISM --> T10_SILICON_MORPHOGENESIS
-    T05_SEMANTIC_HOMOMORPHISM --> T11_THERMO_COMPLEXITY
-    T07_SUB_LANDAUER_REVERSIBLE["T07_SUB_LANDAUER_REVERSIBLE: Reversible Thermodynamic Sub-Landauer Theorem"]
-    style T07_SUB_LANDAUER_REVERSIBLE fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    T07_SUB_LANDAUER_REVERSIBLE --> T11_THERMO_COMPLEXITY
-    T07_SUB_LANDAUER_REVERSIBLE --> H01_CHL_ISOMORPHISM
-    T07_SUB_LANDAUER_REVERSIBLE --> H02_STREAM_QUANTIZATION
-    T04_CONTINUOUS_MANIFOLD["T04_CONTINUOUS_MANIFOLD: Continuous Differentiable Silicon Manifold Theorem"]
-    style T04_CONTINUOUS_MANIFOLD fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    T04_CONTINUOUS_MANIFOLD --> T08_SILICON_SELF_HEALING
-    T04_CONTINUOUS_MANIFOLD --> OMEGA_PROOF_BY_SIMULATION
+    AXIOM_01_PHYSICAL_DETERMINISM["AXIOM_01_PHYSICAL_DETERMINISM: Axiom of Physical Determinism (Silicon Predictability)"]
+    style AXIOM_01_PHYSICAL_DETERMINISM fill:#d4edda,stroke:#28a745,stroke-width:2px;
+    AXIOM_01_PHYSICAL_DETERMINISM --> T04_CONTINUOUS_MANIFOLD
+    T02_PHYSICAL_REFUSAL["T02_PHYSICAL_REFUSAL: Physical Refusal Invariant Theorem"]
+    style T02_PHYSICAL_REFUSAL fill:#fff3cd,stroke:#ffc107,stroke-width:2px;
+    T02_PHYSICAL_REFUSAL --> T05_SEMANTIC_HOMOMORPHISM
+    T02_PHYSICAL_REFUSAL --> H01_CHL_ISOMORPHISM
+    T02_PHYSICAL_REFUSAL --> H04_SCP_TO_SILICON
     AXIOM_02_REFUSAL_BY_CONSTRUCTION["AXIOM_02_REFUSAL_BY_CONSTRUCTION: Axiom of Refusal-by-Construction (Hardware Physical Invariant)"]
     style AXIOM_02_REFUSAL_BY_CONSTRUCTION fill:#d4edda,stroke:#28a745,stroke-width:2px;
     AXIOM_02_REFUSAL_BY_CONSTRUCTION --> T01_THERMO_JIT
     AXIOM_02_REFUSAL_BY_CONSTRUCTION --> T02_PHYSICAL_REFUSAL
     AXIOM_02_REFUSAL_BY_CONSTRUCTION --> T03_SWARM_CONVERGENCE
-    H04_SCP_TO_SILICON["H04_SCP_TO_SILICON: Receipt-Driven Hardware Attestation Invariant (SCP-to-Silicon)"]
-    style H04_SCP_TO_SILICON fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    H04_SCP_TO_SILICON --> OMEGA_PROOF_BY_SIMULATION
-    AXIOM_03_CYCLE_INDIVISIBILITY["AXIOM_03_CYCLE_INDIVISIBILITY: Axiom of Cycle Indivisibility (Atomic Time Base)"]
-    style AXIOM_03_CYCLE_INDIVISIBILITY fill:#d4edda,stroke:#28a745,stroke-width:2px;
-    AXIOM_03_CYCLE_INDIVISIBILITY --> T07_SUB_LANDAUER_REVERSIBLE
-    H02_STREAM_QUANTIZATION["H02_STREAM_QUANTIZATION: The O(1) Universal Stream Quantization Theorem"]
-    style H02_STREAM_QUANTIZATION fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    T08_SILICON_SELF_HEALING["T08_SILICON_SELF_HEALING: Predictive Silicon Self-Healing & Aging Remapper"]
-    style T08_SILICON_SELF_HEALING fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    H01_CHL_ISOMORPHISM["H01_CHL_ISOMORPHISM: The Curry-Howard-Landauer-Ladder Isomorphism"]
-    style H01_CHL_ISOMORPHISM fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
-    H01_CHL_ISOMORPHISM --> H03_COMPCERT_THERMO
-    H01_CHL_ISOMORPHISM --> OMEGA_PROOF_BY_SIMULATION
-    OMEGA_PROOF_BY_SIMULATION["OMEGA_PROOF_BY_SIMULATION: The Theorem of Constructive Environmental Soundness (Proof-by-Physical-Realizability)"]
-    style OMEGA_PROOF_BY_SIMULATION fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    H05_LEAN_TACTIC_MORPHOGENESIS["H05_LEAN_TACTIC_MORPHOGENESIS: Mechanized Lean-Tactic Silicon Morphogenesis (Auto-ASIC Proof Synthesis)"]
+    style H05_LEAN_TACTIC_MORPHOGENESIS fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
+    T03_SWARM_CONVERGENCE["T03_SWARM_CONVERGENCE: Subagent Autonomous Convergence Theorem"]
+    style T03_SWARM_CONVERGENCE fill:#fff3cd,stroke:#ffc107,stroke-width:2px;
     T11_THERMO_COMPLEXITY["T11_THERMO_COMPLEXITY: Algorithmic Thermodynamic Complexity Engine (P_thermo)"]
     style T11_THERMO_COMPLEXITY fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;
     T11_THERMO_COMPLEXITY --> H02_STREAM_QUANTIZATION
+    AXIOM_03_CYCLE_INDIVISIBILITY["AXIOM_03_CYCLE_INDIVISIBILITY: Axiom of Cycle Indivisibility (Atomic Time Base)"]
+    style AXIOM_03_CYCLE_INDIVISIBILITY fill:#d4edda,stroke:#28a745,stroke-width:2px;
+    AXIOM_03_CYCLE_INDIVISIBILITY --> T07_SUB_LANDAUER_REVERSIBLE
+    T08_SILICON_SELF_HEALING["T08_SILICON_SELF_HEALING: Predictive Silicon Self-Healing & Aging Remapper"]
+    style T08_SILICON_SELF_HEALING fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;

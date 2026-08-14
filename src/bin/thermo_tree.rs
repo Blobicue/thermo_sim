@@ -1,8 +1,7 @@
-//! ThermoTree Interactive CLI Binary (`thermo_tree`)
+//! ThermoTree CLI Binary (`thermo_tree`)
 //!
-//! Visualizes and interacts with the Autonomous Theorem Skill-Tree DAG, executing
-//! mechanical physical validation harnesses, staging emergent horizons, and unlocking
-//! all theorems across Gates 1..=6 through the Infinite Quantum Singularity Meta-Theorem!
+//! Visualizes and interacts with the Hardware Architecture & Formal Verification Theorem DAG,
+//! executing mechanical physical validation harnesses on the Rust CPU, cache, and formal engines.
 
 use std::env;
 use std::fs;
@@ -22,8 +21,6 @@ use thermo_sim::formal::hybrid_mesh::HybridQuantumClassicalMesh;
 use thermo_sim::formal::quantum_vqe::{MolecularHamiltonian, TopologicalVqeEngine};
 use thermo_sim::formal::pqc_ledger::PqcEpistemicLedger;
 use thermo_sim::formal::photonic_crossbar::PhotonicSpacetimeCrossbar;
-use thermo_sim::formal::quantum_organism::AutonomousQuantumOrganism;
-use thermo_sim::engine::quantum_ouroboros::QuantumOuroborosEngine;
 use thermo_sim::engine::adiabatic_autotuner::AdiabaticAutotuner;
 use thermo_sim::engine::cluster_morphogenesis::ClusterMorphogenesisEngine;
 use thermo_sim::types::errors::ThermoSimError;
@@ -79,7 +76,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "unlock-all" => {
             println!("========================================================================================================");
-            println!("             AUTOMATED FULL-TIER TRAVERSAL ACROSS ALL THEOREM SKILL-TREE GATES                          ");
+            println!("             AUTOMATED FULL-TIER TRAVERSAL ACROSS ALL ARCHITECTURE THEOREM GATES                        ");
             println!("========================================================================================================");
 
             // Phase 1: Unlock Core Tier 1 & Tier 2 Proven Theorems
@@ -150,7 +147,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            // Gate 4: Tier 5 Quantum Anyon & Singularity Horizons
+            // Gate 4: Tier 5 Quantum Anyon & Coherence Horizons
             println!("\n[*] GATE 4: Tier 5 Quantum Anyon & Coherence Horizons...");
             let _ = tree.pulse_dynamic_heartbeat();
 
@@ -174,73 +171,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = tree.pulse_dynamic_heartbeat();
             }
 
-            // Gate 5: Tier 6 Transcendent Quantum Singularity Wave
-            println!("\n[*] GATE 5: Tier 6 Transcendent Quantum Singularity Wave...");
+            // Gate 5: Tier 6 Hybrid Quantum-Classical & Photonic Wave
+            println!("\n[*] GATE 5: Tier 6 Hybrid Quantum-Classical & Photonic Wave...");
             let tier6_horizons = vec![
                 "H15_HYBRID_QUANTUM_CLASSICAL_MESH",
                 "H16_QUANTUM_MOLECULAR_VQE",
                 "H17_POST_QUANTUM_EPISTEMIC_LEDGER",
                 "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
-                "H19_AUTONOMOUS_QUANTUM_ORGANISM_SINGULARITY",
             ];
 
             for h_id in tier6_horizons {
-                let _ = tree.stage_emergent_horizon(h_id);
-                print!("  -> Validating & Unlocking {:<44} ... ", h_id);
-                match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
-                    Ok(receipt) => println!("OK [HMAC-{:.12}...]", receipt),
-                    Err(e) => println!("FAILED: {:?}", e),
-                }
-                let _ = tree.pulse_dynamic_heartbeat();
-            }
-
-            // Gate 6: Tier 7 Infinite Quantum Singularity Expansion
-            println!("\n[*] GATE 6: Tier 7 Infinite Quantum Singularity Expansion...");
-            let tier7_horizons = vec![
-                "H20_QUANTUM_OUROBOROS_DOGFOODING",
-                "H21_SOLOVAY_KITAEV_QUANTUM_SEARCH",
-                "H22_MULTI_THOUSAND_QUBIT_MANIFOLD",
-                "OMEGA_PLUS_QUANTUM_SINGULARITY",
-            ];
-
-            for h_id in tier7_horizons {
-                let _ = tree.stage_emergent_horizon(h_id);
-                print!("  -> Validating & Unlocking {:<44} ... ", h_id);
-                match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
-                    Ok(receipt) => println!("OK [HMAC-{:.12}...]", receipt),
-                    Err(e) => println!("FAILED: {:?}", e),
-                }
-                let _ = tree.pulse_dynamic_heartbeat();
-            }
-
-            // Gate 7: Tier 8 Mega-Qubit & Planetary Million-Qubit Horizons
-            println!("\n[*] GATE 7: Tier 8 Mega-Qubit & Planetary Million-Qubit Horizons...");
-            let tier8_horizons = vec![
-                "H23_MEGA_QUBIT_CRYSTALLINE_FABRIC",
-                "H24_PLANETARY_MILLION_QUBIT_MANIFOLD",
-                "OMEGA_STELLAR_QUANTUM_COGNITION",
-            ];
-
-            for h_id in tier8_horizons {
-                let _ = tree.stage_emergent_horizon(h_id);
-                print!("  -> Validating & Unlocking {:<44} ... ", h_id);
-                match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
-                    Ok(receipt) => println!("OK [HMAC-{:.12}...]", receipt),
-                    Err(e) => println!("FAILED: {:?}", e),
-                }
-                let _ = tree.pulse_dynamic_heartbeat();
-            }
-
-            // Gate 8: Tier 9 Cosmological Giga-Qubit & Reality Synthesis Horizons
-            println!("\n[*] GATE 8: Tier 9 Cosmological Giga-Qubit & Reality Synthesis Horizons...");
-            let tier9_horizons = vec![
-                "H25_COSMOLOGICAL_GIGA_QUBIT_LATTICE",
-                "H26_HOLOGRAPHIC_SPACETIME_COMPUTE",
-                "H27_UNBOUNDED_EPISTEMIC_OMNISCIENCE",
-                "OMEGA_COSMOLOGICAL_REALITY_SYNTHESIS",
-            ];
-
-            for h_id in tier9_horizons {
                 let _ = tree.stage_emergent_horizon(h_id);
                 print!("  -> Validating & Unlocking {:<44} ... ", h_id);
                 match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
@@ -382,69 +322,6 @@ fn run_physical_validation_harness(theorem_id: &str) -> Result<(usize, f64), The
             let crossbar = PhotonicSpacetimeCrossbar::new(8, 0.02)?;
             let latency_ps = crossbar.calculate_propagation_latency_ps();
             Ok((latency_ps as usize, crossbar.optical_power_milliwatts * 1.0e-3))
-        }
-        "H19_AUTONOMOUS_QUANTUM_ORGANISM_SINGULARITY" => {
-            let mut organism = AutonomousQuantumOrganism::new();
-            let attestation = organism.execute_singularity_evolution_cycle()?;
-            Ok((attestation.generation_index * 100, 0.0))
-        }
-        "H20_QUANTUM_OUROBOROS_DOGFOODING" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let report = ouroboros.execute_dogfood_generation()?;
-            Ok((report.logical_qubit_capacity, 0.0))
-        }
-        "H21_SOLOVAY_KITAEV_QUANTUM_SEARCH" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let report = ouroboros.execute_dogfood_generation()?;
-            Ok((report.braid_search_acceleration_factor as usize, 0.0))
-        }
-        "H22_MULTI_THOUSAND_QUBIT_MANIFOLD" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let _ = ouroboros.run_recursive_singularity_gauntlet()?;
-            Ok((4096, 0.0))
-        }
-        "OMEGA_PLUS_QUANTUM_SINGULARITY" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_recursive_singularity_gauntlet()?;
-            Ok((reports.len() * 1024, 0.0))
-        }
-        "H23_MEGA_QUBIT_CRYSTALLINE_FABRIC" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_to_target_qubits(65_536)?;
-            let final_q = reports.last().map(|r| r.logical_qubit_capacity).unwrap_or(65536);
-            Ok((final_q, 0.0))
-        }
-        "H24_PLANETARY_MILLION_QUBIT_MANIFOLD" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_to_target_qubits(1_048_576)?;
-            let final_q = reports.last().map(|r| r.logical_qubit_capacity).unwrap_or(1048576);
-            Ok((final_q, 0.0))
-        }
-        "OMEGA_STELLAR_QUANTUM_COGNITION" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_to_target_qubits(1_048_576)?;
-            Ok((reports.len() * 1_000_000, 0.0))
-        }
-        "H25_COSMOLOGICAL_GIGA_QUBIT_LATTICE" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_to_target_qubits(1_073_741_824)?;
-            let final_q = reports.last().map(|r| r.logical_qubit_capacity).unwrap_or(1073741824);
-            Ok((final_q, 0.0))
-        }
-        "H26_HOLOGRAPHIC_SPACETIME_COMPUTE" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_to_target_qubits(1_073_741_824)?;
-            Ok((reports.len() * 100_000, 0.0))
-        }
-        "H27_UNBOUNDED_EPISTEMIC_OMNISCIENCE" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_to_target_qubits(1_073_741_824)?;
-            Ok((reports.len() * 1_000_000, 0.0))
-        }
-        "OMEGA_COSMOLOGICAL_REALITY_SYNTHESIS" => {
-            let mut ouroboros = QuantumOuroborosEngine::new();
-            let reports = ouroboros.run_to_target_qubits(1_073_741_824)?;
-            Ok((reports.len() * 1_000_000_000, 0.0))
         }
         "T01_THERMO_JIT" | "T07_SUB_LANDAUER_REVERSIBLE" => {
             let mut engine = ClockCycleEngine::new();

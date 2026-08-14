@@ -4,12 +4,12 @@
 //! CMOS NAND2, NOR2, Inverter gates, and D Flip-Flops. Every gate operation is strictly
 //! evaluated relative to a single CPU clock cycle (tau_cycle = 1 / f_clock).
 
-use thermo_sim::*;
+use thermo_sim::{Hertz, Volts};
 use thermo_sim::engine::isa::*;
 use thermo_sim::engine::clock_stepper::*;
 use thermo_sim::engine::proof_certificate::*;
 use thermo_sim::engine::native_exporter::*;
-use thermo_sim::dag::graph::*;
+use thermo_sim::dag::graph::PhysicsDag;
 use std::io::Write;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

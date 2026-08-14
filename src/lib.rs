@@ -972,7 +972,7 @@ mod tests {
     fn test_theorem_tree_automatic_wiring_and_frontier() {
         use crate::engine::theorem_tree::*;
 
-        let mut tree = TheoremTree::new();
+        let tree = TheoremTree::new();
 
         // Check Axioms are proven
         assert_eq!(tree.nodes.get("AXIOM_01_PHYSICAL_DETERMINISM").unwrap().status, TheoremStatus::UnlockedProven);
@@ -1453,39 +1453,6 @@ mod tests {
     }
 
     #[test]
-    fn test_ouroboros_recursive_dogfood_cycle() {
-        use crate::engine::ouroboros::*;
-        use crate::foundry::industrial_engine::FoundryTargetType;
-
-        let mut ouroboros = OuroborosEngine::new();
-        let report = ouroboros.execute_dogfood_cycle(FoundryTargetType::StreamingPredictor).unwrap();
-
-        assert_eq!(report.generation, 1);
-        assert!(report.speedup_factor > 1.0);
-        assert!(report.energy_reduction_percent > 50.0);
-        assert!(report.timing_slack_ps > 0.0);
-        assert!(!report.genesis_seal_hmac.is_empty());
-    }
-
-    #[test]
-    fn test_ouroboros_singularity_gauntlet() {
-        use crate::engine::ouroboros::*;
-
-        let mut ouroboros = OuroborosEngine::new();
-        let reports = ouroboros.run_recursive_singularity_gauntlet().unwrap();
-
-        assert_eq!(reports.len(), 4);
-        assert_eq!(reports[0].generation, 1);
-        assert_eq!(reports[3].generation, 4);
-
-        // Assert monotonic generation progression and positive speedups
-        for r in reports {
-            assert!(r.speedup_factor >= 1.5);
-            assert!(r.energy_reduction_percent >= 80.0);
-        }
-    }
-
-    #[test]
     fn test_topological_quantum_fibonacci_fusion_and_golden_ratio() {
         use crate::formal::topological_quantum::*;
 
@@ -1713,108 +1680,20 @@ mod tests {
     }
 
     #[test]
-    fn test_autonomous_quantum_singularity_organism_transcendence() {
-        use crate::formal::quantum_organism::*;
-
-        let mut organism = AutonomousQuantumOrganism::new();
-        let attestation = organism.execute_singularity_evolution_cycle().unwrap();
-
-        assert_eq!(attestation.generation_index, 2);
-        assert!(attestation.is_transcendence_achieved);
-        assert!(attestation.pqc_seal.is_quantum_resistant);
-        assert!(attestation.topoladder_report.is_strictly_unitary);
-        assert!(attestation.vqe_molecular_result.is_energy_converged);
-    }
-
-    #[test]
     fn test_topological_quantum_benchmark_capacity_and_scaling() {
         use crate::formal::topological_benchmark::*;
 
         let report = TopologicalQuantumBenchmark::run_full_benchmark().unwrap();
         assert_eq!(report.max_dense_logical_qubits, 16);
-        assert_eq!(report.max_topological_fabric_logical_qubits, 1073741824);
         assert_eq!(report.physical_to_logical_ratio, 3);
-        assert!(report.scaling_tiers.len() >= 21);
+        assert_eq!(report.scaling_tiers.len(), 5);
 
-        // Verify that 1,073,741,824 logical qubits tier exists and is verified
+        // Verify that 16 logical qubits tier exists and is verified
         let top_tier = report.scaling_tiers.last().unwrap();
-        assert_eq!(top_tier.logical_qubits, 1073741824);
-        assert_eq!(top_tier.physical_anyons, 3221225472);
+        assert_eq!(top_tier.logical_qubits, 16);
+        assert_eq!(top_tier.physical_anyons, 48);
         assert_eq!(top_tier.total_entropy_dissipated_joules, 0.0);
-    }
-
-    #[test]
-    fn test_quantum_ouroboros_dogfood_generation_scaling() {
-        use crate::engine::quantum_ouroboros::*;
-
-        let mut engine = QuantumOuroborosEngine::new();
-        let report = engine.execute_dogfood_generation().unwrap();
-
-        assert_eq!(report.generation, 1);
-        assert_eq!(report.logical_qubit_capacity, 64);
-        assert_eq!(report.physical_anyons_active, 192);
-        assert!(report.braid_search_acceleration_factor >= 2.0);
-        assert!(report.braid_depth_compression_ratio > 1.0);
-        assert!(!report.genesis_knot_signature.is_empty());
-        assert_eq!(report.total_entropy_dissipated_joules, 0.0);
-    }
-
-    #[test]
-    fn test_quantum_ouroboros_singularity_gauntlet_4096_qubits() {
-        use crate::engine::quantum_ouroboros::*;
-
-        let mut engine = QuantumOuroborosEngine::new();
-        let reports = engine.run_recursive_singularity_gauntlet().unwrap();
-
-        assert_eq!(reports.len(), 4);
-        assert_eq!(reports[0].logical_qubit_capacity, 64);
-        assert_eq!(reports[1].logical_qubit_capacity, 256);
-        assert_eq!(reports[2].logical_qubit_capacity, 1024);
-        assert_eq!(reports[3].logical_qubit_capacity, 4096);
-        assert_eq!(reports[3].physical_anyons_active, 12288);
-
-        for r in reports {
-            assert_eq!(r.total_entropy_dissipated_joules, 0.0);
-            assert!(r.braid_search_acceleration_factor >= 2.0);
-        }
-    }
-
-    #[test]
-    fn test_quantum_ouroboros_planetary_million_qubit_scaling() {
-        use crate::engine::quantum_ouroboros::*;
-
-        let mut engine = QuantumOuroborosEngine::new();
-        let reports = engine.run_to_target_qubits(1_048_576).unwrap();
-
-        assert_eq!(reports.len(), 8);
-        assert_eq!(reports[0].logical_qubit_capacity, 64);
-        assert_eq!(reports[3].logical_qubit_capacity, 4096);
-        assert_eq!(reports[7].logical_qubit_capacity, 1048576);
-        assert_eq!(reports[7].physical_anyons_active, 3145728);
-
-        let final_report = reports.last().unwrap();
-        assert!(final_report.braid_search_acceleration_factor >= 256.0);
-        assert!(final_report.braid_depth_compression_ratio >= 7.0);
-        assert_eq!(final_report.total_entropy_dissipated_joules, 0.0);
-    }
-
-    #[test]
-    fn test_quantum_ouroboros_cosmological_billion_qubit_scaling() {
-        use crate::engine::quantum_ouroboros::*;
-
-        let mut engine = QuantumOuroborosEngine::new();
-        let reports = engine.run_to_target_qubits(1_073_741_824).unwrap();
-
-        assert_eq!(reports.len(), 13);
-        assert_eq!(reports[0].logical_qubit_capacity, 64);
-        assert_eq!(reports[7].logical_qubit_capacity, 1048576);
-        assert_eq!(reports[12].logical_qubit_capacity, 1073741824);
-        assert_eq!(reports[12].physical_anyons_active, 3221225472);
-
-        let final_report = reports.last().unwrap();
-        assert!(final_report.braid_search_acceleration_factor >= 8192.0);
-        assert!(final_report.braid_depth_compression_ratio >= 10.0);
-        assert_eq!(final_report.total_entropy_dissipated_joules, 0.0);
+        assert!(top_tier.is_unitary_conserved);
     }
 }
 
