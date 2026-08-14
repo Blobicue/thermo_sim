@@ -455,4 +455,28 @@ mod tests {
         assert!(asm.contains("vpandd %zmm1, %zmm0, %zmm2"));
         assert!(asm.contains("rdtsc"));
     }
+
+    #[test]
+    fn test_proof_certificate_generation() {
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+        use crate::engine::proof_certificate::*;
+        use crate::dag::graph::PhysicsDag;
+
+        let mut engine = ClockCycleEngine::new();
+        let dag = PhysicsDag::new();
+
+        let prog = ThermoProgram::new("Proof Test Program", vec![
+            ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 0, src1_reg: 0, src2_reg: 0 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ]);
+
+        let report = engine.run_program(&prog).unwrap();
+        let cert = ProofCertificateGenerator::generate_certificate(&prog, &report, &dag);
+        let json = ProofCertificateGenerator::export_to_json(&cert);
+
+        assert!(cert.is_physically_proven);
+        assert!(json.contains("THERMO_SIM_PROOF_BY_SIMULATION_V1"));
+        assert!(json.contains("SIG_PHYS_DAG_LEVEL0_100_PERCENT_COMPLIANT"));
+    }
 }
