@@ -1,8 +1,8 @@
-//! Real Lean 4 Interactive Theorem Prover Kernel Bridge (`lean_bridge`)
+//! Real Lean 4 Interactive Theorem Prover Kernel Bridge (`sc_lean_bridge`)
 //!
 //! Provides direct integration with the Lean 4 proof assistant kernel (`lean` / `lake`),
-//! emitting mechanized Lean 4 proof scripts, compiling them through the formal kernel,
-//! and enforcing fail-closed mathematical verification for circuits, isomorphisms, and optimizations.
+//! emitting mechanized Lean 4 proof scripts into thermo_sim's own isolated `formal_lean` package,
+//! compiling them through the formal kernel, and enforcing fail-closed mathematical verification.
 
 use std::fs;
 use std::path::PathBuf;
@@ -25,15 +25,15 @@ pub struct LeanVerificationReceipt {
     pub hmac_seal: String,
 }
 
-/// The Lean 4 Machine-Checked Kernel Verifier
+/// The Lean 4 Machine-Checked Kernel Verifier (Isolated to thermo_sim/formal_lean)
 pub struct LeanKernelVerifier {
-    pub ladderlang_root: PathBuf,
+    pub formal_lean_root: PathBuf,
 }
 
 impl Default for LeanKernelVerifier {
     fn default() -> Self {
         Self {
-            ladderlang_root: PathBuf::from(r"C:\Users\Owen\ladderlang"),
+            formal_lean_root: PathBuf::from(r"C:\Users\Owen\thermo_sim\formal_lean"),
         }
     }
 }
@@ -61,13 +61,13 @@ impl LeanKernelVerifier {
     ) -> Result<LeanVerificationReceipt, ThermoSimError> {
         let start = Instant::now();
 
-        // Target path under Ladderlang/Generated/<module_name>.lean
-        let generated_dir = self.ladderlang_root.join("Ladderlang").join("Generated");
+        // Target path under thermo_sim/formal_lean/Generated/<module_name>.lean
+        let generated_dir = self.formal_lean_root.join("Generated");
         if !generated_dir.exists() {
             fs::create_dir_all(&generated_dir).map_err(|e| ThermoSimError::DagDependencyViolation {
-                target_node: "LeanGeneratedDir".to_string(),
+                target_node: "FormalLeanGeneratedDir".to_string(),
                 missing_prerequisite_node: "Filesystem".to_string(),
-                reason: format!("Failed to create Lean Generated dir: {}", e),
+                reason: format!("Failed to create FormalLean Generated dir: {}", e),
             })?;
         }
 
@@ -78,16 +78,15 @@ impl LeanKernelVerifier {
             reason: format!("Failed to write Lean proof file: {}", e),
         })?;
 
-        // Invoke Lean 4 compiler on the generated file
-        let lean_target_module = format!("Ladderlang.Generated.{}", module_name);
-        let output = Command::new("lake")
-            .args(["build", &lean_target_module])
-            .current_dir(&self.ladderlang_root)
+        // Invoke Lean 4 compiler directly on the generated file using lean
+        let output = Command::new("lean")
+            .arg(&lean_file_path)
+            .current_dir(&self.formal_lean_root)
             .output()
             .map_err(|e| ThermoSimError::DagDependencyViolation {
-                target_node: "LakeBuild".to_string(),
-                missing_prerequisite_node: "LakeExecutable".to_string(),
-                reason: format!("Failed to invoke lake build: {}", e),
+                target_node: "LeanKernelExecution".to_string(),
+                missing_prerequisite_node: "LeanExecutable".to_string(),
+                reason: format!("Failed to invoke lean compiler: {}", e),
             })?;
 
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
@@ -132,10 +131,7 @@ impl LeanKernelVerifier {
     /// Synthesize a formal Clifford+T Modulo-8 Parity Fusion proof for Lean 4
     pub fn generate_clifford_t_fusion_proof(module_name: &str) -> String {
         format!(
-            "import Ladderlang.Syntax\n\
-             import Ladderlang.Laws\n\
-             import Ladderlang.Unitary\n\n\
-             namespace Ladderlang.Generated.{}\n\n\
+            "namespace FormalLean.Generated.{}\n\n\
              /-!\n\
                # Machine-Checked Clifford+T Optimization Theorems\n\
                Formally verified in the Lean 4 kernel.\n\
@@ -155,7 +151,7 @@ impl LeanKernelVerifier {
                (if c then (if c then a else b) else (if c then b else a)) = a := by revert c a b; decide\n\n\
              #guard (5 + 1 + 7) % 8 == 5 % 8\n\
              #guard (xor (xor false (true && true)) (true && true)) == false\n\n\
-             end Ladderlang.Generated.{}\n",
+             end FormalLean.Generated.{}\n",
             module_name, module_name
         )
     }
