@@ -136,7 +136,8 @@ impl ScalableTransistor {
         self.verify_dielectric_breakdown(v_gs)?;
 
         // Effective V_th with Drain-Induced Barrier Lowering (DIBL) at V_ds
-        let v_th_eff = (self.v_th.0 - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
+        let bti_drift = self.calculate_bti_threshold_drift(100.0).0;
+        let v_th_eff = (self.v_th.0 + bti_drift - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
 
         if v_gs.0 < v_th_eff {
             return Err(ThermoSimError::InsufficientGateDrive {
@@ -159,17 +160,18 @@ impl ScalableTransistor {
     }
 
     /// Calculate Bias Temperature Instability (BTI/HCI) threshold voltage aging drift (Volts)
+    /// Follows physical fractional power-law dependence: Delta V_th ~ T^2 * t^n (where n = 0.25)
     pub fn calculate_bti_threshold_drift(&self, elapsed_ns: f64) -> Volts {
         let temp_factor = (self.temp.0 / ROOM_TEMP_KELVIN).powi(2);
-        let time_factor = (1.0 + elapsed_ns.max(0.0)).ln();
-        Volts(0.005 * temp_factor * time_factor)
+        let time_factor = (elapsed_ns.max(0.001)).powf(0.25);
+        Volts(0.0025 * temp_factor * time_factor)
     }
 
     /// Calculate Static Sub-Threshold Leakage Current at Operating Temperature T (Amperes)
     pub fn calculate_subthreshold_leakage_current(&self, v_ds: Volts) -> f64 {
         let n = self.subthreshold_swing_factor_n();
         let v_t = (BOLTZMANN_K * self.temp.0) / ELEMENTARY_CHARGE;
-        let bti_drift = self.calculate_bti_threshold_drift(1.0).0;
+        let bti_drift = self.calculate_bti_threshold_drift(100.0).0;
         let v_th_eff = (self.v_th.0 + bti_drift - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
         
         let i_0 = 1.0e-7 * (self.width.0 / self.length.0); // reference sub-threshold current

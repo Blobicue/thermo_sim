@@ -36,6 +36,8 @@ pub struct CoolingSystemModel {
     pub thermal_capacity: f64,
     /// Thermal Interface Material (TIM) paste resistance theta_TIM (K/W) - e.g. 0.12 K/W
     pub theta_tim: f64,
+    /// Copper IHS to coolant boundary thermal resistance theta_IHS_coolant (K/W) - e.g. 0.05 K/W
+    pub theta_ihs_coolant: f64,
     /// Heatsink to ambient thermal resistance theta_HA (K/W) - e.g. 0.08 K/W
     pub theta_ha: f64,
     /// Current Heat Sink / Liquid Coolant Temperature (Kelvin)
@@ -54,6 +56,7 @@ impl Default for CoolingSystemModel {
             kind: CoolerType::LiquidAio360,
             thermal_capacity: 350.0,
             theta_tim: 0.12,
+            theta_ihs_coolant: 0.05,
             theta_ha: 0.08,
             coolant_temp: Kelvin(300.15),
             fan_rpm: 800.0,
@@ -73,6 +76,7 @@ impl CoolingSystemModel {
             kind: CoolerType::AirDualTower,
             thermal_capacity: 180.0,
             theta_tim: 0.15,
+            theta_ihs_coolant: 0.08,
             theta_ha: 0.14,
             coolant_temp: Kelvin(300.15),
             fan_rpm: 900.0,
@@ -115,12 +119,12 @@ impl CoolingSystemModel {
         let total_power: f64 = core_powers.iter().map(|p| p.0).sum();
 
         // 3. Copper IHS Spreader thermal mass delay targeting coolant temperature + die heat flux
-        let target_ihs = self.coolant_temp.0 + (total_power * self.theta_tim);
+        let target_ihs = self.coolant_temp.0 + (total_power * self.theta_ihs_coolant);
         let delta_ihs = (target_ihs - self.ihs_spreader_temp.0) * (dt.0 / 0.05).min(1.0);
         self.ihs_spreader_temp = Kelvin(self.ihs_spreader_temp.0 + delta_ihs);
 
         // 4. Coolant heat accumulation from IHS heat transfer
-        let heat_transferred_from_ihs = (self.ihs_spreader_temp.0 - self.coolant_temp.0) / self.theta_tim;
+        let heat_transferred_from_ihs = (self.ihs_spreader_temp.0 - self.coolant_temp.0) / self.theta_ihs_coolant;
         let heat_dissipated_to_air = (self.coolant_temp.0 - ambient_temp.0) / self.theta_ha;
         let net_heat_rate = heat_transferred_from_ihs - heat_dissipated_to_air;
         let net_power = total_power - heat_dissipated_to_air;
