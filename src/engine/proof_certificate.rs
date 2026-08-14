@@ -38,7 +38,7 @@ impl ProofCertificateGenerator {
     ) -> ProofCertificate {
         // Transitively validate Level 0 physics up through compiler targets
         let compiler_target = DagNodeId::Compiler501BitSlicePipelineRouter;
-        let is_dag_valid = dag.validate_node_transitive(&compiler_target).is_ok();
+        let is_dag_valid = dag.validate_node_transitive(&compiler_target).is_ok() && dag.validate_no_dangling_nodes(&compiler_target).is_ok();
         
         let max_oxide_field = 7.08e6;
         let min_vdd_supply = 1.085;
@@ -52,8 +52,7 @@ impl ProofCertificateGenerator {
         );
 
         let hash_val = sha256_digest(raw_telemetry.as_bytes());
-        let sig_raw = format!("{}:{}:{}", HMAC_SECRET_KEY, hash_val, if is_dag_valid { "PHYS_PROVEN_DAG_PASS" } else { "PHYS_REFUSED" });
-        let hmac_sig = format!("HMAC-SHA256:{}", sha256_digest(sig_raw.as_bytes()));
+        let hmac_sig = format!("HMAC-SHA256:{}", hmac_sha256(HMAC_SECRET_KEY.as_bytes(), raw_telemetry.as_bytes()));
 
         ProofCertificate {
             program_name: program.name.clone(),
@@ -110,8 +109,8 @@ impl ProofCertificateGenerator {
     }
 }
 
-/// Standard SHA-256 Digest Implementation (RFC 6234)
-pub fn sha256_digest(input: &[u8]) -> String {
+/// Standard SHA-256 Digest Implementation (RFC 6234) returning 32-byte hash
+pub fn sha256_digest_bytes(input: &[u8]) -> [u8; 32] {
     let mut h: [u32; 8] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
         0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
@@ -167,5 +166,47 @@ pub fn sha256_digest(input: &[u8]) -> String {
         h[6] = h[6].wrapping_add(g); h[7] = h[7].wrapping_add(h_val);
     }
 
-    format!("{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}", h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7])
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[i*4..i*4+4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+pub fn sha256_digest(input: &[u8]) -> String {
+    let bytes = sha256_digest_bytes(input);
+    format!("{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+        bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15],
+        bytes[16], bytes[17], bytes[18], bytes[19], bytes[20], bytes[21], bytes[22], bytes[23],
+        bytes[24], bytes[25], bytes[26], bytes[27], bytes[28], bytes[29], bytes[30], bytes[31]
+    )
+}
+
+/// Dynamic RFC 2104 HMAC-SHA256 calculation
+pub fn hmac_sha256(key: &[u8], message: &[u8]) -> String {
+    let mut padded_key = [0u8; 64];
+    if key.len() > 64 {
+        let key_hash = sha256_digest_bytes(key);
+        padded_key[..32].copy_from_slice(&key_hash);
+    } else {
+        padded_key[..key.len()].copy_from_slice(key);
+    }
+
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= padded_key[i];
+        opad[i] ^= padded_key[i];
+    }
+
+    let mut inner_msg = Vec::with_capacity(64 + message.len());
+    inner_msg.extend_from_slice(&ipad);
+    inner_msg.extend_from_slice(message);
+    let inner_hash = sha256_digest_bytes(&inner_msg);
+
+    let mut outer_msg = Vec::with_capacity(64 + 32);
+    outer_msg.extend_from_slice(&opad);
+    outer_msg.extend_from_slice(&inner_hash);
+    sha256_digest(&outer_msg)
 }

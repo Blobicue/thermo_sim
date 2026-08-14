@@ -26,6 +26,7 @@ pub struct ProcessorTelemetry {
 pub struct MultiCoreProcessor7800X3D {
     pub cores: Vec<CoreModule7800X3D>,
     pub shared_l3: L3VCache96M,
+    pub cooling_system: crate::physics::cooling::CoolingSystemModel,
     pub aggregate_energy_joules: f64,
     pub total_executed_cycles: u64,
 }
@@ -35,6 +36,7 @@ impl Default for MultiCoreProcessor7800X3D {
         Self {
             cores: vec![CoreModule7800X3D::new(); NUM_PHYSICAL_CORES],
             shared_l3: L3VCache96M::new(),
+            cooling_system: crate::physics::cooling::CoolingSystemModel::default(),
             aggregate_energy_joules: 0.0,
             total_executed_cycles: 0,
         }
@@ -51,13 +53,23 @@ impl MultiCoreProcessor7800X3D {
         let mut step_total_energy = 0.0;
         let mut step_total_power = 0.0;
 
-        for core in self.cores.iter_mut() {
+        let mut core_powers = [Watts(0.0); 8];
+        for (i, core) in self.cores.iter_mut().enumerate() {
             let (e_core, p_core) = core.execute_bitplane_step()?;
             step_total_energy += e_core.0;
             step_total_power += p_core.0;
+            core_powers[i] = p_core;
         }
 
         let unthrottled_power = Watts(step_total_power);
+
+        // Step dynamic 2D spatial die cooling system
+        let dt = Seconds(3.0 / self.cores[0].f_clock.0);
+        self.cooling_system.step_spatial_thermal_mass(&core_powers, Kelvin(300.15), dt);
+
+        for (i, core) in self.cores.iter_mut().enumerate() {
+            core.temp = self.cooling_system.die_heatmap.core_temperatures[i];
+        }
 
         if unthrottled_power.0 > MAX_PACKAGE_TDP_WATTS {
             return Err(ThermoSimError::ThermalBudgetExceeded {

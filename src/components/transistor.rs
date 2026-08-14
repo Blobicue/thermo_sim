@@ -158,11 +158,19 @@ impl ScalableTransistor {
         self.calculate_saturation_drain_current_ds(v_gs, v_gs)
     }
 
+    /// Calculate Bias Temperature Instability (BTI/HCI) threshold voltage aging drift (Volts)
+    pub fn calculate_bti_threshold_drift(&self, elapsed_ns: f64) -> Volts {
+        let temp_factor = (self.temp.0 / ROOM_TEMP_KELVIN).powi(2);
+        let time_factor = (1.0 + elapsed_ns.max(0.0)).ln();
+        Volts(0.005 * temp_factor * time_factor)
+    }
+
     /// Calculate Static Sub-Threshold Leakage Current at Operating Temperature T (Amperes)
     pub fn calculate_subthreshold_leakage_current(&self, v_ds: Volts) -> f64 {
         let n = self.subthreshold_swing_factor_n();
         let v_t = (BOLTZMANN_K * self.temp.0) / ELEMENTARY_CHARGE;
-        let v_th_eff = (self.v_th.0 - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
+        let bti_drift = self.calculate_bti_threshold_drift(1.0).0;
+        let v_th_eff = (self.v_th.0 + bti_drift - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
         
         let i_0 = 1.0e-7 * (self.width.0 / self.length.0); // reference sub-threshold current
         let temp_factor = (self.temp.0 / ROOM_TEMP_KELVIN).powi(2);

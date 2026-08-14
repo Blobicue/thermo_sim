@@ -89,25 +89,40 @@ impl CoolingSystemModel {
         dt: Seconds,
     ) -> Kelvin {
         let mut max_hotspot = ambient_temp.0;
+        // 1. Dynamic Fan Speed Airflow Thermal Resistance Coupling: theta_HA(RPM) = 0.08 * (1500 / RPM)^0.6
+        let base_theta_ha = if self.kind == CoolerType::LiquidAio360 { 0.08 } else { 0.14 };
+        self.theta_ha = base_theta_ha * (1500.0 / self.fan_rpm.max(500.0)).powf(0.6);
 
-        // 1. Calculate per-core spatial hotspots T_core[i] = T_ihs + P_core[i] * theta_TIM * 8.0
+        // 2. Calculate per-core spatial hotspots T_core[i] with lateral silicon heat diffusion between adjacent cores
+        let mut raw_temps = [0.0; 8];
         for i in 0..8 {
             let core_p = core_powers[i].0;
-            let t_core = self.ihs_spreader_temp.0 + (core_p * self.theta_tim * 4.0);
-            self.die_heatmap.core_temperatures[i] = Kelvin(t_core);
-            if t_core > max_hotspot {
-                max_hotspot = t_core;
+            raw_temps[i] = self.ihs_spreader_temp.0 + (core_p * self.theta_tim * 4.0);
+        }
+
+        // Apply lateral thermal diffusion across adjacent cores
+        for i in 0..8 {
+            let left = if i > 0 { raw_temps[i - 1] } else { raw_temps[i] };
+            let right = if i < 7 { raw_temps[i + 1] } else { raw_temps[i] };
+            let diffusion_heat = ((left - raw_temps[i]) + (right - raw_temps[i])) / 10.0;
+            let final_temp = raw_temps[i] + diffusion_heat;
+            self.die_heatmap.core_temperatures[i] = Kelvin(final_temp);
+            if final_temp > max_hotspot {
+                max_hotspot = final_temp;
             }
         }
 
         let total_power: f64 = core_powers.iter().map(|p| p.0).sum();
 
-        // 2. Copper IHS Spreader thermal mass delay (tau_ihs = 50 ms)
-        let delta_ihs = ((ambient_temp.0 + total_power * self.theta_tim) - self.ihs_spreader_temp.0) * (dt.0 / 0.05);
+        // 3. Copper IHS Spreader thermal mass delay targeting coolant temperature + die heat flux
+        let target_ihs = self.coolant_temp.0 + (total_power * self.theta_tim);
+        let delta_ihs = (target_ihs - self.ihs_spreader_temp.0) * (dt.0 / 0.05).min(1.0);
         self.ihs_spreader_temp = Kelvin(self.ihs_spreader_temp.0 + delta_ihs);
 
-        // 3. Coolant heat accumulation
+        // 4. Coolant heat accumulation from IHS heat transfer
+        let heat_transferred_from_ihs = (self.ihs_spreader_temp.0 - self.coolant_temp.0) / self.theta_tim;
         let heat_dissipated_to_air = (self.coolant_temp.0 - ambient_temp.0) / self.theta_ha;
+        let net_heat_rate = heat_transferred_from_ihs - heat_dissipated_to_air;
         let net_power = total_power - heat_dissipated_to_air;
         let delta_t_coolant = (net_power * dt.0) / self.thermal_capacity;
 

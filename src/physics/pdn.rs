@@ -66,6 +66,17 @@ impl PowerDeliveryNetwork {
         let di_dt = delta_i / clock_period.0;
         self.last_current_draw = new_current_draw;
 
+        // Electromigration Black's equation trace current density validation: J = I / A <= 1.0e6 A/cm^2
+        let trace_area_cm2 = 1.0e-4; // 0.01 mm^2 PCB trace cross-sectional area
+        let current_density = new_current_draw / trace_area_cm2;
+        if current_density > 1.0e6 {
+            return Err(ThermoSimError::VoltageDroopBrownout {
+                v_dd_droop: Volts(0.0),
+                min_v_dd_threshold: Volts(MIN_OPERATING_VDD_THRESHOLD),
+                current_di_dt: di_dt,
+            });
+        }
+
         // Dynamic decoupling capacitor charge depletion
         self.q_deficit += (delta_i * clock_period.0).max(0.0);
         // VRM PID loop recovery (tau_vrm = 2.5 µs)

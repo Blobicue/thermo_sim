@@ -258,4 +258,32 @@ impl PhysicsDag {
             }
         }
     }
+
+    /// Validate that all nodes in the DAG are reachable from the top-level compiler target (zero dangling nodes)
+    pub fn validate_no_dangling_nodes(&self, target_id: &DagNodeId) -> Result<(), ThermoSimError> {
+        let mut visited = HashSet::new();
+        let mut queue = VecDeque::new();
+        queue.push_back(target_id.clone());
+
+        while let Some(curr) = queue.pop_front() {
+            if !visited.insert(curr.clone()) {
+                continue;
+            }
+            if let Some(node) = self.nodes.get(&curr) {
+                for dep in &node.dependencies {
+                    queue.push_back(dep.clone());
+                }
+            }
+        }
+
+        if visited.len() != self.nodes.len() {
+            return Err(ThermoSimError::DagDependencyViolation {
+                target_node: target_id.name().to_string(),
+                missing_prerequisite_node: "DANGLING_NODE".to_string(),
+                reason: format!("DAG contains {} unreferenced dangling nodes!", self.nodes.len() - visited.len()),
+            });
+        }
+
+        Ok(())
+    }
 }
