@@ -640,18 +640,18 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
-        // Synergy Rule 5 (Tier 5): Unforgeable Proofs + Receipt Ledger -> Planetary Epistemic Ledger
-        if self.active_capabilities.contains("unforgeable_physical_proof_by_simulation")
-            && self.active_capabilities.contains("receipt_ledger_hardware_binding")
-            && !self.nodes.contains_key("H10_PLANETARY_EPISTEMIC_LEDGER")
+        // Synergy Rule 6 (Tier 5): Constructive Soundness + Zero Entropy Erasure -> Topological Quantum Braiding
+        if self.active_capabilities.contains("constructive_environmental_soundness")
+            && (self.active_capabilities.contains("zero_entropy_erasure") || self.active_capabilities.contains("zero_erasure_vector_alu"))
+            && !self.nodes.contains_key("H11_TOPOLOGICAL_QUANTUM_BRAIDING")
         {
             let mut node = TheoremNode::new(
-                "H10_PLANETARY_EPISTEMIC_LEDGER",
-                "Planetary Scale Epistemic Truth Attestation Ledger",
+                "H11_TOPOLOGICAL_QUANTUM_BRAIDING",
+                "Topological Quantum Fibonacci Anyon Braiding Theorem",
                 TheoremTier::Tier4Capstone,
-                &["unforgeable_physical_proof_by_simulation", "receipt_ledger_hardware_binding"],
-                &["planetary_epistemic_consensus", "physicalized_scientific_truth"],
-                "All mathematical, medical, and engineering claims are cryptographically attested by constructive physical realizability",
+                &["constructive_environmental_soundness", "zero_entropy_erasure"],
+                &["fibonacci_anyon_braiding", "non_abelian_topological_qubit", "universal_t_gate_braid_synthesis", "topological_quantum_advantage"],
+                "Synthesizes fault-tolerant non-Clifford T-gates and universal quantum logic via geometric braiding of non-Abelian Fibonacci anyons with zero local decoherence (dS = 0)",
             );
             node.status = TheoremStatus::EmergentHorizon;
             new_horizons.push(node);

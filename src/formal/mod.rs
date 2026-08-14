@@ -8,3 +8,4 @@ pub mod scp_attestation;
 pub mod compcert_thermo;
 pub mod tactic_morphogenesis;
 pub mod proof_by_simulation;
+pub mod topological_quantum;

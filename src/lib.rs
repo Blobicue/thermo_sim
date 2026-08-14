@@ -1484,6 +1484,78 @@ mod tests {
             assert!(r.energy_reduction_percent >= 80.0);
         }
     }
+
+    #[test]
+    fn test_topological_quantum_fibonacci_fusion_and_golden_ratio() {
+        use crate::formal::topological_quantum::*;
+
+        let qengine = TopologicalQuantumEngine::new();
+        // Golden ratio phi = (1 + sqrt(5)) / 2 approx 1.6180339887
+        assert!((qengine.golden_ratio_phi - 1.618033988749895).abs() < 1.0e-12);
+
+        // Verify F-matrix and R-matrix unitarity
+        assert!(qengine.f_matrix.is_unitary(1.0e-9));
+        assert!(qengine.r_matrix.is_unitary(1.0e-9));
+        assert!(qengine.sigma_1.is_unitary(1.0e-9));
+        assert!(qengine.sigma_2.is_unitary(1.0e-9));
+    }
+
+    #[test]
+    fn test_topological_quantum_yang_baxter_braid_invariance() {
+        use crate::formal::topological_quantum::*;
+
+        let qengine = TopologicalQuantumEngine::new();
+        // Crucial topological invariant: sigma_1 * sigma_2 * sigma_1 == sigma_2 * sigma_1 * sigma_2
+        assert!(qengine.verify_yang_baxter_invariance());
+    }
+
+    #[test]
+    fn test_topological_quantum_t_gate_synthesis_and_unitary_evolution() {
+        use crate::formal::topological_quantum::*;
+
+        let qengine = TopologicalQuantumEngine::new();
+        let initial_state = TopologicalQubitState::default(); // |0>
+
+        // Apply T-gate braid word
+        let t_state = qengine.synthesize_t_gate(&initial_state).unwrap();
+        // Total probability must remain strictly 1.0 (Unitary & zero entropy loss)
+        let total_prob = t_state.probability_zero() + t_state.probability_one();
+        assert!((total_prob - 1.0).abs() < 1.0e-9);
+        assert_eq!(t_state.total_erased_entropy_joules_per_k, 0.0);
+    }
+
+    #[test]
+    fn test_topological_quantum_cnot_entangling_braid() {
+        use crate::formal::topological_quantum::*;
+
+        let qengine = TopologicalQuantumEngine::new();
+        let q1 = TopologicalQubitState::default();
+        let q2 = TopologicalQubitState::default();
+
+        let (out_q1, out_q2) = qengine.synthesize_two_qubit_entangling_braid(&q1, &q2).unwrap();
+        assert!((out_q1.probability_zero() + out_q1.probability_one() - 1.0).abs() < 1.0e-9);
+        assert!((out_q2.probability_zero() + out_q2.probability_one() - 1.0).abs() < 1.0e-9);
+    }
+
+    #[test]
+    fn test_foundry_manufacture_topological_quantum_braid_engine() {
+        use crate::foundry::industrial_engine::*;
+
+        let mut foundry = ThermodynamicFoundry::new();
+        let request = FoundryRequest {
+            target_type: FoundryTargetType::TopologicalQuantumBraidEngine,
+            target_clock_ghz: 4.2,
+            max_tdp_watts: 120.0,
+            num_vector_lanes: 8,
+        };
+
+        let artifact = foundry.manufacture(&request).unwrap();
+        assert!(artifact.synthesizable_verilog_rtl.contains("topological_quantum_fibonacci_braid_processor"));
+        assert!(artifact.timing_slack_ps > 0.0);
+        assert!(artifact.proof_genesis_certificate.is_physically_sound);
+        assert!(artifact.provided_capabilities.contains(&"fibonacci_anyon_braiding".to_string()));
+        assert!(artifact.provided_capabilities.contains(&"universal_t_gate_braid_synthesis".to_string()));
+    }
 }
 
 

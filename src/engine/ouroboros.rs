@@ -66,6 +66,7 @@ impl OuroborosEngine {
             FoundryTargetType::SubLandauerVectorAlu => ("Reversible_Bitfield_Blender", 18.5, 2.8e-12),
             FoundryTargetType::ClusterCxlCrossbar => ("Distributed_Snoop_Barrier", 120.0, 1.8e-8),
             FoundryTargetType::LineRatePacketClassifier => ("NIC_DMA_Ring_Parser", 65.0, 8.4e-10),
+            FoundryTargetType::TopologicalQuantumBraidEngine => ("Fibonacci_Anyon_Braid_Accelerator", 8.0, 1.2e-13),
             FoundryTargetType::CustomIntent(name) => (name.as_str(), 50.0, 1.0e-9),
         };
 

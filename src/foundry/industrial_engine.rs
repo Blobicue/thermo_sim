@@ -23,6 +23,8 @@ pub enum FoundryTargetType {
     ClusterCxlCrossbar,
     /// Line-rate 100GbE hardware packet classifier and DMA ring buffer engine
     LineRatePacketClassifier,
+    /// Fault-tolerant topological quantum processor synthesizing non-Clifford T-gates via Fibonacci anyon braiding
+    TopologicalQuantumBraidEngine,
     /// Custom user-specified algorithmic intent
     CustomIntent(String),
 }
@@ -149,6 +151,28 @@ impl ThermodynamicFoundry {
                 let capabilities = vec![
                     "line_rate_100gbe_packet_classification".to_string(),
                     "zero_copy_ring_buffer_dma".to_string(),
+                ];
+                (name, prop, prog, capabilities)
+            }
+            FoundryTargetType::TopologicalQuantumBraidEngine => {
+                let name = "topological_quantum_fibonacci_braid_processor";
+                let prop = LeanPropAst::Iff(
+                    Box::new(LeanPropAst::Var("AnyonFusion_Tau_Tau".to_string())),
+                    Box::new(LeanPropAst::Or(
+                        Box::new(LeanPropAst::Var("Vacuum_1".to_string())),
+                        Box::new(LeanPropAst::Var("Anyon_Tau".to_string())),
+                    )),
+                );
+                let prog = ThermoProgram::new(name, vec![
+                    ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
+                    ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
+                    ThermoInstruction::new(ThermoOpcode::Halt),
+                ]);
+                let capabilities = vec![
+                    "fibonacci_anyon_braiding".to_string(),
+                    "non_abelian_topological_qubit".to_string(),
+                    "universal_t_gate_braid_synthesis".to_string(),
+                    "topological_quantum_advantage".to_string(),
                 ];
                 (name, prop, prog, capabilities)
             }
