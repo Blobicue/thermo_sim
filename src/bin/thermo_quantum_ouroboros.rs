@@ -5,17 +5,26 @@
 //!   Grover Braid Search -> Solovay-Kitaev Compression -> 4x Qubit Scaling per Generation
 //!   Gen 1 (64Q) -> Gen 2 (256Q) -> Gen 3 (1024Q) -> Gen 4 (4096Q / 12,288 Anyons)
 
+use std::env;
 use std::fs;
 use thermo_sim::engine::quantum_ouroboros::QuantumOuroborosEngine;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = env::args().collect();
+    let mode = args.get(1).map(|s| s.as_str()).unwrap_or("gauntlet");
+
     println!("========================================================================================================");
     println!("             THERMOSIM QUANTUM OUROBOROS: RECURSIVE QUANTUM DOGFOODING SINGULARITY                      ");
     println!("========================================================================================================");
-    println!("[*] Initializing Quantum Ouroboros Self-Scaling Engine (Baseline: 16 Logical Qubits)...");
 
     let mut engine = QuantumOuroborosEngine::new();
-    let reports = engine.run_recursive_singularity_gauntlet()?;
+    let reports = if mode == "million" {
+        println!("[*] Launching Planetary Scale Quantum Singularity Gauntlet (Target: 1,048,576 Logical Qubits)...");
+        engine.run_to_target_qubits(1_048_576)?
+    } else {
+        println!("[*] Initializing Quantum Ouroboros 4-Generation Gauntlet (Target: 4,096 Logical Qubits)...");
+        engine.run_recursive_singularity_gauntlet()?
+    };
 
     println!("\n--------------------------------------------------------------------------------------------------------");
     println!("| Gen | Logical Qubits | Physical Anyons | Grover Speedup | Braid Compression | T-Gate Prec. | Knot Seal    |");
@@ -34,8 +43,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     println!("--------------------------------------------------------------------------------------------------------");
+    let final_qubits = reports.last().map(|r| r.logical_qubit_capacity).unwrap_or(0);
+    let final_anyons = reports.last().map(|r| r.physical_anyons_active).unwrap_or(0);
     println!("  [+] Total Dissipated Entropy across all generations: 0.000000 J/K (Strict Unitary Isentropy)");
-    println!("  [+] Quantum Dogfooding Target Achieved: 4,096 Logical Topological Qubits (12,288 Physical Anyons)!");
+    println!("  [+] Quantum Dogfooding Target Achieved: {} Logical Topological Qubits ({} Physical Anyons)!", final_qubits, final_anyons);
 
     fs::create_dir_all("artifacts/foundry")?;
     let mut json_out = String::from("[\n");

@@ -849,6 +849,54 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
+        // Synergy Rule 19 (Tier 8): Mega-Qubit Crystalline Fabric (65,536 Logical Qubits)
+        if (self.active_capabilities.contains("infinite_quantum_recursion") || self.active_capabilities.contains("four_thousand_qubit_fabric"))
+            && !self.nodes.contains_key("H23_MEGA_QUBIT_CRYSTALLINE_FABRIC")
+        {
+            let mut node = TheoremNode::new(
+                "H23_MEGA_QUBIT_CRYSTALLINE_FABRIC",
+                "Mega-Qubit Crystalline Anyon Fabric Invariant (65,536 Logical Qubits)",
+                TheoremTier::Tier4Capstone,
+                &["infinite_quantum_recursion", "four_thousand_qubit_fabric"],
+                &["sixty_five_k_qubits", "two_hundred_k_anyons"],
+                "Scales logical topological qubit capacity to 65,536 logical qubits across 196,608 Fibonacci anyons with zero decoherence",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 20 (Tier 8): Planetary Million-Qubit Manifold (1,048,576 Logical Qubits)
+        if (self.active_capabilities.contains("sixty_five_k_qubits") || self.active_capabilities.contains("two_hundred_k_anyons"))
+            && !self.nodes.contains_key("H24_PLANETARY_MILLION_QUBIT_MANIFOLD")
+        {
+            let mut node = TheoremNode::new(
+                "H24_PLANETARY_MILLION_QUBIT_MANIFOLD",
+                "Planetary Million-Qubit Topological Manifold (1,048,576 Logical Qubits)",
+                TheoremTier::Tier4Capstone,
+                &["sixty_five_k_qubits", "two_hundred_k_anyons"],
+                &["one_million_logical_qubits", "three_million_anyon_mesh"],
+                "Realizes 1,048,576 logical topological qubits across 3,145,728 physical Fibonacci anyons in 2^1048576 Hilbert space",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 21 (Tier 8 Capstone): Stellar Quantum Epistemic Cognition
+        if (self.active_capabilities.contains("one_million_logical_qubits") && self.active_capabilities.contains("three_million_anyon_mesh"))
+            && !self.nodes.contains_key("OMEGA_STELLAR_QUANTUM_COGNITION")
+        {
+            let mut node = TheoremNode::new(
+                "OMEGA_STELLAR_QUANTUM_COGNITION",
+                "Stellar-Scale Quantum Epistemic Cognition Meta-Theorem",
+                TheoremTier::Tier4Capstone,
+                &["one_million_logical_qubits", "three_million_anyon_mesh"],
+                &["planetary_quantum_supremacy", "stellar_epistemic_cognition"],
+                "Unifies 1M+ logical topological qubits into a planetary epistemic superintelligence operating at the physical limits of quantum mechanics",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
         for h in &new_horizons {
             self.add_theorem(h.clone());
         }

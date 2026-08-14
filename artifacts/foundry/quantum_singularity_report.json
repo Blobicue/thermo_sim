@@ -34,5 +34,41 @@
     "compression_ratio": 4,
     "t_gate_precision": 0.0000000000001,
     "knot_seal": "bc85dffaf94256ef05ed6f2d88ff27692d86705a09c6fd144468b1fab0ec1f28"
+  },
+  {
+    "generation": 5,
+    "logical_qubits": 16384,
+    "physical_anyons": 49152,
+    "grover_speedup": 32,
+    "compression_ratio": 4.75,
+    "t_gate_precision": 0.00000000000001,
+    "knot_seal": "f3307a9731330f0728f39a9e2e685ffb7bb8789b8f8c44cbeb602c95fdd10bbf"
+  },
+  {
+    "generation": 6,
+    "logical_qubits": 65536,
+    "physical_anyons": 196608,
+    "grover_speedup": 64,
+    "compression_ratio": 5.5,
+    "t_gate_precision": 0.000000000000001,
+    "knot_seal": "5d77680ff7245fa0ebcd4835f6671ce6c6838b721fc3d772f0ce9c162de29f8d"
+  },
+  {
+    "generation": 7,
+    "logical_qubits": 262144,
+    "physical_anyons": 786432,
+    "grover_speedup": 128,
+    "compression_ratio": 6.25,
+    "t_gate_precision": 0.00000000000000010000000000000001,
+    "knot_seal": "b094f4bc395a9f520afc47da9b0a5983aa6e2a2080f905f8dce6c64251f9aa6d"
+  },
+  {
+    "generation": 8,
+    "logical_qubits": 1048576,
+    "physical_anyons": 3145728,
+    "grover_speedup": 256,
+    "compression_ratio": 7,
+    "t_gate_precision": 0.00000000000000001,
+    "knot_seal": "208a9ef40efd891c758d480180e7aeea6bb97aad9979604aad8b1a34c7b1283f"
   }
 ]
