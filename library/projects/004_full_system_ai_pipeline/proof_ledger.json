@@ -3,7 +3,7 @@
   "program_name": "Full-System Heterogeneous AI Pipeline (CPU + GPU + DRAM + NVMe)",
   "timestamp_utc": "2026-08-13T18:28:00Z",
   "is_physically_proven": true,
-  "physics_dag_signature": "HMAC-SHA256:847b878992fa7fd4dafa95aeb609b62fae48f87c943d9d9502415e663ea51a12",
+  "physics_dag_signature": "HMAC-SHA256:a356dce16281f02c98c6e2b1e6e203c3a2ae05075f826c3c4f9abae696925b5a",
   "telemetry": {
     "total_executed_cycles": 945240,
     "total_elapsed_time_ns": 225057.143,
@@ -14,5 +14,5 @@
     "min_vdd_supply_volts": 1.085,
     "landauer_entropy_margin_joules": 3.400e-18
   },
-  "cryptographic_sha256_hash": "bc36116e467e18532da219d566a107872365c87d6cac8b95427959610cf0acf4"
+  "cryptographic_sha256_hash": "95d34ccbdf5b59a499d6b114df41b24d39aa72991dd584f4050f7b57d3bc6d42"
 }

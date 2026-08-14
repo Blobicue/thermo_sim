@@ -150,6 +150,16 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
         &full_sys_prog,
     )?;
 
+    println!("[LIBRARY_INIT] Seeding Project #005: '005_100pct_full_pc_system' into Agent Library...");
+    let pc_sys_prog = build_100pct_full_pc_system_program();
+    library.register_project(
+        "005_100pct_full_pc_system",
+        "100% Full PC System Architecture Pipeline",
+        "100% PC Topology pipeline spanning Network NIC, USB 3.2 Host, PCH DMI 4.0, NVMe SSD, DDR5 RAM, CPU AVX-512, and GPU Tensor Cores.",
+        "Agent_FullPCTeam",
+        &pc_sys_prog,
+    )?;
+
     Ok(())
 }
 
@@ -190,6 +200,23 @@ fn build_full_system_ai_pipeline_program() -> ThermoProgram {
             ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
             ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: 2, dram_addr: 0x2000 }),
             ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 2, lba: 200 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_100pct_full_pc_system_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "100% Full PC System Architecture Pipeline",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::NicPacketDma { dest_reg: 0, frame_bytes: 1500 }),
+            ThermoInstruction::new(ThermoOpcode::UsbHostTransfer { dest_reg: 1, payload_bytes: 512 }),
+            ThermoInstruction::new(ThermoOpcode::PchDmiTransfer { dest_reg: 2, payload_bytes: 64 }),
+            ThermoInstruction::new(ThermoOpcode::NvmeRead { dest_reg: 3, lba: 50 }),
+            ThermoInstruction::new(ThermoOpcode::DramLoad { dest_reg: 4, dram_addr: 0x2000 }),
+            ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 5, src1_reg: 3, src2_reg: 4 }),
+            ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: 5, dram_addr: 0x4000 }),
+            ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 5, lba: 150 }),
             ThermoInstruction::new(ThermoOpcode::Halt),
         ],
     )

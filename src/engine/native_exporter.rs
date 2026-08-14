@@ -85,6 +85,18 @@ impl NativeBinaryExporter {
                     asm.push_str(&format!("    // GPU CUDA/PTX Host Driver Offload: FP16 16x16 Tensor Core MMA\n"));
                     asm.push_str(&format!("    vfmadd231ph %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
                 }
+                ThermoOpcode::PchDmiTransfer { dest_reg, payload_bytes } => {
+                    asm.push_str(&format!("    // PCH DMI 4.0 x8 Payload Transfer ({} bytes)\n", payload_bytes));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r10), %zmm{}\n", payload_bytes, dest_reg));
+                }
+                ThermoOpcode::UsbHostTransfer { dest_reg, payload_bytes } => {
+                    asm.push_str(&format!("    // USB 3.2 Gen 2x2 Host Transfer ({} bytes)\n", payload_bytes));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r11), %zmm{}\n", payload_bytes, dest_reg));
+                }
+                ThermoOpcode::NicPacketDma { dest_reg, frame_bytes } => {
+                    asm.push_str(&format!("    // 10GbE NIC Network DMA Packet Transfer ({} bytes)\n", frame_bytes));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r12), %zmm{}\n", frame_bytes, dest_reg));
+                }
                 ThermoOpcode::Jnz { reg, target_pc } => {
                     asm.push_str(&format!("    vptestmd %zmm{}, %zmm{}, %k1\n", reg, reg));
                     asm.push_str(&format!("    kmovw %k1, %eax\n"));

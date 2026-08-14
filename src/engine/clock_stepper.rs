@@ -36,6 +36,8 @@ pub struct ClockCycleEngine {
     pub dram: crate::components::dram::Ddr5MemoryController,
     pub nvme: crate::components::nvme_ssd::NvmePcie5Storage,
     pub gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator,
+    pub pch: crate::components::pch_chipset::PlatformControllerHub,
+    pub usb_nic: crate::components::usb_nic::UsbAndNetworkController,
     pub current_cycle: u64,
     pub current_time: Seconds,
     pub pc: usize,
@@ -52,6 +54,8 @@ impl Default for ClockCycleEngine {
             dram: crate::components::dram::Ddr5MemoryController::new(),
             nvme: crate::components::nvme_ssd::NvmePcie5Storage::new(),
             gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator::new(),
+            pch: crate::components::pch_chipset::PlatformControllerHub::new(),
+            usb_nic: crate::components::usb_nic::UsbAndNetworkController::new(),
             current_cycle: 0,
             current_time: Seconds(0.0),
             pc: 0,
@@ -236,6 +240,30 @@ impl ClockCycleEngine {
                     }
 
                     let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(gpu_res_bits, Joules(1.0e-15));
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::PchDmiTransfer { dest_reg, payload_bytes } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (cycles, e_dyn) = self.pch.transfer_dmi_payload(payload_bytes, f_clock)?;
+                    let pch_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(pch_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::UsbHostTransfer { dest_reg, payload_bytes } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (cycles, e_dyn) = self.usb_nic.transfer_usb_data(payload_bytes, f_clock)?;
+                    let usb_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(usb_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += cycles.saturating_sub(1);
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::NicPacketDma { dest_reg, frame_bytes } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (cycles, e_dyn) = self.usb_nic.transfer_nic_dma_packet(frame_bytes, f_clock)?;
+                    let nic_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(nic_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }

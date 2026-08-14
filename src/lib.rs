@@ -593,4 +593,49 @@ mod tests {
         assert_eq!(loaded_prog.name, "Test Dynamic Load");
         let _ = std::fs::remove_dir_all("test_library_dir");
     }
+
+    #[test]
+    fn test_absolute_100_percent_full_pc_topology() {
+        use crate::components::pch_chipset::PlatformControllerHub;
+        use crate::components::usb_nic::UsbAndNetworkController;
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+        use crate::types::units::Hertz;
+
+        let cpu_f_clock = Hertz(4.2e9);
+
+        // 1. Test PCH DMI 4.0 link transfers
+        let mut pch = PlatformControllerHub::new();
+        let (pch_cycles, e_pch) = pch.transfer_dmi_payload(64, cpu_f_clock).unwrap();
+        assert!(pch_cycles > 0);
+        assert!(e_pch.0 > 0.0);
+
+        // 2. Test USB 3.2 Host & 10GbE Network DMA transfers
+        let mut usb_nic = UsbAndNetworkController::new();
+        let (usb_cycles, e_usb) = usb_nic.transfer_usb_data(512, cpu_f_clock).unwrap();
+        let (nic_cycles, e_nic) = usb_nic.transfer_nic_dma_packet(1500, cpu_f_clock).unwrap();
+        assert!(usb_cycles > 0 && e_usb.0 > 0.0);
+        assert!(nic_cycles > 0 && e_nic.0 > 0.0);
+
+        // 3. Test Full 100% PC System Pipeline Stepper Execution
+        let mut engine = ClockCycleEngine::new();
+        let pc_prog = ThermoProgram::new(
+            "100% Full PC System Topology Test",
+            vec![
+                ThermoInstruction::new(ThermoOpcode::NicPacketDma { dest_reg: 0, frame_bytes: 1500 }),
+                ThermoInstruction::new(ThermoOpcode::UsbHostTransfer { dest_reg: 1, payload_bytes: 512 }),
+                ThermoInstruction::new(ThermoOpcode::PchDmiTransfer { dest_reg: 2, payload_bytes: 64 }),
+                ThermoInstruction::new(ThermoOpcode::NvmeRead { dest_reg: 3, lba: 10 }),
+                ThermoInstruction::new(ThermoOpcode::DramLoad { dest_reg: 4, dram_addr: 0x1000 }),
+                ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 5, src1_reg: 3, src2_reg: 4 }),
+                ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: 5, dram_addr: 0x2000 }),
+                ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 5, lba: 20 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ],
+        );
+
+        let report = engine.run_program(&pc_prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 8);
+        assert!(report.total_executed_cycles > 900_000); // Complete PC pipeline execution
+    }
 }

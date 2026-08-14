@@ -3,7 +3,7 @@
   "program_name": "Bit-Sliced 512-Channel Primitive Gate Calculator",
   "timestamp_utc": "2026-08-13T18:28:00Z",
   "is_physically_proven": true,
-  "physics_dag_signature": "HMAC-SHA256:bdb23e613a44e666a2f8422e9eb7c52d9a1c96dcb71998d52e86fcff25e1a2c0",
+  "physics_dag_signature": "HMAC-SHA256:a4b32c440672a96a997534d2d4fff28ce68c2db06210a20a8ed333b9faf343d9",
   "telemetry": {
     "total_executed_cycles": 34,
     "total_elapsed_time_ns": 8.095,
@@ -14,5 +14,5 @@
     "min_vdd_supply_volts": 1.085,
     "landauer_entropy_margin_joules": 3.400e-18
   },
-  "cryptographic_sha256_hash": "75e62ec5d674c1f9e4afec70d84f5fefc9f2744b35ece0b71e9daef9e6b028ff"
+  "cryptographic_sha256_hash": "a66b97fba54d976f3e904f20d37ba023cdc59c5411c67f482b3275a1e7c0f355"
 }

@@ -1,0 +1,12 @@
+{
+  "id": "005_100pct_full_pc_system",
+  "name": "100% Full PC System Architecture Pipeline",
+  "description": "100% PC Topology pipeline spanning Network NIC, USB 3.2 Host, PCH DMI 4.0, NVMe SSD, DDR5 RAM, CPU AVX-512, and GPU Tensor Cores.",
+  "author_agent": "Agent_FullPCTeam",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 945892,
+  "total_energy_pj": 9729026.5860,
+  "peak_power_watts": 0.0432,
+  "telemetry_sha256": "28c3b9f99a53eb96f95ed92488a0843706895a3766cfcbc558ebcb3a05703964"
+}

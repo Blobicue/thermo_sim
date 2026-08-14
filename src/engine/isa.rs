@@ -39,6 +39,12 @@ pub enum ThermoOpcode {
     NvmeWrite { src_reg: usize, lba: usize },
     /// GPU Tensor Core FP16 16x16 Matrix Multiply-Accumulate (28 CPU cycles)
     GpuMmaFP16 { dest_reg: usize, src1_reg: usize, src2_reg: usize },
+    /// PCH DMI 4.0 x8 Bus Link Payload Transfer (68 CPU cycles / 16.1 ns)
+    PchDmiTransfer { dest_reg: usize, payload_bytes: usize },
+    /// USB 3.2 Gen 2x2 Host Transfer (210 CPU cycles / 50.0 ns)
+    UsbHostTransfer { dest_reg: usize, payload_bytes: usize },
+    /// 10GbE Network Interface Card DMA Packet Transfer (374 CPU cycles / 89.1 ns)
+    NicPacketDma { dest_reg: usize, frame_bytes: usize },
     /// Jump to target_pc if register contains any true bit (1 cycle + 14 cycle mispredict pipeline flush penalty)
     Jnz { reg: usize, target_pc: usize },
     /// Halt Program Execution
@@ -75,6 +81,9 @@ impl ThermoInstruction {
             ThermoOpcode::NvmeRead { .. } => 105_000,
             ThermoOpcode::NvmeWrite { .. } => 840_000,
             ThermoOpcode::GpuMmaFP16 { .. } => 28,
+            ThermoOpcode::PchDmiTransfer { .. } => 68,
+            ThermoOpcode::UsbHostTransfer { .. } => 210,
+            ThermoOpcode::NicPacketDma { .. } => 374,
             ThermoOpcode::Jnz { .. } => {
                 if branch_mispredicted {
                     1 + 14 // 1 execution cycle + 14-cycle pipeline flush penalty
@@ -128,6 +137,9 @@ impl ThermoProgram {
                 ThermoOpcode::NvmeRead { dest_reg, lba } => format!("{{\"op\":\"NvmeRead\",\"dest\":{},\"lba\":{}}}", dest_reg, lba),
                 ThermoOpcode::NvmeWrite { src_reg, lba } => format!("{{\"op\":\"NvmeWrite\",\"src\":{},\"lba\":{}}}", src_reg, lba),
                 ThermoOpcode::GpuMmaFP16 { dest_reg, src1_reg, src2_reg } => format!("{{\"op\":\"GpuMmaFP16\",\"dest\":{},\"src1\":{},\"src2\":{}}}", dest_reg, src1_reg, src2_reg),
+                ThermoOpcode::PchDmiTransfer { dest_reg, payload_bytes } => format!("{{\"op\":\"PchDmiTransfer\",\"dest\":{},\"bytes\":{}}}", dest_reg, payload_bytes),
+                ThermoOpcode::UsbHostTransfer { dest_reg, payload_bytes } => format!("{{\"op\":\"UsbHostTransfer\",\"dest\":{},\"bytes\":{}}}", dest_reg, payload_bytes),
+                ThermoOpcode::NicPacketDma { dest_reg, frame_bytes } => format!("{{\"op\":\"NicPacketDma\",\"dest\":{},\"bytes\":{}}}", dest_reg, frame_bytes),
                 ThermoOpcode::Jnz { reg, target_pc } => format!("{{\"op\":\"Jnz\",\"reg\":{},\"target\":{}}}", reg, target_pc),
                 ThermoOpcode::Halt => "{\"op\":\"Halt\"}".to_string(),
             };

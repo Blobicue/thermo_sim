@@ -239,6 +239,12 @@ impl ProjectLibraryManager {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: extract_num(line, "src"), lba: extract_num(line, "lba") }));
             } else if line.contains("\"op\":\"GpuMmaFP16\"") {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: extract_num(line, "dest"), src1_reg: extract_num(line, "src1"), src2_reg: extract_num(line, "src2") }));
+            } else if line.contains("\"op\":\"PchDmiTransfer\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::PchDmiTransfer { dest_reg: extract_num(line, "dest"), payload_bytes: extract_num(line, "bytes") }));
+            } else if line.contains("\"op\":\"UsbHostTransfer\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::UsbHostTransfer { dest_reg: extract_num(line, "dest"), payload_bytes: extract_num(line, "bytes") }));
+            } else if line.contains("\"op\":\"NicPacketDma\"") {
+                instrs.push(ThermoInstruction::new(ThermoOpcode::NicPacketDma { dest_reg: extract_num(line, "dest"), frame_bytes: extract_num(line, "bytes") }));
             } else if line.contains("\"op\":\"Jnz\"") {
                 instrs.push(ThermoInstruction::new(ThermoOpcode::Jnz { reg: extract_num(line, "reg"), target_pc: extract_num(line, "target") }));
             } else if line.contains("\"op\":\"Halt\"") {

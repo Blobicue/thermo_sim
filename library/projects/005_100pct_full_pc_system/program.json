@@ -1,0 +1,14 @@
+{
+  "name": "100% Full PC System Architecture Pipeline",
+  "instructions": [
+    {"op":"NicPacketDma","dest":0,"bytes":1500},
+    {"op":"UsbHostTransfer","dest":1,"bytes":512},
+    {"op":"PchDmiTransfer","dest":2,"bytes":64},
+    {"op":"NvmeRead","dest":3,"lba":50},
+    {"op":"DramLoad","dest":4,"addr":8192},
+    {"op":"GpuMmaFP16","dest":5,"src1":3,"src2":4},
+    {"op":"DramStore","src":5,"addr":16384},
+    {"op":"NvmeWrite","src":5,"lba":150},
+    {"op":"Halt"}
+  ]
+}
