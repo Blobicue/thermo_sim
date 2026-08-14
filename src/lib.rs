@@ -387,7 +387,7 @@ mod tests {
         let semantic_dag = SemanticDag::new();
         let sorted = semantic_dag.topological_sort().unwrap();
 
-        assert_eq!(sorted.len(), 7, "Secondary Semantic DAG must contain exactly 7 semantic concepts!");
+        assert_eq!(sorted.len(), 11, "Secondary Semantic DAG must contain exactly 11 semantic concepts!");
     }
 
     #[test]
@@ -675,5 +675,34 @@ mod tests {
         let report = engine.run_program(&rag_prog).unwrap();
         assert_eq!(report.executed_instructions_count, 2);
         assert!(report.total_executed_cycles >= 84); // 2 * 42 cycles
+    }
+
+    #[test]
+    fn test_semantic_hardware_topology_engine() {
+        use crate::dag::semantic::*;
+        use crate::engine::graph_rag::*;
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+
+        // 1. Test Semantic DAG Node Indexing
+        let rag = HardwareTopologyGraphRag::new();
+        let sem_res = rag.query_semantic_hardware_intent(SemanticNodeId::Sem008ComputeBoundMatrixMath).unwrap();
+        assert_eq!(sem_res.target_node_name, "AVX-512 FMA Vector Unit");
+        assert!(sem_res.recommended_optimization_strategy.contains("SEMANTIC INTENT STRATEGY"));
+
+        // 2. Test Clock Engine SemanticQuery Instruction Stepping
+        let mut engine = ClockCycleEngine::new();
+        let sem_prog = ThermoProgram::new(
+            "Semantic Hardware Intent Query Test",
+            vec![
+                ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 0, intent_id: 8 }),
+                ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 1, intent_id: 10 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ],
+        );
+
+        let report = engine.run_program(&sem_prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 2);
+        assert!(report.total_executed_cycles >= 48); // 2 * 24 cycles
     }
 }

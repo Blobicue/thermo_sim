@@ -280,6 +280,20 @@ impl ClockCycleEngine {
                     self.stall_cycles_remaining += 41; // 42 total cycles
                     cycle_dynamic_energy += 1.2e-9;
                 }
+                ThermoOpcode::SemanticQuery { dest_reg, intent_id } => {
+                    let sem_id = match intent_id {
+                        8 => crate::dag::semantic::SemanticNodeId::Sem008ComputeBoundMatrixMath,
+                        9 => crate::dag::semantic::SemanticNodeId::Sem009SpatialMemoryPrefetch,
+                        10 => crate::dag::semantic::SemanticNodeId::Sem010DmaPipeliningAndRingBuffers,
+                        11 => crate::dag::semantic::SemanticNodeId::Sem011DynamicVoltageFrequencyScaling,
+                        _ => crate::dag::semantic::SemanticNodeId::Sem001ThermodynamicEntropyFloor,
+                    };
+                    let _res = self.graph_rag.query_semantic_hardware_intent(sem_id)?;
+                    let sem_data = [true; 512];
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(sem_data, Joules(1.0e-15));
+                    self.stall_cycles_remaining += 23; // 24 total cycles
+                    cycle_dynamic_energy += 8.5e-10;
+                }
                 ThermoOpcode::Jnz { reg, .. } => {
                     let _ = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);
                 }

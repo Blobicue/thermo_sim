@@ -168,6 +168,7 @@ pub struct HardwareTopologyGraphRag {
     pub nodes: HashMap<usize, TopologyGraphNode>,
     pub edges: Vec<TopologyGraphEdge>,
     pub physics_dag: PhysicsDag,
+    pub semantic_dag: crate::dag::semantic::SemanticDag,
     pub neural_net: HardwareTopologyNeuralNetwork,
 }
 
@@ -177,6 +178,7 @@ impl Default for HardwareTopologyGraphRag {
             nodes: HashMap::new(),
             edges: Vec::new(),
             physics_dag: PhysicsDag::new(),
+            semantic_dag: crate::dag::semantic::SemanticDag::new(),
             neural_net: HardwareTopologyNeuralNetwork::new(),
         };
         rag.populate_full_pc_topology_graph();
@@ -359,5 +361,34 @@ impl HardwareTopologyGraphRag {
             physical_proof_validity: is_proven,
             recommended_optimization_strategy: strategy,
         })
+    }
+
+    /// Query the Graph RAG Engine using High-Level Semantic Optimization Intent Nodes (Sem001 to Sem011)
+    pub fn query_semantic_hardware_intent(
+        &self,
+        semantic_node_id: crate::dag::semantic::SemanticNodeId,
+    ) -> Result<RagQueryResult, ThermoSimError> {
+        let sem_node = self.semantic_dag.nodes.get(&semantic_node_id).ok_or_else(|| ThermoSimError::DagDependencyViolation {
+            target_node: "SemanticDagIndex".to_string(),
+            missing_prerequisite_node: format!("{:?}", semantic_node_id),
+            reason: "Semantic Node ID not found in Semantic DAG Knowledge Index".to_string(),
+        })?;
+
+        // Map primary physical DAG nodes to topology subsystem IDs
+        let target_subsystem_id = match semantic_node_id {
+            crate::dag::semantic::SemanticNodeId::Sem008ComputeBoundMatrixMath => 20, // AVX-512 / GPU Tensor
+            crate::dag::semantic::SemanticNodeId::Sem009SpatialMemoryPrefetch => 12, // L1 Data Cache
+            crate::dag::semantic::SemanticNodeId::Sem010DmaPipeliningAndRingBuffers => 40, // NVMe / NIC DMA
+            crate::dag::semantic::SemanticNodeId::Sem011DynamicVoltageFrequencyScaling => 52, // PDN
+            _ => 0, // Silicon Physics default
+        };
+
+        let mut rag_res = self.query_hardware_topology(target_subsystem_id, &[])?;
+        rag_res.recommended_optimization_strategy = format!(
+            "SEMANTIC INTENT STRATEGY [{}] ({}) -> Equation: {}. Description: {}. Traversal Path: {:?}",
+            sem_node.title, sem_node.equation, sem_node.description, sem_node.equation, rag_res.optimal_path_nodes
+        );
+
+        Ok(rag_res)
     }
 }

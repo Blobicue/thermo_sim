@@ -170,6 +170,16 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
         &rag_prog,
     )?;
 
+    println!("[LIBRARY_INIT] Seeding Project #007: '007_semantic_hardware_topology_engine' into Agent Library...");
+    let sem_prog = build_semantic_hardware_topology_engine_program();
+    library.register_project(
+        "007_semantic_hardware_topology_engine",
+        "Semantic Hardware Topology & Algorithmic Optimization Engine",
+        "High-Level Algorithmic Semantics & Intent Query Engine over Level 0-5 hardware topology and Semantic DAG.",
+        "Agent_SemanticTopologyTeam",
+        &sem_prog,
+    )?;
+
     Ok(())
 }
 
@@ -240,6 +250,20 @@ fn build_hardware_topology_graph_rag_program() -> ThermoProgram {
             ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: 1, target_subsystem_id: 30 }), // DDR5 Controller
             ThermoInstruction::new(ThermoOpcode::GraphRagQuery { dest_reg: 2, target_subsystem_id: 41 }), // GPU Tensor Core
             ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 3, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    )
+}
+
+fn build_semantic_hardware_topology_engine_program() -> ThermoProgram {
+    ThermoProgram::new(
+        "Semantic Hardware Topology & Algorithmic Optimization Engine",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 0, intent_id: 8 }),  // Sem008: Compute-Bound Matrix Math
+            ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 1, intent_id: 9 }),  // Sem009: Spatial Memory Prefetch
+            ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 2, intent_id: 10 }), // Sem010: Asynchronous DMA Ring Buffer
+            ThermoInstruction::new(ThermoOpcode::SemanticQuery { dest_reg: 3, intent_id: 11 }), // Sem011: DVFS Dynamic Voltage Droop Avoidance
+            ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 4, src1_reg: 0, src2_reg: 1 }),
             ThermoInstruction::new(ThermoOpcode::Halt),
         ],
     )

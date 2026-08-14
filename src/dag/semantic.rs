@@ -25,6 +25,10 @@ pub enum SemanticNodeId {
     Sem005DifferentialStateDiscrimination,
     Sem006CorePackageHeatDissipation,
     Sem007BitSlicedBetaReduction,
+    Sem008ComputeBoundMatrixMath,
+    Sem009SpatialMemoryPrefetch,
+    Sem010DmaPipeliningAndRingBuffers,
+    Sem011DynamicVoltageFrequencyScaling,
 }
 
 #[derive(Debug, Clone)]
@@ -174,14 +178,67 @@ impl SemanticDag {
             SemanticDagNode::new(
                 SemanticNodeId::Sem007BitSlicedBetaReduction,
                 SemanticCategory::ComputabilityAbstractions,
-                "CONCEPT: Universal Bit-Sliced β-Reduction Pipeline",
-                "Redex(T) = (λx.M) N ➔ M[x := N] (Bit-Sliced Parallel)",
-                "High-level λ-calculus reduction executed in parallel across 512-bit ZMM vector slates.",
-                vec![DagNodeId::Compiler501BitSlicePipelineRouter, DagNodeId::Core401CoreModule7800X3D],
-                vec![
-                    SemanticNodeId::Sem005DifferentialStateDiscrimination,
-                    SemanticNodeId::Sem006CorePackageHeatDissipation,
-                ],
+                "CONCEPT: Bit-Sliced Universal λ-Calculus β-Reduction Engine",
+                "(λx.E) M -> E[x := M]",
+                "Maps pure functional computation graphs into parallel bit-slice SIMD execution masks.",
+                vec![DagNodeId::Compiler501BitSlicePipelineRouter, DagNodeId::Alu301VpAlu512],
+                vec![SemanticNodeId::Sem005DifferentialStateDiscrimination],
+            ),
+        );
+
+        // SEM 008: Compute-Bound Matrix Math & SIMD Tensor Semantics
+        self.nodes.insert(
+            SemanticNodeId::Sem008ComputeBoundMatrixMath,
+            SemanticDagNode::new(
+                SemanticNodeId::Sem008ComputeBoundMatrixMath,
+                SemanticCategory::HardwareArchitecture,
+                "CONCEPT: Compute-Bound FP16 Tensor MMA & SIMD Vectorization",
+                "C = A * B + C",
+                "Optimizes compute-bound matrix multiplication using 512-bit AVX-512 FMA and 16x16 GPU Tensor Cores.",
+                vec![DagNodeId::Alu301VpAlu512, DagNodeId::Logic205ZmmRegister512],
+                vec![SemanticNodeId::Sem007BitSlicedBetaReduction],
+            ),
+        );
+
+        // SEM 009: Spatial Memory Prefetch & Non-Temporal Streaming
+        self.nodes.insert(
+            SemanticNodeId::Sem009SpatialMemoryPrefetch,
+            SemanticDagNode::new(
+                SemanticNodeId::Sem009SpatialMemoryPrefetch,
+                SemanticCategory::HardwareArchitecture,
+                "CONCEPT: Spatial Memory Prefetch & Non-Temporal Store Semantics",
+                "Prefetch(Addr + 64B) -> L1 Cache",
+                "Eliminates cache pollution and DDR5 row buffer conflicts via Structure-of-Arrays (SoA) layout.",
+                vec![DagNodeId::Mem302L1DataCache32K, DagNodeId::Mem304L3VCache96M],
+                vec![SemanticNodeId::Sem008ComputeBoundMatrixMath],
+            ),
+        );
+
+        // SEM 010: Asynchronous DMA Pipelining & Ring Buffer Semantics
+        self.nodes.insert(
+            SemanticNodeId::Sem010DmaPipeliningAndRingBuffers,
+            SemanticDagNode::new(
+                SemanticNodeId::Sem010DmaPipeliningAndRingBuffers,
+                SemanticCategory::HardwareArchitecture,
+                "CONCEPT: Asynchronous PCIe NVMe DMA & 10GbE Ring Buffer Pipelining",
+                "DMA_Transfer(NVMe -> Host_DRAM -> GPU_HBM3e)",
+                "Pipelining off-chip I/O transfers across PCH DMI 4.0 and PCIe Gen5 channels to overlap compute and data movement.",
+                vec![DagNodeId::Core401CoreModule7800X3D, DagNodeId::Proc402MultiCoreProcessor7800X3D],
+                vec![SemanticNodeId::Sem009SpatialMemoryPrefetch],
+            ),
+        );
+
+        // SEM 011: Dynamic Voltage/Frequency Scaling & Physics Refusal Avoidance
+        self.nodes.insert(
+            SemanticNodeId::Sem011DynamicVoltageFrequencyScaling,
+            SemanticDagNode::new(
+                SemanticNodeId::Sem011DynamicVoltageFrequencyScaling,
+                SemanticCategory::HardwareArchitecture,
+                "CONCEPT: DVFS Dynamic Voltage Scaling & PDN Droop Avoidance",
+                "V_dd(t) = V_min + ΔV_droop(t)",
+                "Dynamically modulates clock frequencies and voltage supply to operate at peak efficiency without triggering Landauer or PDN brownout refusals.",
+                vec![DagNodeId::Phys006PackageTdpCeiling, DagNodeId::Proc402MultiCoreProcessor7800X3D],
+                vec![SemanticNodeId::Sem006CorePackageHeatDissipation, SemanticNodeId::Sem010DmaPipeliningAndRingBuffers],
             ),
         );
     }

@@ -1,0 +1,11 @@
+{
+  "name": "Semantic Hardware Topology & Algorithmic Optimization Engine",
+  "instructions": [
+    {"op":"SemanticQuery","dest":0,"intent":8},
+    {"op":"SemanticQuery","dest":1,"intent":9},
+    {"op":"SemanticQuery","dest":2,"intent":10},
+    {"op":"SemanticQuery","dest":3,"intent":11},
+    {"op":"GpuMmaFP16","dest":4,"src1":0,"src2":1},
+    {"op":"Halt"}
+  ]
+}

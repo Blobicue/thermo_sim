@@ -101,6 +101,10 @@ impl NativeBinaryExporter {
                     asm.push_str(&format!("    // Hardware Topology Graph RAG & Neural Backprop Query (Subsystem #{})\n", target_subsystem_id));
                     asm.push_str(&format!("    vmovdqu64 0x{:x}(%r13), %zmm{}\n", target_subsystem_id * 64, dest_reg));
                 }
+                ThermoOpcode::SemanticQuery { dest_reg, intent_id } => {
+                    asm.push_str(&format!("    // High-Level Semantic Optimization Intent Query (Intent #{})\n", intent_id));
+                    asm.push_str(&format!("    vmovdqu64 0x{:x}(%r14), %zmm{}\n", intent_id * 64, dest_reg));
+                }
                 ThermoOpcode::Jnz { reg, target_pc } => {
                     asm.push_str(&format!("    vptestmd %zmm{}, %zmm{}, %k1\n", reg, reg));
                     asm.push_str(&format!("    kmovw %k1, %eax\n"));
