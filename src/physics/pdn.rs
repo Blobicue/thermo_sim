@@ -1,7 +1,8 @@
 //! Power Delivery Network (PDN) & Transient Voltage Droop Engine
 //!
 //! Models PCB trace inductance (L = 0.5 nH), decoupling capacitance (C_dec = 10 µF),
-//! current derivative transient (di/dt), and VRM switching voltage sags (Delta V = L * di/dt).
+//! Equivalent Series Resistance (R_esr = 2.5 mΩ), Equivalent Series Inductance (L_esl = 0.1 nH),
+//! current derivative transient (di/dt), and VRM PID loop voltage recovery.
 
 use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
@@ -13,12 +14,18 @@ pub const MIN_OPERATING_VDD_THRESHOLD: f64 = 0.95;
 pub struct PowerDeliveryNetwork {
     /// Nominal supply voltage V_DD (Volts)
     pub nominal_v_dd: Volts,
-    /// PCB power plane trace inductance L (Henries) - e.g. 0.5 nH = 0.5e-9 H
+    /// PCB power plane trace inductance L_trace (Henries) - e.g. 0.5 nH = 0.5e-9 H
     pub trace_inductance: f64,
     /// On-die decoupling capacitance C_dec (Farads) - e.g. 10 µF = 10.0e-6 F
     pub dec_capacitance: f64,
+    /// Capacitor Equivalent Series Resistance R_esr (Ohms) - e.g. 2.5 mΩ
+    pub r_esr: f64,
+    /// Capacitor Equivalent Series Inductance L_esl (Henries) - e.g. 0.1 nH
+    pub l_esl: f64,
     /// Previous cycle current draw (Amperes)
     pub last_current_draw: f64,
+    /// Accumulated charge deficit in decoupling capacitor Q_deficit (Coulombs)
+    pub q_deficit: f64,
 }
 
 impl Default for PowerDeliveryNetwork {
@@ -27,7 +34,10 @@ impl Default for PowerDeliveryNetwork {
             nominal_v_dd: Volts(1.10),
             trace_inductance: 0.5e-9,  // 0.5 nH
             dec_capacitance: 10.0e-6,  // 10 µF
+            r_esr: 0.0025,             // 2.5 mΩ
+            l_esl: 0.1e-9,             // 0.1 nH
             last_current_draw: 5.0,    // 5.0 A baseline current
+            q_deficit: 0.0,
         }
     }
 }
@@ -38,11 +48,15 @@ impl PowerDeliveryNetwork {
             nominal_v_dd,
             trace_inductance: 0.5e-9,
             dec_capacitance: 10.0e-6,
+            r_esr: 0.0025,
+            l_esl: 0.1e-9,
             last_current_draw: 5.0,
+            q_deficit: 0.0,
         }
     }
 
-    /// Evaluate current derivative di/dt and calculate effective transient supply voltage V_effective = V_DD - L * (di/dt)
+    /// Evaluate current derivative di/dt and calculate effective transient supply voltage
+    /// V_effective = V_DD - (I_draw * R_esr + (L_trace + L_esl) * di/dt + Q_deficit / C_dec)
     pub fn evaluate_voltage_droop(
         &mut self,
         new_current_draw: f64,
@@ -52,11 +66,19 @@ impl PowerDeliveryNetwork {
         let di_dt = delta_i / clock_period.0;
         self.last_current_draw = new_current_draw;
 
-        // L * (di/dt) transient voltage droop
-        let l_droop = self.trace_inductance * di_dt;
-        // Decoupling capacitor dampening mitigation
-        let dampening_factor = 0.85;
-        let net_droop_volts = (l_droop * dampening_factor).max(0.0);
+        // Dynamic decoupling capacitor charge depletion
+        self.q_deficit += (delta_i * clock_period.0).max(0.0);
+        // VRM PID loop recovery (tau_vrm = 2.5 µs)
+        let vrm_recovery_rate = 0.05 * (clock_period.0 / 2.5e-6);
+        self.q_deficit = (self.q_deficit * (1.0 - vrm_recovery_rate)).max(0.0);
+
+        // Combined impedance droop: I * R_esr + (L_trace + L_esl) * di/dt + Q_deficit / C_dec
+        let esr_droop = (new_current_draw - 5.0).max(0.0) * self.r_esr;
+        let l_total = self.trace_inductance + self.l_esl;
+        let l_droop = l_total * di_dt;
+        let cap_droop = self.q_deficit / self.dec_capacitance;
+
+        let net_droop_volts = (esr_droop + l_droop + cap_droop).max(0.0);
 
         let v_effective = Volts(self.nominal_v_dd.0 - net_droop_volts);
         let min_threshold = Volts(MIN_OPERATING_VDD_THRESHOLD);

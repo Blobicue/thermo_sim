@@ -476,7 +476,7 @@ mod tests {
         let json = ProofCertificateGenerator::export_to_json(&cert);
 
         assert!(cert.is_physically_proven);
-        assert!(json.contains("THERMO_SIM_PROOF_BY_SIMULATION_V1"));
-        assert!(json.contains("SIG_PHYS_DAG_LEVEL0_100_PERCENT_COMPLIANT"));
+        assert!(json.contains("THERMO_SIM_PROOF_BY_SIMULATION_V2"));
+        assert!(json.contains("HMAC-SHA256:"));
     }
 }

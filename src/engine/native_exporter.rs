@@ -18,8 +18,10 @@ impl NativeBinaryExporter {
         asm.push_str("thermo_program_entry:\n");
         asm.push_str("    push %rbp\n");
         asm.push_str("    mov %rsp, %rbp\n");
-        asm.push_str("    // Read initial RDTSC hardware cycle counter\n");
+        asm.push_str("    // Read initial RDTSC hardware cycle counter with lfence serialization\n");
+        asm.push_str("    lfence\n");
         asm.push_str("    rdtsc\n");
+        asm.push_str("    lfence\n");
         asm.push_str("    shl $32, %rdx\n");
         asm.push_str("    or %rax, %rdx\n");
         asm.push_str("    push %rdx // push start_cycles\n\n");
@@ -40,16 +42,16 @@ impl NativeBinaryExporter {
                     asm.push_str(&format!("    vpord %zmm{}, %zmm{}, %zmm{}\n", src2_reg, src1_reg, dest_reg));
                 }
                 ThermoOpcode::LoadL1 { dest_reg, cache_line_idx } => {
-                    asm.push_str(&format!("    vmovdqa64 {}(%rdi), %zmm{}\n", cache_line_idx * 64, dest_reg));
+                    asm.push_str(&format!("    vmovdqu64 {}(%rdi), %zmm{}\n", cache_line_idx * 64, dest_reg));
                 }
                 ThermoOpcode::LoadL2 { dest_reg, cache_line_idx } => {
-                    asm.push_str(&format!("    vmovdqa64 {}(%rsi), %zmm{}\n", cache_line_idx * 64, dest_reg));
+                    asm.push_str(&format!("    vmovdqu64 {}(%rsi), %zmm{}\n", cache_line_idx * 64, dest_reg));
                 }
                 ThermoOpcode::LoadL3 { dest_reg, cache_line_idx } => {
-                    asm.push_str(&format!("    vmovdqa64 {}(%rdx), %zmm{}\n", cache_line_idx * 64, dest_reg));
+                    asm.push_str(&format!("    vmovdqu64 {}(%rdx), %zmm{}\n", cache_line_idx * 64, dest_reg));
                 }
                 ThermoOpcode::StoreL1 { src_reg, cache_line_idx } => {
-                    asm.push_str(&format!("    vmovdqa64 %zmm{}, {}(%rdi)\n", src_reg, cache_line_idx * 64));
+                    asm.push_str(&format!("    vmovdqu64 %zmm{}, {}(%rdi)\n", src_reg, cache_line_idx * 64));
                 }
                 ThermoOpcode::Jnz { reg, target_pc } => {
                     asm.push_str(&format!("    vptestmd %zmm{}, %zmm{}, %k1\n", reg, reg));
@@ -64,8 +66,10 @@ impl NativeBinaryExporter {
         }
 
         asm.push_str("\n.L_program_end:\n");
-        asm.push_str("    // Read final RDTSC hardware cycle counter\n");
+        asm.push_str("    // Read final RDTSC hardware cycle counter with lfence serialization\n");
+        asm.push_str("    lfence\n");
         asm.push_str("    rdtsc\n");
+        asm.push_str("    lfence\n");
         asm.push_str("    shl $32, %rdx\n");
         asm.push_str("    or %rax, %rdx\n");
         asm.push_str("    pop %rcx // pop start_cycles\n");

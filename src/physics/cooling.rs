@@ -1,7 +1,8 @@
-//! Liquid Cooling, Heatsink Thermal Mass, and Acoustic Noise Engine
+//! Liquid Cooling, Spatial Die Hotspots, Heatsink Thermal Mass, and Acoustic Noise Engine
 //!
-//! Models AIO 360mm Liquid Coolers & Dual-Tower Air Coolers, thermal paste resistance (theta_TIM = 0.15 K/W),
-//! heatsink thermal capacity (C_th = 250 J/K), coolant temperature, fan RPM curves, and acoustic noise (dBA).
+//! Models AIO 360mm Liquid Coolers & Dual-Tower Air Coolers, thermal paste resistance (theta_TIM = 0.12 K/W),
+//! heatsink thermal capacity (C_th = 350 J/K), 2D spatial core hotspot gradients T(x,y), IHS copper heat spreader
+//! thermal mass diffusion delays, coolant temperature, fan RPM curves, and acoustic noise (dBA).
 
 use crate::types::units::*;
 
@@ -12,29 +13,52 @@ pub enum CoolerType {
 }
 
 #[derive(Debug, Clone)]
+pub struct SpatialDieHeatmap {
+    /// 8 physical core temperatures (Kelvin)
+    pub core_temperatures: [Kelvin; 8],
+    /// 3D V-Cache stack temperature (Kelvin)
+    pub vcache_temperature: Kelvin,
+}
+
+impl Default for SpatialDieHeatmap {
+    fn default() -> Self {
+        Self {
+            core_temperatures: [Kelvin(300.15); 8],
+            vcache_temperature: Kelvin(300.15),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct CoolingSystemModel {
     pub kind: CoolerType,
-    /// Heatsink thermal capacity C_th (Joules / Kelvin) - e.g. 250 J/K
+    /// Heatsink thermal capacity C_th (Joules / Kelvin) - e.g. 350 J/K
     pub thermal_capacity: f64,
-    /// Thermal Interface Material (TIM) paste resistance theta_TIM (K/W) - e.g. 0.15 K/W
+    /// Thermal Interface Material (TIM) paste resistance theta_TIM (K/W) - e.g. 0.12 K/W
     pub theta_tim: f64,
-    /// Heatsink to ambient thermal resistance theta_HA (K/W) - e.g. 0.10 K/W
+    /// Heatsink to ambient thermal resistance theta_HA (K/W) - e.g. 0.08 K/W
     pub theta_ha: f64,
     /// Current Heat Sink / Liquid Coolant Temperature (Kelvin)
     pub coolant_temp: Kelvin,
     /// Current Fan Speed (RPM)
     pub fan_rpm: f64,
+    /// 2D Spatial Die Temperature Map
+    pub die_heatmap: SpatialDieHeatmap,
+    /// Integrated Heat Spreader (IHS) copper thermal mass temperature (Kelvin)
+    pub ihs_spreader_temp: Kelvin,
 }
 
 impl Default for CoolingSystemModel {
     fn default() -> Self {
         Self {
             kind: CoolerType::LiquidAio360,
-            thermal_capacity: 350.0, // 350 J/K high liquid thermal capacity
-            theta_tim: 0.12,         // 0.12 K/W premium TIM paste
-            theta_ha: 0.08,          // 0.08 K/W 360mm radiator
+            thermal_capacity: 350.0,
+            theta_tim: 0.12,
+            theta_ha: 0.08,
             coolant_temp: Kelvin(300.15),
-            fan_rpm: 800.0,          // 800 RPM baseline
+            fan_rpm: 800.0,
+            die_heatmap: SpatialDieHeatmap::default(),
+            ihs_spreader_temp: Kelvin(300.15),
         }
     }
 }
@@ -52,17 +76,39 @@ impl CoolingSystemModel {
             theta_ha: 0.14,
             coolant_temp: Kelvin(300.15),
             fan_rpm: 900.0,
+            die_heatmap: SpatialDieHeatmap::default(),
+            ihs_spreader_temp: Kelvin(300.15),
         }
     }
 
-    /// Step thermal mass dynamics forward by dt seconds under dissipated power input
-    pub fn step_thermal_mass(&mut self, dissipated_power: Watts, ambient_temp: Kelvin, dt: Seconds) -> Kelvin {
-        // Power flowing into coolant/heatsink: P_in = (T_junction - T_coolant) / theta_TIM
-        let t_junction = ambient_temp.0 + (dissipated_power.0 * (self.theta_tim + self.theta_ha));
-        
-        // Heat transfer: dT_coolant = (P_dissipated - (T_coolant - T_ambient) / theta_HA) * dt / C_th
+    /// Step thermal mass dynamics forward by dt seconds under 8-core localized power inputs
+    pub fn step_spatial_thermal_mass(
+        &mut self,
+        core_powers: &[Watts; 8],
+        ambient_temp: Kelvin,
+        dt: Seconds,
+    ) -> Kelvin {
+        let mut max_hotspot = ambient_temp.0;
+
+        // 1. Calculate per-core spatial hotspots T_core[i] = T_ihs + P_core[i] * theta_TIM * 8.0
+        for i in 0..8 {
+            let core_p = core_powers[i].0;
+            let t_core = self.ihs_spreader_temp.0 + (core_p * self.theta_tim * 4.0);
+            self.die_heatmap.core_temperatures[i] = Kelvin(t_core);
+            if t_core > max_hotspot {
+                max_hotspot = t_core;
+            }
+        }
+
+        let total_power: f64 = core_powers.iter().map(|p| p.0).sum();
+
+        // 2. Copper IHS Spreader thermal mass delay (tau_ihs = 50 ms)
+        let delta_ihs = ((ambient_temp.0 + total_power * self.theta_tim) - self.ihs_spreader_temp.0) * (dt.0 / 0.05);
+        self.ihs_spreader_temp = Kelvin(self.ihs_spreader_temp.0 + delta_ihs);
+
+        // 3. Coolant heat accumulation
         let heat_dissipated_to_air = (self.coolant_temp.0 - ambient_temp.0) / self.theta_ha;
-        let net_power = dissipated_power.0 - heat_dissipated_to_air;
+        let net_power = total_power - heat_dissipated_to_air;
         let delta_t_coolant = (net_power * dt.0) / self.thermal_capacity;
 
         self.coolant_temp = Kelvin(self.coolant_temp.0 + delta_t_coolant);
@@ -72,12 +118,17 @@ impl CoolingSystemModel {
         let rpm_factor = ((temp_c - 30.0) / 40.0).clamp(0.0, 1.0);
         self.fan_rpm = 800.0 + (1400.0 * rpm_factor);
 
-        Kelvin(t_junction)
+        Kelvin(max_hotspot)
+    }
+
+    /// Step scalar thermal mass dynamics forward by dt seconds under total dissipated power
+    pub fn step_thermal_mass(&mut self, dissipated_power: Watts, ambient_temp: Kelvin, dt: Seconds) -> Kelvin {
+        let core_p = Watts(dissipated_power.0 / 8.0);
+        self.step_spatial_thermal_mass(&[core_p; 8], ambient_temp, dt)
     }
 
     /// Calculate acoustic fan noise output level in dBA
     pub fn acoustic_noise_dba(&self) -> f64 {
-        // Baseline 18 dBA at 800 RPM scaling to 42 dBA at 2200 RPM
         let rpm_ratio = self.fan_rpm / 800.0;
         18.0 + (12.0 * rpm_ratio.log2())
     }

@@ -184,11 +184,28 @@ impl ScalableTransistor {
         Ok(area * a_const * (e_field * e_field) * (-b_const / e_field).exp())
     }
 
-    /// Calculate Total Static Leakage Power Dissipation P_leakage(T) = (I_sub + I_gate) * V_ds (Watts)
+    /// Calculate Poole-Frenkel Trap-Assisted High-Temperature Oxide Leakage Current (Amperes)
+    pub fn calculate_poole_frenkel_leakage_current(&self, v_gs: Volts) -> f64 {
+        let e_field = (v_gs.0.abs() / self.tox.0).max(1.0e4); // V/m
+        let area = self.width.0 * self.length.0;
+        let phi_b = 1.35; // HfO2-silicon trap barrier height (1.35 eV)
+        let q = ELEMENTARY_CHARGE;
+        let k_b = BOLTZMANN_K;
+        let eps_ox = EPSILON_HFO2 * VACUUM_PERMITTIVITY;
+
+        let beta_pf = (q / (std::f64::consts::PI * eps_ox)).sqrt();
+        let pf_exponent = (beta_pf * e_field.sqrt() - phi_b * q) / (k_b * self.temp.0);
+        
+        let i_pf = area * e_field * 1.0e-16 * pf_exponent.exp();
+        i_pf.clamp(0.0, 1.0e-6)
+    }
+
+    /// Calculate Total Static Leakage Power Dissipation P_leakage(T) = (I_sub + I_gate + I_pf) * V_ds (Watts)
     pub fn calculate_static_leakage_power(&self, v_ds: Volts) -> Watts {
         let i_sub = self.calculate_subthreshold_leakage_current(v_ds);
-        let i_gate = self.calculate_gate_tunneling_leakage_current(v_ds).unwrap_or(1.0e-3);
-        Watts((i_sub + i_gate) * v_ds.0)
+        let i_gate = self.calculate_gate_tunneling_leakage_current(v_ds).unwrap_or(1.0e-4);
+        let i_pf = self.calculate_poole_frenkel_leakage_current(v_ds);
+        Watts((i_sub + i_gate + i_pf) * v_ds.0)
     }
 
     /// Dynamically update junction temperature based on dissipated power and thermal resistance theta_ja (K/W)

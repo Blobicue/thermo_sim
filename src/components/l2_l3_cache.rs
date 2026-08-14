@@ -20,9 +20,19 @@ pub const L2_ACCESS_LATENCY_CYCLES: f64 = 12.0;
 /// L3 3D V-Cache Access Latency in Clock Cycles (44 Cycles)
 pub const L3_ACCESS_LATENCY_CYCLES: f64 = 44.0;
 
+/// MESI Cache Coherence Protocol State
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MesiState {
+    Modified,
+    Exclusive,
+    Shared,
+    Invalid,
+}
+
 #[derive(Debug, Clone)]
 pub struct L2Cache1M {
     pub line_valid: Vec<bool>,
+    pub mesi_states: Vec<MesiState>,
     pub storage: HashMap<usize, [bool; 512]>,
 }
 
@@ -30,6 +40,7 @@ impl Default for L2Cache1M {
     fn default() -> Self {
         Self {
             line_valid: vec![false; L2_CACHE_LINE_COUNT],
+            mesi_states: vec![MesiState::Invalid; L2_CACHE_LINE_COUNT],
             storage: HashMap::new(),
         }
     }

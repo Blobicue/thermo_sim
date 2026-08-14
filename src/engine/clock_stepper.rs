@@ -38,6 +38,10 @@ pub struct ClockCycleEngine {
     pub pc: usize,
     pub stall_cycles_remaining: u64,
     pub current_instruction: Option<ThermoInstruction>,
+    /// Per-core clock tree skew (picoseconds) - e.g. 15 ps
+    pub clock_skew_ps: f64,
+    /// Clock phase jitter noise (picoseconds) - e.g. 2.5 ps
+    pub phase_jitter_ps: f64,
 }
 
 impl Default for ClockCycleEngine {
@@ -49,6 +53,8 @@ impl Default for ClockCycleEngine {
             pc: 0,
             stall_cycles_remaining: 0,
             current_instruction: None,
+            clock_skew_ps: 15.0,
+            phase_jitter_ps: 2.5,
         }
     }
 }
