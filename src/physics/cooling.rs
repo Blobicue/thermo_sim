@@ -126,7 +126,7 @@ impl CoolingSystemModel {
         // 4. Coolant heat accumulation from IHS heat transfer
         let heat_transferred_from_ihs = (self.ihs_spreader_temp.0 - self.coolant_temp.0) / self.theta_ihs_coolant;
         let heat_dissipated_to_air = (self.coolant_temp.0 - ambient_temp.0) / self.theta_ha;
-        let net_heat_rate = heat_transferred_from_ihs - heat_dissipated_to_air;
+        let _net_heat_rate = heat_transferred_from_ihs - heat_dissipated_to_air;
         let net_power = total_power - heat_dissipated_to_air;
         let delta_t_coolant = (net_power * dt.0) / self.thermal_capacity;
 

@@ -284,7 +284,7 @@ impl ClockCycleEngine {
                 _ => false,
             };
 
-            let mut latency = instr.execution_latency_cycles_with_mispredict(is_branch_mispredicted) + raw_stall_cycles;
+            let latency = instr.execution_latency_cycles_with_mispredict(is_branch_mispredicted) + raw_stall_cycles;
 
             // Shift pipeline write window
             let next_dest = match &instr.opcode {
