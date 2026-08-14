@@ -13,3 +13,4 @@ pub mod reversible_jit;
 pub mod aging_remapper;
 pub mod silicon_morphogenesis;
 pub mod thermo_complexity;
+pub mod theorem_tree;

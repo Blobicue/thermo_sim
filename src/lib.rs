@@ -965,4 +965,202 @@ mod tests {
         assert!(m_np.total_erased_bits >= (1 << 20));
         assert!(m_np.total_dissipated_energy_joules > m_p.total_dissipated_energy_joules);
     }
+
+    #[test]
+    fn test_theorem_tree_automatic_wiring_and_frontier() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // Check Axiom is proven
+        assert_eq!(tree.nodes.get("AXIOM_THERMO_COMPUTABILITY").unwrap().status, TheoremStatus::UnlockedProven);
+
+        // Check T01 and T02 are FrontierReady (since Axiom is proven)
+        assert_eq!(tree.nodes.get("T01_THERMO_JIT").unwrap().status, TheoremStatus::FrontierReady);
+        assert_eq!(tree.nodes.get("T02_PHYSICAL_REFUSAL").unwrap().status, TheoremStatus::FrontierReady);
+
+        // Check T04 is Locked because T01 is not yet proven
+        assert_eq!(tree.nodes.get("T04_CONTINUOUS_MANIFOLD").unwrap().status, TheoremStatus::Locked);
+    }
+
+    #[test]
+    fn test_theorem_tree_prerequisite_enforcement() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // Attempting to unlock T04 directly must fail with physical constraint violation
+        let res = tree.mechanically_unlock("T04_CONTINUOUS_MANIFOLD", || Ok((10, 1.0e-9)));
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_theorem_tree_mechanical_unlock_and_emergent_horizons() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // 1. Unlock T01
+        let r1 = tree.mechanically_unlock("T01_THERMO_JIT", || Ok((51, 9.06e-10))).unwrap();
+        assert!(!r1.is_empty());
+        assert_eq!(tree.nodes.get("T01_THERMO_JIT").unwrap().status, TheoremStatus::UnlockedProven);
+
+        // Now T04 must be promoted to FrontierReady
+        assert_eq!(tree.nodes.get("T04_CONTINUOUS_MANIFOLD").unwrap().status, TheoremStatus::FrontierReady);
+
+        // 2. Unlock remaining chain
+        let _ = tree.mechanically_unlock("T02_PHYSICAL_REFUSAL", || Ok((1, 1.0e-12))).unwrap();
+        let _ = tree.mechanically_unlock("T03_SWARM_CONVERGENCE", || Ok((26, 1.0e-10))).unwrap();
+        let _ = tree.mechanically_unlock("T04_CONTINUOUS_MANIFOLD", || Ok((31, 8.55e-10))).unwrap();
+        let _ = tree.mechanically_unlock("T05_SEMANTIC_HOMOMORPHISM", || Ok((124, 3.81e-9))).unwrap();
+        let _ = tree.mechanically_unlock("T06_NUMA_CXL_PARTITION", || Ok((695, 6.20e-8))).unwrap();
+        let _ = tree.mechanically_unlock("T07_SUB_LANDAUER_REVERSIBLE", || Ok((17, 1.38e-11))).unwrap();
+        let _ = tree.mechanically_unlock("T08_SILICON_SELF_HEALING", || Ok((7, 4.79e-12))).unwrap();
+        let _ = tree.mechanically_unlock("T09_DISTRIBUTED_CXL_COHERENCE", || Ok((317, 1.28e-7))).unwrap();
+        let _ = tree.mechanically_unlock("T10_SILICON_MORPHOGENESIS", || Ok((89, 3.35e-9))).unwrap();
+        let _ = tree.mechanically_unlock("T11_THERMO_COMPLEXITY", || Ok((37, 1.01e-8))).unwrap();
+
+        // 3. Verify that emergent horizons were automatically synthesized with EmergentHorizon status!
+        let h06 = tree.nodes.get("H06_SUB_LANDAUER_AUTOTUNER").unwrap();
+        assert_eq!(h06.status, TheoremStatus::EmergentHorizon);
+        let h07 = tree.nodes.get("H07_CLUSTER_SCALE_MORPHOGENESIS").unwrap();
+        assert_eq!(h07.status, TheoremStatus::EmergentHorizon);
+
+        // 4. Test staging an emergent horizon to FrontierReady
+        tree.stage_emergent_horizon("H06_SUB_LANDAUER_AUTOTUNER").unwrap();
+        assert_eq!(tree.nodes.get("H06_SUB_LANDAUER_AUTOTUNER").unwrap().status, TheoremStatus::FrontierReady);
+
+        // 5. Verify ASCII render and Mermaid export
+        let ascii_tree = tree.render_ascii_tree();
+        assert!(ascii_tree.contains("TIER 3: FORMAL LEAN 4"));
+        assert!(ascii_tree.contains("H06_SUB_LANDAUER_AUTOTUNER"));
+
+        let mermaid = tree.export_mermaid();
+        assert!(mermaid.contains("graph TD"));
+        assert!(mermaid.contains("T01_THERMO_JIT"));
+    }
+
+    #[test]
+    fn test_theorem_tree_cycle_prevention() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // Node A requires cap_b and produces cap_a
+        let node_a = TheoremNode::new("NODE_A", "Node A", TheoremTier::Tier1Microarchitecture, &["cap_b"], &["cap_a"], "A statement");
+        tree.add_theorem(node_a);
+
+        // Node B requires cap_a and produces cap_b
+        let node_b = TheoremNode::new("NODE_B", "Node B", TheoremTier::Tier1Microarchitecture, &["cap_a"], &["cap_b"], "B statement");
+        tree.add_theorem(node_b);
+
+        // Cycle check: has_path(NODE_A, NODE_A) must be true, but no circular loop NODE_A -> NODE_B -> NODE_A
+        let a_prereqs = &tree.nodes.get("NODE_A").unwrap().prerequisites;
+        let b_prereqs = &tree.nodes.get("NODE_B").unwrap().prerequisites;
+
+        // One of them can depend on the other, but both cannot mutually depend on each other (no 2-cycle)
+        assert!(!(a_prereqs.contains(&"NODE_B".to_string()) && b_prereqs.contains(&"NODE_A".to_string())));
+    }
+
+    #[test]
+    fn test_theorem_tree_root_node_promotion() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // Standalone root node with 0 required capabilities
+        let root = TheoremNode::new("CUSTOM_ROOT_AXIOM", "Custom Root", TheoremTier::Tier0Axiomatic, &[], &["custom_cap"], "Root statement");
+        tree.add_theorem(root);
+
+        // Must be immediately FrontierReady because it has 0 unmet prerequisites
+        assert_eq!(tree.nodes.get("CUSTOM_ROOT_AXIOM").unwrap().status, TheoremStatus::FrontierReady);
+    }
+
+    #[test]
+    fn test_theorem_tree_receipt_immutability() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // 1. Initial unlock
+        let receipt1 = tree.mechanically_unlock("T01_THERMO_JIT", || Ok((51, 9.06e-10))).unwrap();
+
+        // 2. Second unlock attempt on same node must return the original receipt without running second closure
+        let receipt2 = tree.mechanically_unlock("T01_THERMO_JIT", || {
+            panic!("Should not be called for already proven theorem");
+        }).unwrap();
+
+        assert_eq!(receipt1, receipt2);
+        assert_eq!(tree.nodes.get("T01_THERMO_JIT").unwrap().cycles_tested, 51);
+    }
+
+    #[test]
+    fn test_theorem_tree_transitive_cycle_prevention_3_nodes() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // Node A -> produces cap_a
+        let node_a = TheoremNode::new("NODE_A", "Node A", TheoremTier::Tier1Microarchitecture, &[], &["cap_a"], "A");
+        tree.add_theorem(node_a);
+
+        // Node B -> requires cap_a, produces cap_b
+        let node_b = TheoremNode::new("NODE_B", "Node B", TheoremTier::Tier1Microarchitecture, &["cap_a"], &["cap_b"], "B");
+        tree.add_theorem(node_b);
+
+        // Node C -> requires cap_b, produces cap_c
+        let node_c = TheoremNode::new("NODE_C", "Node C", TheoremTier::Tier1Microarchitecture, &["cap_b"], &["cap_c"], "C");
+        tree.add_theorem(node_c);
+
+        // Positive check: linear forward chain A -> B -> C established
+        assert!(tree.nodes.get("NODE_B").unwrap().prerequisites.contains(&"NODE_A".to_string()));
+        assert!(tree.nodes.get("NODE_C").unwrap().prerequisites.contains(&"NODE_B".to_string()));
+
+        // Now mutate Node A to require cap_c (which would create A -> B -> C -> A cycle)
+        let mut cyclic_a = tree.nodes.get("NODE_A").unwrap().clone();
+        cyclic_a.required_capabilities.push("cap_c".to_string());
+        tree.add_theorem(cyclic_a);
+
+        // Assert that cyclic edge C -> A was rejected/rolled back
+        assert!(!tree.nodes.get("NODE_A").unwrap().prerequisites.contains(&"NODE_C".to_string()));
+        // Assert that tree remains strictly acyclic via Kahn's algorithm
+        assert!(tree.is_acyclic());
+    }
+
+    #[test]
+    fn test_theorem_tree_horizon_staging_prerequisite_gating() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // Synthesize an emergent horizon node manually with unproven prerequisites
+        let horizon_node = TheoremNode::new(
+            "H_SPECULATIVE_LOCKED",
+            "Speculative Horizon",
+            TheoremTier::Tier3FormalSynthesis,
+            &["unmet_nonexistent_capability"],
+            &["future_capability"],
+            "Speculative",
+        );
+        tree.add_theorem(horizon_node);
+        if let Some(n) = tree.nodes.get_mut("H_SPECULATIVE_LOCKED") {
+            n.status = TheoremStatus::EmergentHorizon;
+            n.prerequisites.push("T01_THERMO_JIT".to_string()); // T01 is not yet proven
+        }
+
+        // 1. Negative assertion: Staging must fail because T01 is not yet UnlockedProven
+        let res = tree.stage_emergent_horizon("H_SPECULATIVE_LOCKED");
+        assert!(res.is_err());
+        assert_eq!(tree.nodes.get("H_SPECULATIVE_LOCKED").unwrap().status, TheoremStatus::EmergentHorizon);
+
+        // 2. Unlock prerequisite T01
+        let _ = tree.mechanically_unlock("T01_THERMO_JIT", || Ok((51, 9.06e-10))).unwrap();
+
+        // 3. Positive assertion: Staging must now succeed and transition to FrontierReady
+        let res_ok = tree.stage_emergent_horizon("H_SPECULATIVE_LOCKED");
+        assert!(res_ok.is_ok());
+        assert_eq!(tree.nodes.get("H_SPECULATIVE_LOCKED").unwrap().status, TheoremStatus::FrontierReady);
+    }
 }
+
+
