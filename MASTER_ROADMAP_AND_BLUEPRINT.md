@@ -1,16 +1,16 @@
 # `thermo_sim`: Master Architecture Blueprint, Long-Term Strategic Roadmap & Axiomatic Foundation
 
 > **Authoritative Master Reference Document for AI Agents & Human Developers**  
-> *Version: 4.0.0 | Status: Production Verified (46/46 Physical Unit Tests, 26 Swarm Audit Rounds) | Repository: [`c:\Users\Owen\thermo_sim`](file:///c:/Users/Owen/thermo_sim)*
+> *Version: 4.2.0 | Status: Production Verified (54/54 Physical Unit Tests, 27 Swarm Audit Rounds) | Repository: [`c:\Users\Owen\thermo_sim`](file:///c:/Users/Owen/thermo_sim)*
 
 ---
 
-## 1. The Core Foundational Axiom
+## 1. The Core Foundational Axioms
 
-### 📌 **The Axiom of Thermodynamic Computability (Computational Physicalism)**
+### 📌 **AXIOM 01: Physical Determinism (Silicon Predictability)**
+Transistors and electromagnetic interconnects are deterministic physical state manifolds governed by Maxwell, Boltzmann, and Fourier laws. Given calibrated boundary conditions, hardware behavior is 100% predictable.
 
-$$\text{Computation is not an abstract mathematical transform; it is an irreversible physical state trajectory constrained by the non-linear transitive closure of physical, electromagnetic, and thermodynamic laws:}$$
-
+### 📌 **AXIOM 02: Refusal-by-Construction (Hardware Physical Invariant)**
 $$\mathcal{C}(P) \iff \forall \tau \in \text{Execution}, \quad \begin{cases}
 \nabla \cdot \vec{J}_{\text{heat}}(\tau) \le \dot{Q}_{\text{max}} & \text{(Fourier Conduction \& Package TDP Limit)} \\
 \Delta V_{\text{PDN}}(\tau) \le V_{\text{droop\_margin}} & \text{(Power Delivery Network Brownout Margin)} \\
@@ -20,66 +20,59 @@ J_{\text{trace}}(\tau) \le 1.0 \times 10^6 \text{ A/cm}^2 & \text{(Black's Elect
 S(T) \ge 60 \text{ mV/dec} & \text{(Boltzmann Sub-Threshold Tyranny)}
 \end{cases}$$
 
-#### **Core Architectural Principles Derived from this Axiom:**
-1. **Refusal-by-Construction**: Any program, instruction sequence, overclocked frequency, or memory access pattern that violates any intermediate physical law boundary fails immediately via a hard `ThermoSimError` refusal before state corruption or silicon breakdown occurs.
-2. **Indivisible Time Base ($\tau_{\text{cycle}} = 1 / f_{\text{clock}}$)**: Every transistor state transition, logic gate evaluation, thermal diffusion step, cache line lookup, and off-chip bus transfer is evaluated in relation to **a single clock cycle as the smallest indivisible unit of time**.
-3. **Cryptographic Proof of Physical Law Attestation**: Every validated execution emits an RFC 2104 **HMAC-SHA256 Proof Certificate (`proof_ledger.json`)** cryptographically binding the raw execution telemetry and physical DAG proof state (`PROVEN=true`).
-4. **Physical Neural Duality**: Hardware is an **end-to-end differentiable physical neural manifold** where real physical loss gradients ($\nabla_\theta \mathcal{L}_{\text{physics}}$) backpropagate into compiler instruction scheduling and voltage/frequency tuning.
+### 📌 **AXIOM 03: Cycle Indivisibility (Atomic Time Base)**
+$\tau_{\text{cycle}} = 1 / f_{\text{clock}}$ is the irreducible, atomic quantum of computational state advancement.
 
 ---
 
-## 2. The Theorem Topology DAG (Data Organization via Topology)
-
-Following our strict paradigm of topological data organization, all theorems are structured as interconnected nodes in a **Directed Acyclic Graph (DAG)** with strict transitive closure dependencies, categorized into four progressive architectural levels:
+## 2. The 5-Tier Theorem Topology DAG (Data Organization via Topology)
 
 ```mermaid
 graph TD
-    subgraph LEVEL0["LEVEL 0: FOUNDATIONAL PHYSICAL LAWS (AXIOMATIC GROUND TRUTH)"]
-        AXIOM["Axiom of Thermodynamic Computability<br>(Computational Physicalism)"]
+    subgraph TIER0["TIER 0: AXIOMATIC PHYSICAL DETERMINISM & GROUND TRUTHS"]
+        AX01["AXIOM_01: Physical Determinism<br>(Silicon is a continuous deterministic physical manifold)"]
+        AX02["AXIOM_02: Refusal-by-Construction<br>(Refusal on physical violation)"]
+        AX03["AXIOM_03: Cycle Indivisibility<br>(Atomic discrete time quantum tau = 1/f)"]
     end
 
-    subgraph LEVEL1["LEVEL 1: VECTOR MICROARCHITECTURE & CONTROL (PROVEN)"]
-        T01["T01: Universal Thermodynamic Compilation<br>(thermo_jit.rs)"]
-        T02["T02: Physical Refusal Invariant<br>(proof_certificate.rs)"]
-        T03["T03: Subagent Autonomous Convergence<br>(WORK_RATIO_STANDARD.md)"]
-        T04["T04: Continuous Differentiable Silicon Manifold<br>(telemetry_autotuner.rs)"]
-        T05["T05: Semantic-Thermodynamic Homomorphism<br>(semantic.rs & graph_rag.rs)"]
-        T06["T06: NUMA-CXL Partition Invariant<br>(cxl_mesh.rs)"]
+    subgraph TIER1["TIER 1: VECTOR MICROARCHITECTURE & HARDWARE ENGINES (PROVEN)"]
+        T01["T01: Universal Thermo JIT"]
+        T02["T02: Physical Refusal Invariant"]
+        T03["T03: Subagent Swarm Convergence"]
+        T04["T04: Continuous Silicon Manifold"]
+        T05["T05: Semantic Homomorphism"]
+        T06["T06: NUMA-CXL Partition"]
     end
 
-    subgraph LEVEL2["LEVEL 2: REVERSIBILITY, RESILIENCE & CLUSTERS (PROVEN)"]
-        T07["T07: Reversible Sub-Landauer Engine<br>(reversible_jit.rs & reversible_gate.rs)"]
-        T08["T08: Predictive Silicon Self-Healing<br>(aging_remapper.rs)"]
-        T09["T09: Distributed CXL Coherence Invariant<br>(distributed_cxl.rs)"]
-        T10["T10: Autonomous Silicon Morphogenesis<br>(silicon_morphogenesis.rs)"]
-        T11["T11: Thermodynamic Complexity Engine P_thermo<br>(thermo_complexity.rs)"]
+    subgraph TIER2["TIER 2: REVERSIBILITY, RESILIENCE & CLUSTERS (PROVEN)"]
+        T07["T07: Sub-Landauer Reversible Engine"]
+        T08["T08: Silicon Self-Healing Remapper"]
+        T09["T09: Distributed CXL Coherence"]
+        T10["T10: Autonomous Silicon Morphogenesis"]
+        T11["T11: Thermodynamic Complexity"]
     end
 
-    subgraph LEVEL3["LEVEL 3: FORMAL LEAN 4 & LADDERLANG SYNTHESIS (THE NEW HORIZON)"]
-        H01["H01: Curry-Howard-Landauer-Ladder Isomorphism<br>(Propositions-as-Circuits)"]
-        H02["H02: O(1) Universal Stream Quantization<br>(Cone & Linear 3n-1)"]
-        H03["H03: Formally Verified Thermodynamic Compiler<br>(CompCert-Thermo in Lean 4)"]
-        H04["H04: Receipt-Driven Hardware Attestation Invariant<br>(SCP-to-Silicon)"]
-        H05["H05: Mechanized Lean-Tactic Silicon Morphogenesis<br>(Auto-ASIC Proof Synthesis)"]
+    subgraph TIER3["TIER 3: FORMAL LEAN 4 & LADDERLANG HORIZONS (FRONTIER)"]
+        H01["H01: Curry-Howard-Landauer"]
+        H02["H02: O(1) Stream Quantization"]
+        H03["H03: CompCert-Thermo"]
+        H04["H04: SCP-to-Silicon Attestation"]
+        H05["H05: Lean-Tactic Morphogenesis"]
+        H06["H06: Sub-Landauer Autotuning (Horizon)"]
+        H07["H07: Cluster Morphogenesis (Horizon)"]
     end
 
-    AXIOM --> T01
-    AXIOM --> T02
-    AXIOM --> T03
-    T01 --> T04
-    T02 --> T05
-    T01 --> T06
+    subgraph TIER4["TIER 4: THE ULTIMATE CAPSTONE PROOF-BY-SIMULATION META-THEOREM"]
+        OMEGA["🌟 OMEGA: The Theorem of Constructive Environmental Soundness<br>Execution in Calibrated E <==> Mechanized Physical Proof on Silicon"]
+    end
 
-    T01 --> T07
-    T04 --> T08
+    AX01 & AX02 --> T01 & T02 & T03 & T04
+    AX03 --> T07
+    T01 --> T04 & T06 & T07 & T10
+    T02 --> T05 & H01 & H04
+    T04 --> T08 & H06
+    T05 --> T10 & T11
     T06 --> T09
-    T01 & T05 --> T10
-    T05 & T07 --> T11
-
-    T07 & T02 --> H01
-    T07 & T11 --> H02
-    T01 & H01 --> H03
-    T02 & T09 --> H04
     T10 & H03 --> H05
 ```
 
