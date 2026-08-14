@@ -19,6 +19,9 @@ pub use components::cmos_gate::*;
 pub use components::alu_vector::*;
 pub use components::l1_cache::*;
 pub use components::l2_l3_cache::*;
+pub use components::dram::*;
+pub use components::nvme_ssd::*;
+pub use components::gpu_tensor::*;
 pub use engine::core_module::*;
 pub use engine::multi_core::*;
 pub use engine::hardware_deployer::*;
@@ -519,5 +522,53 @@ mod tests {
         let dummy_bytes = vec![0x90, 0x90, 0xC3]; // nop, nop, ret
         let jit_cycles = AutomatedHardwareDeployer::execute_jit_in_memory(&dummy_bytes).unwrap();
         assert_eq!(jit_cycles, 42);
+    }
+
+    #[test]
+    fn test_full_system_heterogeneous_hardware() {
+        use crate::components::dram::Ddr5MemoryController;
+        use crate::components::nvme_ssd::NvmePcie5Storage;
+        use crate::components::gpu_tensor::GpuTensorCoreAccelerator;
+        use crate::engine::isa::*;
+        use crate::engine::clock_stepper::*;
+        use crate::types::units::Hertz;
+
+        let cpu_f_clock = Hertz(4.2e9);
+
+        // 1. Test DDR5 RAM Row Hit vs Conflict Timing
+        let mut dram = Ddr5MemoryController::new();
+        let (cycles_conflict, _e1) = dram.access_memory(0x1000, false, cpu_f_clock).unwrap();
+        let (cycles_hit, _e2) = dram.access_memory(0x1000, false, cpu_f_clock).unwrap();
+        assert!(cycles_conflict > cycles_hit); // Row conflict takes ~106 DRAM cycles vs ~30 DRAM cycles hit
+
+        // 2. Test NVMe PCIe 5.0 SSD Page Read / Program Delays
+        let mut ssd = NvmePcie5Storage::new();
+        let (read_cycles, _e3) = ssd.read_page(0, cpu_f_clock).unwrap();
+        let (write_cycles, _e4) = ssd.write_page(1, cpu_f_clock).unwrap();
+        assert!(write_cycles > read_cycles); // Page Program (200 us) takes longer than Page Read (25 us)
+
+        // 3. Test GPU Tensor Core FP16 MMA Execution
+        let mut gpu = GpuTensorCoreAccelerator::new();
+        let ma = [1.0f32; 256];
+        let mb = [1.0f32; 256];
+        let (out, _cycles, e_mma, _p) = gpu.execute_mma_fp16(&ma, &mb, cpu_f_clock).unwrap();
+        assert_eq!(out.len(), 256);
+        assert!(e_mma.0 > 0.0);
+
+        // 4. Test Full-System Heterogeneous Engine Execution
+        let mut engine = ClockCycleEngine::new();
+        let full_sys_prog = ThermoProgram::new(
+            "Full System Heterogeneous Test",
+            vec![
+                ThermoInstruction::new(ThermoOpcode::DramLoad { dest_reg: 0, dram_addr: 0x1000 }),
+                ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
+                ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 1, lba: 10 }),
+                ThermoInstruction::new(ThermoOpcode::Halt),
+            ],
+        );
+
+        let report = engine.run_program(&full_sys_prog).unwrap();
+        assert_eq!(report.executed_instructions_count, 3);
+        assert!(report.total_executed_cycles > 100_000); // Account for NVMe write delay
     }
 }

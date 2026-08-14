@@ -33,16 +33,15 @@ pub struct ExecutionReport {
 #[derive(Debug, Clone)]
 pub struct ClockCycleEngine {
     pub processor: MultiCoreProcessor7800X3D,
+    pub dram: crate::components::dram::Ddr5MemoryController,
+    pub nvme: crate::components::nvme_ssd::NvmePcie5Storage,
+    pub gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator,
     pub current_cycle: u64,
     pub current_time: Seconds,
     pub pc: usize,
     pub stall_cycles_remaining: u64,
     pub current_instruction: Option<ThermoInstruction>,
-    /// Per-core clock tree skew (picoseconds) - e.g. 15 ps
-    pub clock_skew_ps: f64,
-    /// Clock phase jitter noise (picoseconds) - e.g. 2.5 ps
-    pub phase_jitter_ps: f64,
-    /// Dynamic 2-bit saturating counter branch target buffer (BTB): Map<PC, State (00..11)>
+    pub pipeline_write_window: [Option<usize>; 3], // RAW hazard window: [EX, MEM, WB]
     pub branch_predictor_2bit: std::collections::HashMap<usize, u8>,
 }
 
@@ -50,13 +49,15 @@ impl Default for ClockCycleEngine {
     fn default() -> Self {
         Self {
             processor: MultiCoreProcessor7800X3D::new(),
+            dram: crate::components::dram::Ddr5MemoryController::new(),
+            nvme: crate::components::nvme_ssd::NvmePcie5Storage::new(),
+            gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator::new(),
             current_cycle: 0,
             current_time: Seconds(0.0),
             pc: 0,
             stall_cycles_remaining: 0,
             current_instruction: None,
-            clock_skew_ps: 15.0,
-            phase_jitter_ps: 2.5,
+            pipeline_write_window: [None, None, None],
             branch_predictor_2bit: std::collections::HashMap::new(),
         }
     }
@@ -185,6 +186,33 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].memory.l1.write_line(cache_line_idx, data, Joules(1.0e-15));
                     self.processor.broadcast_invalidation(0, cache_line_idx);
                     cycle_dynamic_energy += 1.0e-15;
+                }
+                ThermoOpcode::DramLoad { dest_reg: _, dram_addr } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (_cycles, e_dyn) = self.dram.access_memory(dram_addr, false, f_clock)?;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::DramStore { src_reg: _, dram_addr } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (_cycles, e_dyn) = self.dram.access_memory(dram_addr, true, f_clock)?;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::NvmeRead { dest_reg: _, lba } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (_cycles, e_dyn) = self.nvme.read_page(lba, f_clock)?;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::NvmeWrite { src_reg: _, lba } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (_cycles, e_dyn) = self.nvme.write_page(lba, f_clock)?;
+                    cycle_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::GpuMmaFP16 { dest_reg: _, src1_reg: _, src2_reg: _ } => {
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let ma = [1.0f32; 256];
+                    let mb = [1.0f32; 256];
+                    let (_out, _cycles, e_dyn, _p) = self.gpu.execute_mma_fp16(&ma, &mb, f_clock)?;
+                    cycle_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
                     let _ = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);

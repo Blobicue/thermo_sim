@@ -152,6 +152,26 @@ fn seed_initial_projects_if_empty(library: &ProjectLibraryManager) -> Result<(),
         &crypto_prog,
     )?;
 
+    println!("[LIBRARY_INIT] Seeding Project #004: '004_full_system_ai_pipeline' into Agent Library...");
+    let full_sys_prog = ThermoProgram::new(
+        "Full-System Heterogeneous AI Pipeline (CPU + GPU + DRAM + NVMe)",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::NvmeRead { dest_reg: 0, lba: 100 }),
+            ThermoInstruction::new(ThermoOpcode::DramLoad { dest_reg: 1, dram_addr: 0x1000 }),
+            ThermoInstruction::new(ThermoOpcode::GpuMmaFP16 { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
+            ThermoInstruction::new(ThermoOpcode::DramStore { src_reg: 2, dram_addr: 0x2000 }),
+            ThermoInstruction::new(ThermoOpcode::NvmeWrite { src_reg: 2, lba: 200 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    );
+    library.register_project(
+        "004_full_system_ai_pipeline",
+        "Full-System AI Pipeline",
+        "Heterogeneous AI pipeline spanning NVMe PCIe 5.0 SSD, DDR5 RAM, CPU vector preprocessing, and GPU Tensor Cores.",
+        "Agent_HeteroLab",
+        &full_sys_prog,
+    )?;
+
     Ok(())
 }
 

@@ -1,4 +1,4 @@
-// ThermoSim Native AVX-512 Assembly Export for '512-Bit Systolic Matrix ALU'
+// ThermoSim Native AVX-512 Assembly Export for 'Full-System Heterogeneous AI Pipeline (CPU + GPU + DRAM + NVMe)'
 // Target Architecture: x86_64-unknown-linux-gnu (AVX-512F / AVX-512BW)
 .global thermo_program_entry
 .type thermo_program_entry, @function
@@ -14,14 +14,19 @@ thermo_program_entry:
     push %rdx // push start_cycles
 
   .L_instr_0:
-    vmovdqu64 0(%rdi), %zmm0
+    // NVMe PCIe 5.0 x4 Read LBA 100
+    vmovdqu64 0x64000(%r9), %zmm0
   .L_instr_1:
-    vmovdqu64 64(%rdi), %zmm1
+    mov 0x1000(%r8), %zmm1
   .L_instr_2:
-    vpandd %zmm1, %zmm0, %zmm2
+    // GPU Tensor Core 16x16 FP16 MMA
+    vfmadd231ps %zmm1, %zmm0, %zmm2
   .L_instr_3:
-    vmovdqu64 %zmm2, 128(%rdi)
+    mov %zmm2, 0x2000(%r8)
   .L_instr_4:
+    // NVMe PCIe 5.0 x4 Write LBA 200
+    vmovdqu64 %zmm2, 0xc8000(%r9)
+  .L_instr_5:
     jmp .L_program_end
 
 .L_program_end:

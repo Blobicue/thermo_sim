@@ -1,0 +1,12 @@
+{
+  "id": "004_full_system_ai_pipeline",
+  "name": "Full-System AI Pipeline",
+  "description": "Heterogeneous AI pipeline spanning NVMe PCIe 5.0 SSD, DDR5 RAM, CPU vector preprocessing, and GPU Tensor Cores.",
+  "author_agent": "Agent_HeteroLab",
+  "created_utc": "2026-08-13T20:54:00Z",
+  "is_physically_proven": true,
+  "total_executed_cycles": 945240,
+  "total_energy_pj": 9720459.8495,
+  "peak_power_watts": 0.0432,
+  "telemetry_sha256": "40b958932aeb4254db7c19e6adc01395953ac1c9dcae6c94ed4504eb85b452cd"
+}

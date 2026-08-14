@@ -29,6 +29,16 @@ pub enum ThermoOpcode {
     LoadL3 { dest_reg: usize, cache_line_idx: usize },
     /// Write 512-bit register payload into L1 Cache line (4 cycles)
     StoreL1 { src_reg: usize, cache_line_idx: usize },
+    /// Read 64-byte line from off-chip DDR5 RAM (106 cycles on row conflict)
+    DramLoad { dest_reg: usize, dram_addr: usize },
+    /// Write 64-byte payload to off-chip DDR5 RAM (106 cycles on row conflict)
+    DramStore { src_reg: usize, dram_addr: usize },
+    /// Read 4KB page from NVMe PCIe 5.0 SSD (105,000 CPU cycles / 25 us)
+    NvmeRead { dest_reg: usize, lba: usize },
+    /// Write 4KB page to NVMe PCIe 5.0 SSD (840,000 CPU cycles / 200 us)
+    NvmeWrite { src_reg: usize, lba: usize },
+    /// GPU Tensor Core FP16 16x16 Matrix Multiply-Accumulate (28 CPU cycles)
+    GpuMmaFP16 { dest_reg: usize, src1_reg: usize, src2_reg: usize },
     /// Jump to target_pc if register contains any true bit (1 cycle + 14 cycle mispredict pipeline flush penalty)
     Jnz { reg: usize, target_pc: usize },
     /// Halt Program Execution
@@ -60,6 +70,11 @@ impl ThermoInstruction {
             ThermoOpcode::LoadL2 { .. } => 16,
             ThermoOpcode::LoadL3 { .. } => 52,
             ThermoOpcode::StoreL1 { .. } => 4,
+            ThermoOpcode::DramLoad { .. } => 106,
+            ThermoOpcode::DramStore { .. } => 106,
+            ThermoOpcode::NvmeRead { .. } => 105_000,
+            ThermoOpcode::NvmeWrite { .. } => 840_000,
+            ThermoOpcode::GpuMmaFP16 { .. } => 28,
             ThermoOpcode::Jnz { .. } => {
                 if branch_mispredicted {
                     1 + 14 // 1 execution cycle + 14-cycle pipeline flush penalty

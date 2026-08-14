@@ -5,3 +5,6 @@ pub mod cmos_gate;
 pub mod alu_vector;
 pub mod l1_cache;
 pub mod l2_l3_cache;
+pub mod dram;
+pub mod nvme_ssd;
+pub mod gpu_tensor;

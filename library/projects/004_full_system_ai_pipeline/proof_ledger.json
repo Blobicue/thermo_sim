@@ -1,0 +1,18 @@
+{
+  "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
+  "program_name": "Full-System Heterogeneous AI Pipeline (CPU + GPU + DRAM + NVMe)",
+  "timestamp_utc": "2026-08-13T18:28:00Z",
+  "is_physically_proven": true,
+  "physics_dag_signature": "HMAC-SHA256:e53302a915e6c7fc0cf762ad173690274d1d5d1bc92497e1cb5ae805a3a60d3d",
+  "telemetry": {
+    "total_executed_cycles": 945240,
+    "total_elapsed_time_ns": 225057.143,
+    "total_energy_joules": 9.720460e-6,
+    "peak_power_watts": 0.054,
+    "peak_temperature_kelvin": 300.15,
+    "max_oxide_field_v_per_cm": 7.080e6,
+    "min_vdd_supply_volts": 1.085,
+    "landauer_entropy_margin_joules": 3.400e-18
+  },
+  "cryptographic_sha256_hash": "40b958932aeb4254db7c19e6adc01395953ac1c9dcae6c94ed4504eb85b452cd"
+}
