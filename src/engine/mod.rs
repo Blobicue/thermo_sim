@@ -17,3 +17,4 @@ pub mod theorem_tree;
 pub mod adiabatic_autotuner;
 pub mod cluster_morphogenesis;
 pub mod ouroboros;
+pub mod quantum_ouroboros;

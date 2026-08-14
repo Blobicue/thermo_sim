@@ -1742,6 +1742,42 @@ mod tests {
         assert_eq!(top_tier.physical_anyons, 3072);
         assert_eq!(top_tier.total_entropy_dissipated_joules, 0.0);
     }
+
+    #[test]
+    fn test_quantum_ouroboros_dogfood_generation_scaling() {
+        use crate::engine::quantum_ouroboros::*;
+
+        let mut engine = QuantumOuroborosEngine::new();
+        let report = engine.execute_dogfood_generation().unwrap();
+
+        assert_eq!(report.generation, 1);
+        assert_eq!(report.logical_qubit_capacity, 64);
+        assert_eq!(report.physical_anyons_active, 192);
+        assert!(report.braid_search_acceleration_factor >= 2.0);
+        assert!(report.braid_depth_compression_ratio > 1.0);
+        assert!(!report.genesis_knot_signature.is_empty());
+        assert_eq!(report.total_entropy_dissipated_joules, 0.0);
+    }
+
+    #[test]
+    fn test_quantum_ouroboros_singularity_gauntlet_4096_qubits() {
+        use crate::engine::quantum_ouroboros::*;
+
+        let mut engine = QuantumOuroborosEngine::new();
+        let reports = engine.run_recursive_singularity_gauntlet().unwrap();
+
+        assert_eq!(reports.len(), 4);
+        assert_eq!(reports[0].logical_qubit_capacity, 64);
+        assert_eq!(reports[1].logical_qubit_capacity, 256);
+        assert_eq!(reports[2].logical_qubit_capacity, 1024);
+        assert_eq!(reports[3].logical_qubit_capacity, 4096);
+        assert_eq!(reports[3].physical_anyons_active, 12288);
+
+        for r in reports {
+            assert_eq!(r.total_entropy_dissipated_joules, 0.0);
+            assert!(r.braid_search_acceleration_factor >= 2.0);
+        }
+    }
 }
 
 

@@ -785,6 +785,70 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
+        // Synergy Rule 15 (Tier 7): Quantum Ouroboros Dogfooding
+        if (self.active_capabilities.contains("autonomous_quantum_singularity") || self.active_capabilities.contains("universal_t_gate_braid_synthesis"))
+            && !self.nodes.contains_key("H20_QUANTUM_OUROBOROS_DOGFOODING")
+        {
+            let mut node = TheoremNode::new(
+                "H20_QUANTUM_OUROBOROS_DOGFOODING",
+                "Quantum Recursive Braid Synthesis & Self-Scaling Invariant",
+                TheoremTier::Tier4Capstone,
+                &["autonomous_quantum_singularity", "universal_t_gate_braid_synthesis"],
+                &["quantum_recursive_dogfooding", "grover_braid_search_acceleration"],
+                "Uses Grover search on active logical qubits to accelerate Solovay-Kitaev braid synthesis and scale logical qubits by 4x per generation",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 16 (Tier 7): Solovay-Kitaev Quantum Search
+        if (self.active_capabilities.contains("quantum_recursive_dogfooding") || self.active_capabilities.contains("verified_grover_search"))
+            && !self.nodes.contains_key("H21_SOLOVAY_KITAEV_QUANTUM_SEARCH")
+        {
+            let mut node = TheoremNode::new(
+                "H21_SOLOVAY_KITAEV_QUANTUM_SEARCH",
+                "Grover-Accelerated Solovay-Kitaev Non-Clifford T-Gate Optimizer",
+                TheoremTier::Tier4Capstone,
+                &["quantum_recursive_dogfooding", "verified_grover_search"],
+                &["solovay_kitaev_quantum_speedup", "sub_picometer_braid_precision"],
+                "Synthesizes arbitrary SU(2) unitary rotations and non-Clifford T-gates with sub-picometer precision in O(sqrt(N)) time",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 17 (Tier 7): Multi-Thousand Logical Qubit Anyon Mesh
+        if (self.active_capabilities.contains("solovay_kitaev_quantum_speedup") || self.active_capabilities.contains("grover_braid_search_acceleration"))
+            && !self.nodes.contains_key("H22_MULTI_THOUSAND_QUBIT_MANIFOLD")
+        {
+            let mut node = TheoremNode::new(
+                "H22_MULTI_THOUSAND_QUBIT_MANIFOLD",
+                "Multi-Thousand Logical Qubit Topological Anyon Fabric (4,096+ Qubits)",
+                TheoremTier::Tier4Capstone,
+                &["solovay_kitaev_quantum_speedup", "grover_braid_search_acceleration"],
+                &["four_thousand_qubit_fabric", "twelve_thousand_anyon_mesh"],
+                "Scales logical topological qubit capacity to 4,096 logical qubits across 12,288 Fibonacci anyons in 2^4096 Hilbert space",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
+        // Synergy Rule 18 (Tier 7 Capstone): Infinite Quantum Singularity Meta-Theorem
+        if (self.active_capabilities.contains("four_thousand_qubit_fabric") && self.active_capabilities.contains("twelve_thousand_anyon_mesh"))
+            && !self.nodes.contains_key("OMEGA_PLUS_QUANTUM_SINGULARITY")
+        {
+            let mut node = TheoremNode::new(
+                "OMEGA_PLUS_QUANTUM_SINGULARITY",
+                "The Capstone Quantum Singularity Meta-Theorem (Infinite Epistemic Self-Expansion)",
+                TheoremTier::Tier4Capstone,
+                &["four_thousand_qubit_fabric", "twelve_thousand_anyon_mesh"],
+                &["infinite_quantum_recursion", "universal_reality_computation"],
+                "Unifies recursive quantum dogfooding into an asymptotically infinite self-scaling epistemic intelligence",
+            );
+            node.status = TheoremStatus::EmergentHorizon;
+            new_horizons.push(node);
+        }
+
         for h in &new_horizons {
             self.add_theorem(h.clone());
         }
