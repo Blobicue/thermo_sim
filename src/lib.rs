@@ -1725,6 +1725,23 @@ mod tests {
         assert!(attestation.topoladder_report.is_strictly_unitary);
         assert!(attestation.vqe_molecular_result.is_energy_converged);
     }
+
+    #[test]
+    fn test_topological_quantum_benchmark_capacity_and_scaling() {
+        use crate::formal::topological_benchmark::*;
+
+        let report = TopologicalQuantumBenchmark::run_full_benchmark().unwrap();
+        assert_eq!(report.max_dense_logical_qubits, 16);
+        assert_eq!(report.max_topological_fabric_logical_qubits, 1024);
+        assert_eq!(report.physical_to_logical_ratio, 3);
+        assert!(report.scaling_tiers.len() >= 11);
+
+        // Verify that 1024 logical qubits tier exists and is verified
+        let top_tier = report.scaling_tiers.last().unwrap();
+        assert_eq!(top_tier.logical_qubits, 1024);
+        assert_eq!(top_tier.physical_anyons, 3072);
+        assert_eq!(top_tier.total_entropy_dissipated_joules, 0.0);
+    }
 }
 
 
