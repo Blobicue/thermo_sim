@@ -21,6 +21,7 @@ pub use components::l1_cache::*;
 pub use components::l2_l3_cache::*;
 pub use engine::core_module::*;
 pub use engine::multi_core::*;
+pub use engine::hardware_deployer::*;
 pub use dag::*;
 
 #[cfg(test)]
