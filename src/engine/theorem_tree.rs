@@ -606,40 +606,6 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
-        // Synergy Rule 3 (Tier 5): Constructive Soundness + Sub-Landauer Autotuning -> Photonic Superfluid Mesh
-        if self.active_capabilities.contains("constructive_environmental_soundness")
-            && self.active_capabilities.contains("zero_entropy_dvfs_pacing")
-            && !self.nodes.contains_key("H08_PHOTONIC_COHERENCE")
-        {
-            let mut node = TheoremNode::new(
-                "H08_PHOTONIC_COHERENCE",
-                "Coherent Photonic & Sub-Landauer Superfluid Crystal Invariant",
-                TheoremTier::Tier4Capstone,
-                &["constructive_environmental_soundness", "zero_entropy_dvfs_pacing"],
-                &["photonic_superfluid_interconnect", "zero_latency_optical_routing"],
-                "Replaces copper interconnects with optical spatial interference; optical compute dissipation dS = 0 at speed of light",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
-
-        // Synergy Rule 4 (Tier 5): Constructive Soundness + Cluster Morphogenesis -> Living Silicon Organisms
-        if self.active_capabilities.contains("constructive_environmental_soundness")
-            && self.active_capabilities.contains("cluster_scale_asic_partitioning")
-            && !self.nodes.contains_key("H09_LIVING_SILICON_ORGANISM")
-        {
-            let mut node = TheoremNode::new(
-                "H09_LIVING_SILICON_ORGANISM",
-                "Autonomous Self-Synthesizing Living Silicon Organism Theorem",
-                TheoremTier::Tier4Capstone,
-                &["constructive_environmental_soundness", "cluster_scale_asic_partitioning"],
-                &["autonomous_silicon_reproduction", "closed_loop_self_fabrication"],
-                "AI agent autonomously dreams, verifies via simulation, and synthesizes its own physical multi-die silicon substrates",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
-
         // Synergy Rule 6 (Tier 5): Constructive Soundness + Zero Entropy Erasure -> Topological Quantum Braiding
         if self.active_capabilities.contains("constructive_environmental_soundness")
             && (self.active_capabilities.contains("zero_entropy_erasure") || self.active_capabilities.contains("zero_erasure_vector_alu"))

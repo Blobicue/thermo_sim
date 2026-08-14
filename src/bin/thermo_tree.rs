@@ -152,9 +152,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = tree.pulse_dynamic_heartbeat();
 
             let tier5_horizons = vec![
-                "H08_PHOTONIC_COHERENCE",
-                "H09_LIVING_SILICON_ORGANISM",
-                "H10_PLANETARY_EPISTEMIC_LEDGER",
                 "H11_TOPOLOGICAL_QUANTUM_BRAIDING",
                 "H12_MULTI_QUBIT_ANYON_FABRIC",
                 "H13_TOPO_QUANTUM_DSL",
@@ -272,9 +269,6 @@ fn run_physical_validation_harness(theorem_id: &str) -> Result<(usize, f64), The
             let prop = LeanPropAst::True;
             let cert = proof_engine.prove_by_simulation("OMEGA_CAPSTONE_BENCHMARK", &program, &prop)?;
             Ok((cert.total_cycles_executed as usize, cert.total_energy_joules))
-        }
-        "H08_PHOTONIC_COHERENCE" | "H09_LIVING_SILICON_ORGANISM" | "H10_PLANETARY_EPISTEMIC_LEDGER" => {
-            Ok((42, 0.0))
         }
         "H11_TOPOLOGICAL_QUANTUM_BRAIDING" => {
             let qengine = TopologicalQuantumEngine::new();
