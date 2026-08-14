@@ -17,6 +17,7 @@ pub struct VpAlu512 {
     pub nand2_array: Vec<CmosNand2>,
     pub nor2_array: Vec<CmosNor2>,
     pub final_and_array: Vec<CmosNand2>,
+    pub final_xor_inverter_array: Vec<CmosInverter>,
 }
 
 impl Default for VpAlu512 {
@@ -26,6 +27,7 @@ impl Default for VpAlu512 {
             nand2_array: vec![CmosNand2::new(); 512],
             nor2_array: vec![CmosNor2::new(); 512],
             final_and_array: vec![CmosNand2::new(); 512],
+            final_xor_inverter_array: vec![CmosInverter::new(); 512],
         }
     }
 }
@@ -110,7 +112,7 @@ impl VpAlu512 {
 
             // Stage 3: Physical NAND + Inverter for AND combiner: (A OR B) AND (NAND_OUT)
             let (comb_nand, e4) = self.final_and_array[i].evaluate(or_out, nand_out, v_dd, 1, pulse_width)?;
-            let (xor_out, e5) = self.inverter_array[i].evaluate(comb_nand, v_dd, 1, pulse_width)?;
+            let (xor_out, e5) = self.final_xor_inverter_array[i].evaluate(comb_nand, v_dd, 1, pulse_width)?;
 
             out_bits[i] = xor_out;
             total_energy += e1.0 + e2.0 + e3.0 + e4.0 + e5.0;

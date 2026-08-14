@@ -252,13 +252,15 @@ impl CmosNor2 {
         };
 
         let c_load = self.pmos_a.total_gate_capacitance().0 * 4.0 * (1.0 + 0.5 * (fan_out as f64));
+        // Fundamental Landauer minimum energy penalty for 2:1 irreversible information destruction
+        let e_landauer = BOLTZMANN_K * ROOM_TEMP_KELVIN * std::f64::consts::LN_2;
         
         let e_dynamic = if switched {
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2));
-            0.5 * c_load * v_dd.0.powi(2) + crowbar_energy
+            0.5 * c_load * v_dd.0.powi(2) + crowbar_energy + e_landauer
         } else {
             // Internal node parasitic capacitance charging on input-only transition
-            0.25 * (0.5 * c_load * v_dd.0.powi(2))
+            0.25 * (0.5 * c_load * v_dd.0.powi(2)) + e_landauer
         };
 
         let static_power = self.nmos_a.calculate_static_leakage_power(v_dd).0 * 2.0 + self.pmos_a.calculate_static_leakage_power(v_dd).0 * 2.0;

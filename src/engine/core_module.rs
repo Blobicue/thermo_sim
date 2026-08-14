@@ -61,8 +61,10 @@ impl CoreModule7800X3D {
 
     /// Calculate static sub-threshold leakage power across core transistors at operating temperature T
     pub fn calculate_core_static_leakage_power(&self) -> Watts {
-        let nmos = crate::components::transistor::ScalableTransistor::new_nmos_5nm();
-        let pmos = crate::components::transistor::ScalableTransistor::new_pmos_5nm();
+        let mut nmos = crate::components::transistor::ScalableTransistor::new_nmos_5nm();
+        let mut pmos = crate::components::transistor::ScalableTransistor::new_pmos_5nm();
+        nmos.temp = self.temp;
+        pmos.temp = self.temp;
         // ~1,000,000 active logic transistors per core die
         let gate_count = 1_000_000.0;
         let static_p = (nmos.calculate_static_leakage_power(self.v_dd).0 + pmos.calculate_static_leakage_power(self.v_dd).0) * (gate_count / 2.0);

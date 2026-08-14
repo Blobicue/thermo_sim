@@ -123,7 +123,7 @@ impl ClockCycleEngine {
                         cache_line_idx, 0, 0, false, false, Seconds(1.0e-8), f_clock,
                     )?;
                     let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
-                    cycle_dynamic_energy += e_dyn.0;
+                    cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
                 ThermoOpcode::LoadL2 { dest_reg, cache_line_idx } => {
                     let f_clock = self.processor.cores[0].f_clock;
@@ -131,7 +131,7 @@ impl ClockCycleEngine {
                         cache_line_idx, cache_line_idx, 0, true, false, Seconds(1.0e-8), f_clock,
                     )?;
                     let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
-                    cycle_dynamic_energy += e_dyn.0;
+                    cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
                 ThermoOpcode::LoadL3 { dest_reg, cache_line_idx } => {
                     let f_clock = self.processor.cores[0].f_clock;
@@ -139,18 +139,15 @@ impl ClockCycleEngine {
                         cache_line_idx, cache_line_idx, cache_line_idx, true, true, Seconds(1.0e-8), f_clock,
                     )?;
                     let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
-                    cycle_dynamic_energy += e_dyn.0;
+                    cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
                 ThermoOpcode::StoreL1 { src_reg, cache_line_idx } => {
                     let data = self.processor.cores[0].zmm_registers[src_reg].bits;
                     let _ = self.processor.cores[0].memory.l1.write_line(cache_line_idx, data, Joules(1.0e-15));
                     cycle_dynamic_energy += 1.0e-15;
                 }
-                ThermoOpcode::Jnz { reg, target_pc } => {
-                    let has_true = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);
-                    if has_true {
-                        self.pc = target_pc;
-                    }
+                ThermoOpcode::Jnz { reg, .. } => {
+                    let _ = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);
                 }
                 ThermoOpcode::Nop | ThermoOpcode::Halt => {}
             }
@@ -194,6 +191,7 @@ impl ClockCycleEngine {
                     Some(*src1_reg) == last_written_reg || Some(*src2_reg) == last_written_reg
                 }
                 ThermoOpcode::StoreL1 { src_reg, .. } => Some(*src_reg) == last_written_reg,
+                ThermoOpcode::Jnz { reg, .. } => Some(*reg) == last_written_reg,
                 _ => false,
             };
 
@@ -233,9 +231,19 @@ impl ClockCycleEngine {
 
             executed_instr_count += 1;
 
-            // Advance program counter if not modified by branch Jnz
-            if match instr.opcode { ThermoOpcode::Jnz { .. } => false, _ => true } {
-                self.pc += 1;
+            // Advance program counter: for Jnz, jump if branch taken, otherwise advance by 1
+            match &instr.opcode {
+                ThermoOpcode::Jnz { reg, target_pc } => {
+                    let branch_taken = self.processor.cores[0].zmm_registers[*reg].bits.iter().any(|&b| b);
+                    if branch_taken {
+                        self.pc = *target_pc;
+                    } else {
+                        self.pc += 1;
+                    }
+                }
+                _ => {
+                    self.pc += 1;
+                }
             }
         }
 
