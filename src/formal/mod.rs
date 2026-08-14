@@ -1,0 +1,10 @@
+//! Formal Verification, Lean 4 / Ladderlang Homomorphisms & Constructive Proof Engines
+//!
+//! Bridges abstract mathematical proposition logic to reversible thermodynamic silicon circuits.
+
+pub mod chl_isomorphism;
+pub mod stream_quantization;
+pub mod scp_attestation;
+pub mod compcert_thermo;
+pub mod tactic_morphogenesis;
+pub mod proof_by_simulation;

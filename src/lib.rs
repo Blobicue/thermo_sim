@@ -8,6 +8,7 @@ pub mod physics;
 pub mod components;
 pub mod engine;
 pub mod dag;
+pub mod formal;
 
 pub use types::units::*;
 pub use types::errors::ThermoSimError;
@@ -1166,6 +1167,180 @@ mod tests {
         let res_ok = tree.stage_emergent_horizon("H_SPECULATIVE_LOCKED");
         assert!(res_ok.is_ok());
         assert_eq!(tree.nodes.get("H_SPECULATIVE_LOCKED").unwrap().status, TheoremStatus::FrontierReady);
+    }
+
+    #[test]
+    fn test_chl_isomorphism_propositions_as_circuits() {
+        use crate::formal::chl_isomorphism::*;
+
+        let mut chl = ChlIsomorphismEngine::new();
+
+        // Formal Proposition: (A AND B) -> A
+        let prop = LeanPropAst::Implies(
+            Box::new(LeanPropAst::And(Box::new(LeanPropAst::Var("A".to_string())), Box::new(LeanPropAst::Var("B".to_string())))),
+            Box::new(LeanPropAst::Var("A".to_string())),
+        );
+
+        let report = chl.compile_proposition_to_circuit(&prop).unwrap();
+        assert!(report.is_sub_landauer_sound);
+        assert_eq!(report.total_erased_bits, 0);
+        assert_eq!(report.theoretical_dissipation_joules, 0.0);
+        assert!(!report.circuit_stages.is_empty());
+    }
+
+    #[test]
+    fn test_stream_quantization_linear_fragment_bounds() {
+        use crate::formal::stream_quantization::*;
+
+        let mut stream = StreamQuantizationEngine::new();
+        let tokens = [0xAA, 0x55, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC];
+
+        let report = stream.evaluate_stream(&tokens).unwrap();
+        assert_eq!(report.total_stream_tokens, 8);
+        assert_eq!(report.linear_fragment_bound, 3 * 8 - 1); // 23
+        assert!(report.is_strictly_o1_per_tick);
+        assert!(report.average_tick_latency_ns < 100.0);
+    }
+
+    #[test]
+    fn test_scp_hardware_attestation_ledger_integrity() {
+        use crate::formal::scp_attestation::*;
+
+        let mut scp = ScpAttestationEngine::new();
+
+        // 1. Attest valid execution candidate
+        let receipt1 = scp.attest_hardware_execution("POL_01", "CAND_01", 1000, 500, 42000, 1000).unwrap();
+        assert!(receipt1.is_physically_verified);
+
+        // 2. Attest second candidate in chain
+        let receipt2 = scp.attest_hardware_execution("POL_02", "CAND_02", 2000, 800, 48000, 1000).unwrap();
+        assert_eq!(receipt2.previous_receipt_hash, receipt1.signature_hash);
+
+        // 3. Verify ledger integrity
+        assert!(scp.verify_ledger_integrity());
+
+        // 4. Over-budget candidate must trigger physical refusal
+        let over_budget = scp.attest_hardware_execution("POL_03", "CAND_FAIL", 5000, 9999, 105000, 1000);
+        assert!(over_budget.is_err());
+    }
+
+    #[test]
+    fn test_adiabatic_autotuner_sub_landauer_pacing() {
+        use crate::engine::adiabatic_autotuner::*;
+
+        let mut autotuner = AdiabaticAutotuner::new();
+        let state = autotuner.autotune_adiabatic_slope(305.0).unwrap();
+
+        assert!(state.rise_time_ps >= 200.0);
+        assert!(state.energy_dissipated_joules_per_gate > 0.0);
+        assert!(state.is_sub_landauer_active);
+    }
+
+    #[test]
+    fn test_cluster_morphogenesis_cxl_rtl_synthesis() {
+        use crate::engine::cluster_morphogenesis::*;
+
+        let cluster = ClusterMorphogenesisEngine::new(16, 4);
+        let report = cluster.synthesize_cluster_asic(8).unwrap();
+
+        assert_eq!(report.total_sockets, 16);
+        assert_eq!(report.total_chiplet_dies, 64);
+        assert!(report.total_cluster_area_mm2 > 0.0);
+        assert!(report.synthesizable_verilog_rtl.contains("module cluster_cxl_mesh_morphogenesis"));
+    }
+
+    #[test]
+    fn test_compcert_thermo_semantic_preservation() {
+        use crate::formal::compcert_thermo::*;
+        use crate::formal::chl_isomorphism::LeanPropAst;
+
+        let mut compiler = CompCertThermoCompiler::new();
+        let prop = LeanPropAst::And(Box::new(LeanPropAst::Var("X".to_string())), Box::new(LeanPropAst::Var("Y".to_string())));
+
+        let artifact = compiler.compile_verified(&prop).unwrap();
+        assert!(artifact.semantic_equivalence_verified);
+        assert!(artifact.entropy_optimality_verified);
+        assert!(!artifact.emitted_avx512_instructions.is_empty());
+    }
+
+    #[test]
+    fn test_tactic_morphogenesis_timing_closure() {
+        use crate::formal::tactic_morphogenesis::*;
+
+        let tactic_engine = TacticMorphogenesisEngine::new(4.2);
+        let module = tactic_engine.synthesize_proven_module("vector_alu", 8).unwrap();
+
+        assert!(module.is_timing_closure_proven);
+        assert!(module.critical_path_slack_ps > 0.0);
+        assert!(module.tactic_proof_script.contains("linarith"));
+        assert!(module.synthesizable_verilog_code.contains("module vector_alu_proven"));
+    }
+
+    #[test]
+    fn test_omega_constructive_proof_by_simulation() {
+        use crate::formal::proof_by_simulation::*;
+        use crate::formal::chl_isomorphism::LeanPropAst;
+        use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
+
+        let mut proof_engine = ConstructiveProofBySimulationEngine::new();
+        let program = ThermoProgram::new("OMEGA_TEST_PROG", vec![
+            ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
+            ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ]);
+        let prop = LeanPropAst::True;
+
+        let cert = proof_engine.prove_by_simulation("OMEGA_TEST_PROG", &program, &prop).unwrap();
+        assert!(cert.is_physically_sound);
+        assert!(cert.is_curry_howard_sound);
+        assert!(cert.is_compcert_verified);
+        assert!(!cert.hmac_genesis_signature.is_empty());
+    }
+
+    #[test]
+    fn test_full_3_gate_end_to_end_traversal_to_omega_capstone() {
+        use crate::engine::theorem_tree::*;
+
+        let mut tree = TheoremTree::new();
+
+        // 1. Phase 1: Unlock T01 to T11
+        for id in [
+            "T01_THERMO_JIT", "T02_PHYSICAL_REFUSAL", "T03_SWARM_CONVERGENCE",
+            "T04_CONTINUOUS_MANIFOLD", "T05_SEMANTIC_HOMOMORPHISM", "T06_NUMA_CXL_PARTITION",
+            "T07_SUB_LANDAUER_REVERSIBLE", "T08_SILICON_SELF_HEALING", "T09_DISTRIBUTED_CXL_COHERENCE",
+            "T10_SILICON_MORPHOGENESIS", "T11_THERMO_COMPLEXITY",
+        ] {
+            let _ = tree.mechanically_unlock(id, || Ok((10, 1.0e-12))).unwrap();
+        }
+
+        // 2. Gate 1: Stage Horizons & Unlock Parallel Wave
+        tree.stage_emergent_horizon("H06_SUB_LANDAUER_AUTOTUNER").unwrap();
+        tree.stage_emergent_horizon("H07_CLUSTER_SCALE_MORPHOGENESIS").unwrap();
+
+        for id in [
+            "H01_CHL_ISOMORPHISM", "H02_STREAM_QUANTIZATION", "H04_SCP_TO_SILICON",
+            "H06_SUB_LANDAUER_AUTOTUNER", "H07_CLUSTER_SCALE_MORPHOGENESIS",
+        ] {
+            let _ = tree.mechanically_unlock(id, || Ok((20, 2.0e-12))).unwrap();
+        }
+
+        // 3. Gate 2: Unlock CompCert-Thermo
+        assert_eq!(tree.nodes.get("H03_COMPCERT_THERMO").unwrap().status, TheoremStatus::FrontierReady);
+        let _ = tree.mechanically_unlock("H03_COMPCERT_THERMO", || Ok((30, 3.0e-12))).unwrap();
+
+        // 4. Gate 3: Unlock Tactic Morphogenesis and OMEGA Capstone
+        assert_eq!(tree.nodes.get("H05_LEAN_TACTIC_MORPHOGENESIS").unwrap().status, TheoremStatus::FrontierReady);
+        assert_eq!(tree.nodes.get("OMEGA_PROOF_BY_SIMULATION").unwrap().status, TheoremStatus::FrontierReady);
+
+        let _ = tree.mechanically_unlock("H05_LEAN_TACTIC_MORPHOGENESIS", || Ok((40, 4.0e-12))).unwrap();
+        let omega_receipt = tree.mechanically_unlock("OMEGA_PROOF_BY_SIMULATION", || Ok((100, 1.0e-11))).unwrap();
+
+        assert!(!omega_receipt.is_empty());
+        assert_eq!(tree.nodes.get("OMEGA_PROOF_BY_SIMULATION").unwrap().status, TheoremStatus::UnlockedProven);
+
+        // 5. Verify that ALL 22 nodes in the DAG (3 Axioms + 11 Core + 7 Horizons + 1 Capstone) are 100% UnlockedProven!
+        let proven_count = tree.nodes.values().filter(|n| n.status == TheoremStatus::UnlockedProven).count();
+        assert_eq!(proven_count, 22);
     }
 }
 

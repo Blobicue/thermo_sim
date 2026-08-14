@@ -14,3 +14,5 @@ pub mod aging_remapper;
 pub mod silicon_morphogenesis;
 pub mod thermo_complexity;
 pub mod theorem_tree;
+pub mod adiabatic_autotuner;
+pub mod cluster_morphogenesis;
