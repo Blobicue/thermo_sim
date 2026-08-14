@@ -6,6 +6,12 @@ This document establishes the official **Verification Paradigm, Adversarial Swar
 
 Its purpose is to define an uncompromisable standard for physical law compliance, hardware telemetry verification, and zero-gap software engineering. Whenever a bug, mock, or physical inaccuracy is discovered, this document provides the formal **Failure Taxonomy ("Blame Matrix")** to trace the root cause and update our verification protocol.
 
+### ⚖️ The 67% Verification / 33% Creation Mandate
+All engineering effort follows a strict **2:1 Verification Ratio**:
+* **33% Creation**: Building new components, ISA opcodes, and pipeline features.
+* **67% Validation & Attacks**: 23% Adversarial Attack Swarms + 22% First-Principles Physics Validation + 22% Empirical Telemetry & Regression Testing.
+See [`WORK_RATIO_STANDARD.md`](file:///c:/Users/Owen/thermo_sim/WORK_RATIO_STANDARD.md) for full details.
+
 ---
 
 ## 🏛️ The Core Verification Triad
