@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>THERMO_SIM Per-Cycle Physical Telemetry &amp; Trace Viewer</title>
+  <style>
+    :root {
+      --bg-base: #060911;
+      --bg-surface: #0b1120;
+      --bg-card: #111a2e;
+      --border-dim: #1e293b;
+      --border-bright: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-cyan: #06b6d4;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-indigo: #818cf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    header {
+      background: rgba(11, 17, 32, 0.94);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 0.9rem 1.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .title-group { display: flex; align-items: center; gap: 0.75rem; }
+    .title-group h1 { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; }
+    .badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: rgba(6, 182, 212, 0.14);
+      color: #22d3ee;
+      border: 1px solid rgba(6, 182, 212, 0.35);
+    }
+    .controls { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+    .btn {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-bright);
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .btn:hover { background: #192744; border-color: var(--accent-cyan); }
+    .btn-primary {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: rgba(6, 182, 212, 0.5);
+      color: #67e8f9;
+    }
+    main {
+      padding: 1.25rem 1.75rem 2.5rem;
+      max-width: 1480px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.15rem;
+    }
+    .drop-banner {
+      border: 1px dashed var(--border-bright);
+      border-radius: 8px;
+      background: rgba(17, 26, 46, 0.55);
+      padding: 0.7rem 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+    }
+    .drop-banner.dragover {
+      border-color: var(--accent-cyan);
+      background: rgba(6, 182, 212, 0.12);
+      color: var(--text-primary);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 0.85rem;
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+    }
+    .kpi-label { font-size: 0.72rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.25rem; font-weight: 700; margin-top: 0.25rem; }
+    .kpi-sub { font-size: 0.74rem; color: var(--text-muted); margin-top: 0.2rem; }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+      gap: 1rem;
+    }
+    .chart-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      padding: 0.9rem 1rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+    }
+    .chart-title { font-size: 0.9rem; font-weight: 600; }
+    .chart-meta { font-size: 0.76rem; color: var(--text-secondary); }
+    svg.plot { width: 100%; height: 205px; display: block; overflow: visible; }
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      padding: 0.95rem 1rem;
+    }
+    .pipeline-strip {
+      display: flex;
+      gap: 3px;
+      flex-wrap: wrap;
+      margin-top: 0.65rem;
+    }
+    .cycle-cell {
+      min-width: 28px;
+      padding: 0.28rem 0.35rem;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      text-align: center;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .cycle-exec { background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.55); color: #6ee7b7; }
+    .cycle-stall { background: rgba(100, 116, 139, 0.16); border-color: rgba(100, 116, 139, 0.35); color: #94a3b8; }
+    .cycle-cell.selected { outline: 2px solid var(--accent-cyan); }
+    .inspector {
+      margin-top: 0.75rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.1rem;
+    }
+    .inspector strong { color: var(--text-primary); }
+    .table-wrap { max-height: 310px; overflow: auto; margin-top: 0.65rem; border: 1px solid var(--border-dim); border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.77rem; }
+    thead th {
+      position: sticky; top: 0;
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      text-align: left;
+      padding: 0.45rem 0.6rem;
+      border-bottom: 1px solid var(--border-dim);
+    }
+    tbody td { padding: 0.38rem 0.6rem; border-bottom: 1px solid rgba(30, 41, 59, 0.55); }
+    tbody tr:hover { background: rgba(6, 182, 212, 0.08); cursor: pointer; }
+    .tag-exec { color: #34d399; font-weight: 600; }
+    .tag-stall { color: #94a3b8; }
+    @media (max-width: 680px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>THERMO_SIM Per-Cycle Telemetry Viewer</h1>
+      <span class="badge">Zero-Dep Grounded Trace</span>
+    </div>
+    <div class="controls">
+      <label class="btn btn-primary" for="fileInput">Load CSV / Chrome JSON Trace</label>
+      <input id="fileInput" type="file" accept=".csv,.json,text/csv,application/json" style="display:none" />
+      <button id="resetBtn" class="btn" type="button">Load Built-In Baseline Trace</button>
+      <a class="btn" href="../skill_tree_overview.html">Epistemic Skill-Tree DAG &rarr;</a>
+    </div>
+  </header>
+
+  <main>
+    <div id="dropZone" class="drop-banner">
+      <span id="sourceLabel">Loaded trace: <strong class="mono">artifacts/dag/sample_trace.csv</strong></span>
+      <span>Drop any <code class="mono">thermo sim --trace-csv</code> or <code class="mono">--trace-json</code> file anywhere here to plot real PDN droop, thermal, power &amp; Landauer traces.</span>
+    </div>
+
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <section class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-head">
+          <span class="chart-title" style="color:#22d3ee">Effective Supply Voltage V<sub>dd</sub> (V) — PDN Droop</span>
+          <span class="chart-meta mono" id="metaVdd"></span>
+        </div>
+        <svg id="plotVdd" class="plot" viewBox="0 0 620 205"></svg>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <span class="chart-title" style="color:#fb7185">Core Hotspot Temperature (K) — Coupled Thermal Model</span>
+          <span class="chart-meta mono" id="metaTemp"></span>
+        </div>
+        <svg id="plotTemp" class="plot" viewBox="0 0 620 205"></svg>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <span class="chart-title" style="color:#fbbf24">Instantaneous Cycle Power (W)</span>
+          <span class="chart-meta mono" id="metaPower"></span>
+        </div>
+        <svg id="plotPower" class="plot" viewBox="0 0 620 205"></svg>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <span class="chart-title" style="color:#34d399">Landauer Entropy Margin (pJ above k<sub>B</sub>T ln 2)</span>
+          <span class="chart-meta mono" id="metaLandauer"></span>
+        </div>
+        <svg id="plotLandauer" class="plot" viewBox="0 0 620 205"></svg>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="chart-head">
+        <span class="chart-title">Instruction Pipeline Strip (Click any cycle to inspect)</span>
+        <span class="chart-meta mono" id="pipelineMeta"></span>
+      </div>
+      <div id="pipelineStrip" class="pipeline-strip"></div>
+      <div id="cycleInspector" class="inspector"></div>
+    </section>
+
+    <section class="panel">
+      <div class="chart-head">
+        <span class="chart-title">Per-Cycle Telemetry Table</span>
+        <span class="chart-meta mono" id="tableMeta"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Cycle</th>
+              <th>Time (ps)</th>
+              <th>PC</th>
+              <th>State</th>
+              <th>Energy (pJ)</th>
+              <th>Power (W)</th>
+              <th>V_dd (V)</th>
+              <th>Temp (K)</th>
+              <th>Landauer Margin (pJ)</th>
+              <th>Active Instruction</th>
+            </tr>
+          </thead>
+          <tbody id="traceTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script id="embeddedTraceCsv" type="text/plain">
+cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,power_w,vdd_v,oxide_field_v_cm,landauer_margin_j,core_temp_k,coolant_temp_k
+1,238.095,0,STALL,"LoadL1 { dest_reg: 0, cache_line_idx: 0 }",1.830757204166e-14,1.830757204166e-14,0.000077,1.099998,9.166649e6,1.830610136548e-14,300.150005,300.150000
+2,476.190,0,STALL,"LoadL1 { dest_reg: 0, cache_line_idx: 0 }",1.830757250032e-14,3.661514454198e-14,0.000077,1.099998,9.166649e6,1.830610182413e-14,300.150005,300.150000
+3,714.286,0,STALL,"LoadL1 { dest_reg: 0, cache_line_idx: 0 }",1.830757250032e-14,5.492271704229e-14,0.000077,1.099998,9.166650e6,1.830610182413e-14,300.150005,300.150000
+4,952.381,0,EXEC,"LoadL1 { dest_reg: 0, cache_line_idx: 0 }",4.519787572500e-12,4.574710289543e-12,0.018983,1.099482,9.162349e6,4.519786101819e-12,300.151139,300.150000
+5,1190.476,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830768527705e-14,4.593017974820e-12,0.000077,1.100004,9.166697e6,1.830621460087e-14,300.150005,300.150000
+6,1428.571,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.611325547320e-12,0.000077,1.100004,9.166696e6,1.830610182414e-14,300.150005,300.150000
+7,1666.667,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.629633119820e-12,0.000077,1.100004,9.166696e6,1.830610182413e-14,300.150005,300.150000
+8,1904.762,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.647940692321e-12,0.000077,1.100003,9.166696e6,1.830610182413e-14,300.150005,300.150000
+9,2142.857,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.666248264821e-12,0.000077,1.100003,9.166695e6,1.830610182413e-14,300.150005,300.150000
+10,2380.952,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.684555837321e-12,0.000077,1.100003,9.166695e6,1.830610182413e-14,300.150005,300.150000
+11,2619.048,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.702863409822e-12,0.000077,1.100003,9.166695e6,1.830610182413e-14,300.150005,300.150000
+12,2857.143,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.721170982322e-12,0.000077,1.100003,9.166694e6,1.830610182413e-14,300.150005,300.150000
+13,3095.238,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.739478554822e-12,0.000077,1.100003,9.166694e6,1.830610182413e-14,300.150005,300.150000
+14,3333.333,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.757786127322e-12,0.000077,1.100003,9.166694e6,1.830610182413e-14,300.150005,300.150000
+15,3571.429,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.776093699823e-12,0.000077,1.100003,9.166693e6,1.830610182413e-14,300.150005,300.150000
+16,3809.524,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.794401272323e-12,0.000077,1.100003,9.166693e6,1.830610182413e-14,300.150005,300.150000
+17,4047.619,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.812708844823e-12,0.000077,1.100003,9.166693e6,1.830610182413e-14,300.150005,300.150000
+18,4285.714,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.831016417324e-12,0.000077,1.100003,9.166692e6,1.830610182413e-14,300.150005,300.150000
+19,4523.810,1,STALL,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",1.830757250032e-14,4.849323989824e-12,0.000077,1.100003,9.166692e6,1.830610182413e-14,300.150005,300.150000
+20,4761.905,1,EXEC,"LoadL2 { dest_reg: 1, cache_line_idx: 1 }",5.041930757250e-11,5.526863156232e-11,0.211761,1.094224,9.118533e6,5.041930610176e-11,300.162706,300.150000
+21,5000.000,2,STALL,"VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }",1.830883548072e-14,5.528694039781e-11,0.000077,1.100066,9.167216e6,1.830736480454e-14,300.150005,300.150000
+22,5238.095,2,STALL,"VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }",1.830757250035e-14,5.530524797031e-11,0.000077,1.100065,9.167210e6,1.830610182417e-14,300.150005,300.150000
+23,5476.190,2,EXEC,"VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }",4.251477835546e-13,5.573039575386e-11,0.001786,1.100018,9.166815e6,4.251463128779e-13,300.150107,300.150000
+24,5714.286,3,STALL,"VecAnd { dest_reg: 3, src1_reg: 0, src2_reg: 1 }",1.830758269280e-14,5.574870333655e-11,0.000077,1.100064,9.167201e6,1.830611201662e-14,300.150005,300.150000
+25,5952.381,3,EXEC,"VecAnd { dest_reg: 3, src1_reg: 0, src2_reg: 1 }",3.974394595243e-14,5.578844728251e-11,0.000167,1.100061,9.167174e6,3.974247527622e-14,300.150010,300.150000
+26,6190.476,4,STALL,"VecOr { dest_reg: 4, src1_reg: 2, src2_reg: 3 }",1.830757303736e-14,5.580675485554e-11,0.000077,1.100063,9.167189e6,1.830610236118e-14,300.150005,300.150000
+27,6428.571,4,STALL,"VecOr { dest_reg: 4, src1_reg: 2, src2_reg: 3 }",1.830757250032e-14,5.582506242804e-11,0.000077,1.100062,9.167182e6,1.830610182414e-14,300.150005,300.150000
+28,6666.667,4,EXEC,"VecOr { dest_reg: 4, src1_reg: 2, src2_reg: 3 }",3.974394595243e-14,5.586480637400e-11,0.000167,1.100059,9.167156e6,3.974247527622e-14,300.150010,300.150000
+29,6904.762,5,STALL,"StoreL1 { src_reg: 4, cache_line_idx: 2 }",1.830757303736e-14,5.588311394703e-11,0.000077,1.100060,9.167170e6,1.830610236118e-14,300.150005,300.150000
+30,7142.857,5,STALL,"StoreL1 { src_reg: 4, cache_line_idx: 2 }",1.830757250032e-14,5.590142151953e-11,0.000077,1.100060,9.167164e6,1.830610182414e-14,300.150005,300.150000
+31,7380.952,5,STALL,"StoreL1 { src_reg: 4, cache_line_idx: 2 }",1.830757250032e-14,5.591972909203e-11,0.000077,1.100059,9.167158e6,1.830610182414e-14,300.150005,300.150000
+32,7619.048,5,STALL,"StoreL1 { src_reg: 4, cache_line_idx: 2 }",1.830757250032e-14,5.593803666453e-11,0.000077,1.100058,9.167153e6,1.830610182414e-14,300.150005,300.150000
+33,7857.143,5,STALL,"StoreL1 { src_reg: 4, cache_line_idx: 2 }",1.830757250032e-14,5.595634423703e-11,0.000077,1.100058,9.167147e6,1.830610182414e-14,300.150005,300.150000
+34,8095.238,5,EXEC,"StoreL1 { src_reg: 4, cache_line_idx: 2 }",1.930757250032e-14,5.597565180953e-11,0.000081,1.100057,9.167140e6,1.930610182414e-14,300.150005,300.150000
+  </script>
+
+  <script>
+    let currentRows = [];
+    let selectedIndex = 0;
+
+    function parseCsvLine(line) {
+      const out = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          out.push(cur);
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function parseCsvTrace(text) {
+      const lines = text.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) throw new Error("CSV trace has no data rows");
+      const headers = parseCsvLine(lines[0]).map(h => h.trim());
+      const idx = (name) => headers.indexOf(name);
+      return lines.slice(1).map((line) => {
+        const c = parseCsvLine(line);
+        return {
+          cycle: Number(c[idx("cycle")]),
+          elapsed_time_ps: Number(c[idx("elapsed_time_ps")]),
+          pc: Number(c[idx("pc")]),
+          state: (c[idx("state")] || "EXEC").trim(),
+          active_instruction: (c[idx("active_instruction")] || "").trim(),
+          cycle_energy_j: Number(c[idx("cycle_energy_j")]),
+          total_energy_j: Number(c[idx("total_energy_j")]),
+          power_w: Number(c[idx("power_w")]),
+          vdd_v: Number(c[idx("vdd_v")]),
+          oxide_field_v_cm: Number(c[idx("oxide_field_v_cm")]),
+          landauer_margin_j: Number(c[idx("landauer_margin_j")]),
+          core_temp_k: Number(c[idx("core_temp_k")]),
+          coolant_temp_k: Number(c[idx("coolant_temp_k")])
+        };
+      });
+    }
+
+    function parseChromeJsonTrace(text) {
+      const obj = JSON.parse(text);
+      const events = obj.traceEvents || [];
+      const byCycle = new Map();
+      const ensure = (cyc) => {
+        if (!byCycle.has(cyc)) {
+          byCycle.set(cyc, {
+            cycle: cyc,
+            elapsed_time_ps: cyc * 238.095,
+            pc: 0,
+            state: "EXEC",
+            active_instruction: "",
+            cycle_energy_j: 0,
+            total_energy_j: 0,
+            power_w: 0,
+            vdd_v: 1.1,
+            oxide_field_v_cm: 0,
+            landauer_margin_j: 0,
+            core_temp_k: 300.15,
+            coolant_temp_k: 300.15
+          });
+        }
+        return byCycle.get(cyc);
+      };
+
+      for (const ev of events) {
+        const args = ev.args || {};
+        const cyc = Number(args.cycle || Math.round((Number(ev.ts || 0) * 1000) / 238.095) || 1);
+        const row = ensure(cyc);
+        if (ev.ph === "X") {
+          row.active_instruction = ev.name || row.active_instruction;
+          row.state = ev.cat === "stall" ? "STALL" : "EXEC";
+          if (args.pc !== undefined) row.pc = Number(args.pc);
+          if (args.cycle_energy_j !== undefined) row.cycle_energy_j = Number(args.cycle_energy_j);
+          if (args.landauer_margin_j !== undefined) row.landauer_margin_j = Number(args.landauer_margin_j);
+        } else if (ev.ph === "C") {
+          if (args.power_w !== undefined) row.power_w = Number(args.power_w);
+          if (args.vdd_v !== undefined) row.vdd_v = Number(args.vdd_v);
+          if (args.core_temp_k !== undefined) row.core_temp_k = Number(args.core_temp_k);
+          if (args.landauer_margin_pj !== undefined) row.landauer_margin_j = Number(args.landauer_margin_pj) * 1e-12;
+        }
+      }
+      return Array.from(byCycle.values()).sort((a, b) => a.cycle - b.cycle);
+    }
+
+    function renderSvgChart(svgId, rows, getter, color, fmtVal, unit) {
+      const svg = document.getElementById(svgId);
+      const W = 620, H = 205;
+      const padL = 62, padR = 16, padT = 14, padB = 28;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const vals = rows.map(getter);
+      let minV = Math.min(...vals);
+      let maxV = Math.max(...vals);
+      if (Math.abs(maxV - minV) < 1e-12) {
+        const bump = Math.abs(minV) * 0.01 || 1e-6;
+        minV -= bump;
+        maxV += bump;
+      } else {
+        const pad = (maxV - minV) * 0.1;
+        minV -= pad;
+        maxV += pad;
+      }
+
+      const xFor = (i) => padL + (rows.length <= 1 ? plotW / 2 : (i / (rows.length - 1)) * plotW);
+      const yFor = (v) => padT + (1 - (v - minV) / (maxV - minV)) * plotH;
+
+      let grid = "";
+      for (let g = 0; g <= 4; g++) {
+        const frac = g / 4;
+        const y = padT + frac * plotH;
+        const v = maxV - frac * (maxV - minV);
+        grid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#1e293b" stroke-width="1"/>`;
+        grid += `<text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" fill="#64748b" font-size="10" font-family="monospace" text-anchor="end">${fmtVal(v)}</text>`;
+      }
+
+      const pts = rows.map((r, i) => `${xFor(i).toFixed(2)},${yFor(getter(r)).toFixed(2)}`).join(" ");
+      const areaPts = `${padL},${padT + plotH} ${pts} ${xFor(rows.length - 1).toFixed(2)},${padT + plotH}`;
+
+      let dots = "";
+      rows.forEach((r, i) => {
+        const cx = xFor(i);
+        const cy = yFor(getter(r));
+        const isSel = i === selectedIndex;
+        const radius = isSel ? 5 : (r.state === "EXEC" ? 3.4 : 2.1);
+        const stroke = isSel ? "#ffffff" : color;
+        dots += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${radius}" fill="${color}" stroke="${stroke}" stroke-width="${isSel ? 2 : 0.8}" data-idx="${i}" style="cursor:pointer"><title>Cycle ${r.cycle} (${r.state}): ${fmtVal(getter(r))} ${unit}</title></circle>`;
+      });
+
+      const selX = xFor(selectedIndex).toFixed(2);
+      const xLabels = [0, Math.floor((rows.length - 1) / 2), rows.length - 1]
+        .filter((v, idx, arr) => arr.indexOf(v) === idx)
+        .map((i) => `<text x="${xFor(i).toFixed(1)}" y="${H - 6}" fill="#64748b" font-size="10" font-family="monospace" text-anchor="middle">C${rows[i].cycle}</text>`)
+        .join("");
+
+      svg.innerHTML = `
+        ${grid}
+        <polygon points="${areaPts}" fill="${color}" fill-opacity="0.12"/>
+        <polyline fill="none" stroke="${color}" stroke-width="2.1" points="${pts}"/>
+        <line x1="${selX}" y1="${padT}" x2="${selX}" y2="${padT + plotH}" stroke="#38bdf8" stroke-dasharray="3 3" stroke-width="1.2" opacity="0.75"/>
+        ${dots}
+        ${xLabels}
+      `;
+
+      svg.querySelectorAll("circle[data-idx]").forEach((el) => {
+        el.addEventListener("click", () => selectCycle(Number(el.getAttribute("data-idx"))));
+      });
+    }
+
+    function selectCycle(idx) {
+      if (!currentRows.length) return;
+      selectedIndex = Math.max(0, Math.min(currentRows.length - 1, idx));
+      renderAll();
+    }
+
+    function renderAll() {
+      const rows = currentRows;
+      if (!rows.length) return;
+
+      const totalCycles = rows.length;
+      const execCount = rows.filter(r => r.state === "EXEC").length;
+      const totalEnergyPj = rows.reduce((s, r) => s + r.cycle_energy_j, 0) * 1e12;
+      const peakPower = Math.max(...rows.map(r => r.power_w));
+      const minVdd = Math.min(...rows.map(r => r.vdd_v));
+      const peakTemp = Math.max(...rows.map(r => r.core_temp_k));
+      const minLandauerPj = Math.min(...rows.map(r => r.landauer_margin_j)) * 1e12;
+
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Total Cycles / Retired</div><div class="kpi-value mono">${totalCycles} / ${execCount}</div><div class="kpi-sub">${(rows[rows.length - 1].elapsed_time_ps / 1000).toFixed(3)} ns simulated</div></div>
+        <div class="kpi-card"><div class="kpi-label">Min Effective V<sub>dd</sub></div><div class="kpi-value mono" style="color:#22d3ee">${minVdd.toFixed(4)} V</div><div class="kpi-sub">Droop: ${((1.1 - minVdd) * 1000).toFixed(2)} mV</div></div>
+        <div class="kpi-card"><div class="kpi-label">Peak Hotspot Temp</div><div class="kpi-value mono" style="color:#fb7185">${peakTemp.toFixed(4)} K</div><div class="kpi-sub">${(peakTemp - 273.15).toFixed(3)} &deg;C</div></div>
+        <div class="kpi-card"><div class="kpi-label">Peak Power / Energy</div><div class="kpi-value mono" style="color:#fbbf24">${peakPower.toFixed(4)} W</div><div class="kpi-sub">${totalEnergyPj.toFixed(3)} pJ total</div></div>
+        <div class="kpi-card"><div class="kpi-label">Min Landauer Margin</div><div class="kpi-value mono" style="color:#34d399">${minLandauerPj.toFixed(4)} pJ</div><div class="kpi-sub">All cycles above k<sub>B</sub>T ln 2</div></div>
+      `;
+
+      document.getElementById("metaVdd").textContent = `min ${minVdd.toFixed(4)} V | max ${Math.max(...rows.map(r => r.vdd_v)).toFixed(4)} V`;
+      document.getElementById("metaTemp").textContent = `min ${Math.min(...rows.map(r => r.core_temp_k)).toFixed(4)} K | peak ${peakTemp.toFixed(4)} K`;
+      document.getElementById("metaPower").textContent = `peak ${peakPower.toFixed(4)} W`;
+      document.getElementById("metaLandauer").textContent = `max ${(Math.max(...rows.map(r => r.landauer_margin_j)) * 1e12).toFixed(3)} pJ`;
+
+      renderSvgChart("plotVdd", rows, r => r.vdd_v, "#22d3ee", v => v.toFixed(4), "V");
+      renderSvgChart("plotTemp", rows, r => r.core_temp_k, "#fb7185", v => v.toFixed(4), "K");
+      renderSvgChart("plotPower", rows, r => r.power_w, "#fbbf24", v => v.toFixed(4), "W");
+      renderSvgChart("plotLandauer", rows, r => r.landauer_margin_j * 1e12, "#34d399", v => v.toFixed(3), "pJ");
+
+      document.getElementById("pipelineMeta").textContent = `${execCount} EXEC | ${totalCycles - execCount} STALL`;
+      document.getElementById("pipelineStrip").innerHTML = rows.map((r, i) =>
+        `<div class="cycle-cell mono ${r.state === "EXEC" ? "cycle-exec" : "cycle-stall"} ${i === selectedIndex ? "selected" : ""}" data-idx="${i}" title="Cycle ${r.cycle}: ${r.active_instruction}">${r.cycle}</div>`
+      ).join("");
+      document.querySelectorAll(".cycle-cell").forEach((el) => {
+        el.addEventListener("click", () => selectCycle(Number(el.getAttribute("data-idx"))));
+      });
+
+      const s = rows[selectedIndex];
+      document.getElementById("cycleInspector").innerHTML = `
+        <span>Cycle: <strong class="mono">${s.cycle}</strong> (${s.elapsed_time_ps.toFixed(2)} ps)</span>
+        <span>State: <strong class="mono">${s.state}</strong> (PC=${s.pc})</span>
+        <span>V<sub>dd</sub>: <strong class="mono">${s.vdd_v.toFixed(6)} V</strong></span>
+        <span>Temp: <strong class="mono">${s.core_temp_k.toFixed(6)} K</strong></span>
+        <span>Power: <strong class="mono">${s.power_w.toFixed(6)} W</strong></span>
+        <span>Landauer Margin: <strong class="mono">${(s.landauer_margin_j * 1e12).toFixed(6)} pJ</strong></span>
+        <span>Instruction: <strong class="mono">${s.active_instruction}</strong></span>
+      `;
+
+      document.getElementById("tableMeta").textContent = `${rows.length} rows`;
+      document.getElementById("traceTableBody").innerHTML = rows.map((r, i) => `
+        <tr data-idx="${i}" style="${i === selectedIndex ? "background:rgba(6,182,212,0.14)" : ""}">
+          <td class="mono">${r.cycle}</td>
+          <td class="mono">${r.elapsed_time_ps.toFixed(2)}</td>
+          <td class="mono">${r.pc}</td>
+          <td class="mono ${r.state === "EXEC" ? "tag-exec" : "tag-stall"}">${r.state}</td>
+          <td class="mono">${(r.cycle_energy_j * 1e12).toFixed(4)}</td>
+          <td class="mono">${r.power_w.toFixed(6)}</td>
+          <td class="mono">${r.vdd_v.toFixed(6)}</td>
+          <td class="mono">${r.core_temp_k.toFixed(5)}</td>
+          <td class="mono">${(r.landauer_margin_j * 1e12).toFixed(4)}</td>
+          <td class="mono">${r.active_instruction}</td>
+        </tr>
+      `).join("");
+      document.querySelectorAll("#traceTableBody tr").forEach((el) => {
+        el.addEventListener("click", () => selectCycle(Number(el.getAttribute("data-idx"))));
+      });
+    }
+
+    function loadTraceText(text, label) {
+      const trimmed = text.trim();
+      const rows = trimmed.startsWith("{") ? parseChromeJsonTrace(trimmed) : parseCsvTrace(trimmed);
+      currentRows = rows;
+      // Default selection to peak power cycle so the droop spike is immediately highlighted
+      let peakIdx = 0;
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i].power_w > rows[peakIdx].power_w) peakIdx = i;
+      }
+      selectedIndex = peakIdx;
+      document.getElementById("sourceLabel").innerHTML = `Loaded trace: <strong class="mono">${label}</strong> (${rows.length} cycles)`;
+      renderAll();
+    }
+
+    function loadBaseline() {
+      const embedded = document.getElementById("embeddedTraceCsv").textContent;
+      if (window.location.protocol.startsWith("http")) {
+        fetch("sample_trace.csv")
+          .then(r => r.ok ? r.text() : Promise.reject())
+          .then(txt => loadTraceText(txt, "artifacts/dag/sample_trace.csv"))
+          .catch(() => loadTraceText(embedded, "embedded sample_trace.csv"));
+      } else {
+        loadTraceText(embedded, "embedded sample_trace.csv (offline)");
+      }
+    }
+
+    document.getElementById("fileInput").addEventListener("change", (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      file.text().then(txt => loadTraceText(txt, file.name));
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", loadBaseline);
+
+    const dropZone = document.getElementById("dropZone");
+    ["dragenter", "dragover"].forEach(evName => {
+      dropZone.addEventListener(evName, (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+    });
+    ["dragleave", "drop"].forEach(evName => {
+      dropZone.addEventListener(evName, (e) => { e.preventDefault(); dropZone.classList.remove("dragover"); });
+    });
+    dropZone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) file.text().then(txt => loadTraceText(txt, file.name));
+    });
+
+    loadBaseline();
+  </script>
+</body>
+</html>

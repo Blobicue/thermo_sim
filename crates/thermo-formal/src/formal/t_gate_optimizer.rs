@@ -511,10 +511,19 @@ impl TGateOptimizerPipeline {
         let mut i = 0;
 
         while i < circuit.gates.len() {
-            // Check if we are at the start of a {CNOT, T, S, Z} block bounded by H gates
+            // Check if we are at the start of a pure {CNOT, T, Tdg, S, Sdg, Z} block
+            // Any other gate (H, X, Y, Swap, Toffoli) breaks F_2 linear phase-polynomial tracking.
             let mut block_end = i;
             while block_end < circuit.gates.len()
-                && !matches!(circuit.gates[block_end], CliffordTGate::H(_))
+                && matches!(
+                    circuit.gates[block_end],
+                    CliffordTGate::Cnot(_, _)
+                        | CliffordTGate::T(_)
+                        | CliffordTGate::Tdg(_)
+                        | CliffordTGate::S(_)
+                        | CliffordTGate::Sdg(_)
+                        | CliffordTGate::Z(_)
+                )
             {
                 block_end += 1;
             }
@@ -531,7 +540,7 @@ impl TGateOptimizerPipeline {
             }
 
             if block_end < circuit.gates.len() {
-                out_gates.push(circuit.gates[block_end].clone()); // The H gate
+                out_gates.push(circuit.gates[block_end].clone()); // Boundary gate (H/X/Y/Swap/Toffoli)
                 i = block_end + 1;
             } else {
                 break;
