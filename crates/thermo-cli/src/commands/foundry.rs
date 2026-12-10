@@ -245,6 +245,14 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     fname
                 );
             }
+
+            let exported_soc =
+                thermo_formal::formal::thermo_cluster_soc_rtl::export_soc_rtl_and_sat_artifacts(
+                    std::path::Path::new("."),
+                )?;
+            for p in exported_soc {
+                println!("[+] Exported Dual-Core MESI SoC RTL/SAT artifact to {}", p);
+            }
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");

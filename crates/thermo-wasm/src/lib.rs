@@ -8,10 +8,11 @@
 //! - `run_cluster_json(ptr, len, ambient_k, thermal_stress_w, enable_migration, run_ab_compare)`
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use thermo_physics::types::units::{Hertz, Seconds};
 use thermo_sim::engine::clock_stepper::{ClockCycleEngine, CycleExecutionTelemetry};
 use thermo_sim::engine::isa::ThermoOpcode;
+use thermo_sim::engine::mesi_bus::{mesi_state_code, run_dual_core_mesi_soc};
 use thermo_sim::engine::multi_core_scheduler::{
     ClusterComparisonReport, ClusterConfig, ClusterCycleTelemetry, ClusterExecutionReport,
     ClusterTaskSpec, MigrationPolicy, MultiCoreScheduler,
@@ -152,6 +153,129 @@ pub unsafe extern "C" fn run_cluster_json(
             1
         }
     }
+}
+
+/// Execute a dual-core shared-memory `.thermo` pair (separated by `CLUSTER_TASK_DELIMITER`)
+/// on the hardware-faithful MESI snooping coherence SoC model. Returns `0` on success, `1` on error.
+///
+/// # Safety
+/// `payload_ptr` must point to `payload_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_mesi_soc_json(payload_ptr: *const u8, payload_len: usize) -> i32 {
+    let bytes = if payload_ptr.is_null() || payload_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(payload_ptr, payload_len) }
+    };
+
+    let Ok(payload) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Input bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    match execute_mesi_soc_json(payload) {
+        Ok(json) => {
+            store_result(json);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
+/// Pure-Rust dual-core hardware MESI coherence execution returning structured JSON.
+pub fn execute_mesi_soc_json(payload: &str) -> Result<String, String> {
+    let parts: Vec<&str> = payload
+        .split(CLUSTER_TASK_DELIMITER)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.len() != 2 {
+        return Err(format!(
+            "Dual-core MESI SoC requires exactly 2 `.thermo` programs (Core 0 and Core 1); got {}.",
+            parts.len()
+        ));
+    }
+    let p0 =
+        parse_thermo_assembly(parts[0]).map_err(|e| format!("Core 0 assembly error: {}", e))?;
+    let p1 =
+        parse_thermo_assembly(parts[1]).map_err(|e| format!("Core 1 assembly error: {}", e))?;
+
+    let report = run_dual_core_mesi_soc(&p0, &p1, &BTreeMap::new(), 50_000)
+        .map_err(|e| format!("MESI SoC simulation error: {}", e))?;
+
+    let lines_json: Vec<String> = report
+        .coherent_lines
+        .iter()
+        .map(|l| {
+            format!(
+                "{{\"line\":{},\"c0_state\":\"{}\",\"c1_state\":\"{}\",\"c0_hex\":\"0x{:08X}\",\"c1_hex\":\"0x{:08X}\",\"l2_hex\":\"0x{:08X}\",\"swmr_ok\":{}}}",
+                l.line_addr,
+                mesi_state_code(l.c0_state),
+                mesi_state_code(l.c1_state),
+                l.c0_data_u64,
+                l.c1_data_u64,
+                l.l2_data_u64,
+                l.swmr_ok
+            )
+        })
+        .collect();
+
+    let events_json: Vec<String> = report
+        .events
+        .iter()
+        .map(|ev| {
+            format!(
+                "{{\"cycle\":{},\"core_id\":{},\"line\":{},\"action\":\"{}\",\"prev_c0\":\"{}\",\"prev_c1\":\"{}\",\"next_c0\":\"{}\",\"next_c1\":\"{}\",\"data_hex\":\"0x{:08X}\",\"invalidation\":{},\"intervention\":{},\"swmr_ok\":{}}}",
+                ev.cycle,
+                ev.core_id,
+                ev.line_addr,
+                escape_json_string(&ev.action),
+                mesi_state_code(ev.prev_c0),
+                mesi_state_code(ev.prev_c1),
+                mesi_state_code(ev.next_c0),
+                mesi_state_code(ev.next_c1),
+                ev.data_u64,
+                ev.invalidation,
+                ev.intervention,
+                ev.swmr_ok
+            )
+        })
+        .collect();
+
+    let c0_regs: Vec<String> = report
+        .core0_final_regs
+        .iter()
+        .map(|v| format!("\"0x{:016X}\"", v))
+        .collect();
+    let c1_regs: Vec<String> = report
+        .core1_final_regs
+        .iter()
+        .map(|v| format!("\"0x{:016X}\"", v))
+        .collect();
+
+    Ok(format!(
+        "{{\"ok\":true,\"mode\":\"mesi_soc\",\"total_cycles\":{},\"core0_retired\":{},\"core1_retired\":{},\"core0_mem_stalls\":{},\"core1_mem_stalls\":{},\"mesi_bus_txns\":{},\"mesi_invalidations\":{},\"mesi_interventions\":{},\"swmr_violations\":{},\"core0_final_regs\":[{}],\"core1_final_regs\":[{}],\"coherent_lines\":[{}],\"events\":[{}]}}",
+        report.total_cycles,
+        report.core0_retired,
+        report.core1_retired,
+        report.core0_mem_stalls,
+        report.core1_mem_stalls,
+        report.mesi_bus_txns,
+        report.mesi_invalidations,
+        report.mesi_interventions,
+        report.swmr_violations,
+        c0_regs.join(","),
+        c1_regs.join(","),
+        lines_json.join(","),
+        events_json.join(",")
+    ))
 }
 
 /// Pure-Rust single-core execution returning structured JSON (shared by WASM ABI and native tests).
@@ -614,5 +738,40 @@ mod tests {
         };
         assert!(json.contains("\"ok\":false"));
         assert!(json.contains("Assembly error"));
+    }
+
+    #[test]
+    fn test_wasm_mesi_soc_abi_producer_consumer() {
+        let prod = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/mesi_producer_core0.thermo"),
+        )
+        .unwrap();
+        let cons = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/mesi_consumer_core1.thermo"),
+        )
+        .unwrap();
+        let payload = format!("{}{}{}", prod, CLUSTER_TASK_DELIMITER, cons);
+        let bytes = payload.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_mesi_soc_json(ptr, bytes.len());
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"mesi_soc\""));
+        assert!(json.contains("\"swmr_violations\":0"));
+        assert!(json.contains("0xFD3EF201"));
     }
 }

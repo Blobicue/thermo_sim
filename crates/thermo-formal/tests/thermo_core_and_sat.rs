@@ -221,3 +221,131 @@ fn test_pdk_liberty_and_sat_golden_specs_are_present_and_valid() {
         );
     }
 }
+
+#[test]
+fn test_dual_core_mesi_soc_rtl_artifacts_and_cosim() {
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+    use thermo_formal::formal::thermo_cluster_soc_rtl::{
+        emit_mesi_coherence_ctrl_verilog, emit_mesi_coherence_sat_verilog,
+        emit_thermo_cluster_soc_verilog, run_dual_core_independent_cosim,
+        run_dual_core_soc_cosim_custom,
+    };
+    use thermo_sim::engine::thermo_asm::parse_thermo_assembly;
+
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mesi_file =
+        std::fs::read_to_string(repo_root.join("artifacts/foundry/mesi_coherence_ctrl.v"))
+            .expect("read checked-in mesi_coherence_ctrl.v");
+    let soc_file =
+        std::fs::read_to_string(repo_root.join("artifacts/foundry/thermo_cluster_soc.v"))
+            .expect("read checked-in thermo_cluster_soc.v");
+    let sat_file = std::fs::read_to_string(
+        repo_root.join("artifacts/foundry/sat/thermo_mesi_coherence_sat.v"),
+    )
+    .expect("read checked-in thermo_mesi_coherence_sat.v");
+
+    assert_eq!(
+        mesi_file.replace("\r\n", "\n"),
+        emit_mesi_coherence_ctrl_verilog().replace("\r\n", "\n"),
+        "checked-in mesi_coherence_ctrl.v is stale; run `thermo foundry export-sat`"
+    );
+    assert_eq!(
+        soc_file.replace("\r\n", "\n"),
+        emit_thermo_cluster_soc_verilog().replace("\r\n", "\n"),
+        "checked-in thermo_cluster_soc.v is stale; run `thermo foundry export-sat`"
+    );
+    assert_eq!(
+        sat_file.replace("\r\n", "\n"),
+        emit_mesi_coherence_sat_verilog().replace("\r\n", "\n"),
+        "checked-in thermo_mesi_coherence_sat.v is stale; run `thermo foundry export-sat`"
+    );
+
+    assert!(IndependentVerilogVerifier::validate_verilog_rtl(&mesi_file).is_valid);
+    assert!(IndependentVerilogVerifier::validate_verilog_rtl(&soc_file).is_valid);
+    assert!(IndependentVerilogVerifier::validate_verilog_rtl(&sat_file).is_valid);
+
+    let require_verilog = std::env::var("THERMO_SIM_REQUIRE_VERILOG").as_deref() == Ok("1");
+
+    // 1. Shared-Memory MESI Producer-Consumer Co-Simulation (spin-lock invalidation + M->S interventions)
+    let prod = parse_thermo_assembly(
+        &std::fs::read_to_string(repo_root.join("examples/mesi_producer_core0.thermo")).unwrap(),
+    )
+    .unwrap();
+    let cons = parse_thermo_assembly(
+        &std::fs::read_to_string(repo_root.join("examples/mesi_consumer_core1.thermo")).unwrap(),
+    )
+    .unwrap();
+
+    let work_dir = std::env::temp_dir().join(format!("thermo_soc_test_{}", std::process::id()));
+
+    let mut exp_c1_l1 = BTreeMap::new();
+    exp_c1_l1.insert(100, 0xFD3E_F201);
+    let mut exp_l2 = BTreeMap::new();
+    exp_l2.insert(0, 0x1357_9BDF);
+    exp_l2.insert(1, 0x2468_ACE0);
+    exp_l2.insert(2, 0x37C0_48BF);
+    exp_l2.insert(3, 0xFD3E_F201);
+    exp_l2.insert(31, 0x0000_0001);
+
+    match run_dual_core_soc_cosim_custom(
+        &prod,
+        &cons,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &exp_c1_l1,
+        &exp_l2,
+        1,
+        5,
+        &work_dir,
+        true,
+    ) {
+        Ok(report) => {
+            assert!(
+                report.passed,
+                "Dual-core MESI Producer-Consumer RTL co-sim failed:\n{}",
+                report.stdout
+            );
+            assert!(!report.swmr_violation);
+            assert!(report.mesi_invalidations >= 1);
+            assert!(report.mesi_interventions >= 5);
+            let vp = report.vcd_power.expect("VCD power report expected");
+            assert!(vp.total_bit_toggles > 0);
+            assert!(vp.total_dynamic_energy_joules > 0.0);
+
+            // 2. Concurrent Independent Full 64-round SHA-256 + Full 20-round ChaCha20 on Dual-Core SoC
+            let sha = parse_thermo_assembly(
+                &std::fs::read_to_string(repo_root.join("examples/sha256_full_abc.thermo"))
+                    .unwrap(),
+            )
+            .unwrap();
+            let chacha = parse_thermo_assembly(
+                &std::fs::read_to_string(repo_root.join("examples/chacha20_full_block.thermo"))
+                    .unwrap(),
+            )
+            .unwrap();
+            let crypto_work = work_dir.join("crypto");
+            let crypto_rep =
+                run_dual_core_independent_cosim(&sha, &chacha, &crypto_work, false).unwrap();
+            assert!(
+                crypto_rep.passed,
+                "Dual-core concurrent SHA-256 + ChaCha20 RTL co-sim failed:\n{}",
+                crypto_rep.stdout
+            );
+            assert!(!crypto_rep.swmr_violation);
+        }
+        Err(e) if !require_verilog => {
+            eprintln!(
+                "Skipping dual-core RTL co-sim (iverilog/vvp unavailable): {}",
+                e
+            );
+        }
+        Err(e) => panic!(
+            "THERMO_SIM_REQUIRE_VERILOG=1 but dual-core RTL co-sim failed: {}",
+            e
+        ),
+    }
+
+    let _ = std::fs::remove_dir_all(&work_dir);
+}

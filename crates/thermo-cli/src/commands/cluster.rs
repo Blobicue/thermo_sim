@@ -4,8 +4,12 @@
 //! supporting side-by-side `StaticPinned` vs. `ThermalAware` migration A/B comparisons,
 //! CSV trace export (compatible with `artifacts/dag/trace_viewer.html`), and JSON output.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use thermo_formal::formal::thermo_cluster_soc_rtl::{
+    DualCoreSocCoSimReport, run_dual_core_independent_cosim, run_dual_core_soc_cosim_custom,
+};
 use thermo_sim::engine::multi_core_scheduler::{
     ClusterComparisonReport, ClusterConfig, ClusterExecutionReport, ClusterTaskSpec,
     DEFAULT_CONTEXT_TRANSFER_CYCLES, DEFAULT_MIGRATION_THRESHOLD_K, MigrationPolicy,
@@ -38,6 +42,15 @@ fn print_usage() {
     println!(
         "  --trace-csv <path>       Export multi-core cycle trace CSV (33 columns, viewer-ready)"
     );
+    println!(
+        "  --cosim                  Co-simulate 2 workloads on dual-core thermo_cluster_soc.v (iverilog + vvp)"
+    );
+    println!(
+        "  --cosim-vcd-power        Also capture dual-core VCD toggle activity & 2x4 CCD thermal power"
+    );
+    println!(
+        "  --cosim-mesi-demo        Co-simulate shared-memory MESI Producer-Consumer spin-lock on RTL SoC"
+    );
     println!("  --json                   Emit machine-readable JSON summary");
     println!();
     println!("EXAMPLE:");
@@ -55,6 +68,9 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut threshold_k = DEFAULT_MIGRATION_THRESHOLD_K;
     let mut transfer_cycles = DEFAULT_CONTEXT_TRANSFER_CYCLES;
     let mut trace_csv_path: Option<String> = None;
+    let mut cosim_mode = false;
+    let mut cosim_vcd_power = false;
+    let mut cosim_mesi_demo = false;
     let mut json_mode = false;
 
     let mut i = 1;
@@ -66,6 +82,15 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             }
             "--compare" => compare_mode = true,
             "--static" => static_only = true,
+            "--cosim" => cosim_mode = true,
+            "--cosim-vcd-power" => {
+                cosim_mode = true;
+                cosim_vcd_power = true;
+            }
+            "--cosim-mesi-demo" => {
+                cosim_mode = true;
+                cosim_mesi_demo = true;
+            }
             "--json" => json_mode = true,
             "--thermal-stress" => {
                 i += 1;
@@ -107,6 +132,49 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         i += 1;
     }
 
+    if cosim_mesi_demo {
+        let p0_src = fs::read_to_string("examples/mesi_producer_core0.thermo")
+            .map_err(|e| format!("Failed to read examples/mesi_producer_core0.thermo: {}", e))?;
+        let p1_src = fs::read_to_string("examples/mesi_consumer_core1.thermo")
+            .map_err(|e| format!("Failed to read examples/mesi_consumer_core1.thermo: {}", e))?;
+        let p0 = parse_thermo_assembly(&p0_src)?;
+        let p1 = parse_thermo_assembly(&p1_src)?;
+
+        let mut exp_c1_l1 = BTreeMap::new();
+        exp_c1_l1.insert(100, 0xFD3E_F201);
+        let mut exp_l2 = BTreeMap::new();
+        exp_l2.insert(0, 0x1357_9BDF);
+        exp_l2.insert(1, 0x2468_ACE0);
+        exp_l2.insert(2, 0x37C0_48BF);
+        exp_l2.insert(3, 0xFD3E_F201);
+        exp_l2.insert(31, 0x0000_0001);
+
+        let work_dir =
+            std::env::temp_dir().join(format!("thermo_soc_mesi_demo_{}", std::process::id()));
+        let report = run_dual_core_soc_cosim_custom(
+            &p0,
+            &p1,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &exp_c1_l1,
+            &exp_l2,
+            1,
+            5,
+            &work_dir,
+            cosim_vcd_power,
+        )?;
+        let _ = fs::remove_dir_all(&work_dir);
+        print_soc_cosim_report("MESI Shared-Memory Producer-Consumer", &report);
+        if !report.passed {
+            return Err(format!(
+                "Dual-Core MESI SoC co-simulation failed:\n{}",
+                report.stdout
+            )
+            .into());
+        }
+        return Ok(());
+    }
+
     if program_paths.is_empty() {
         print_usage();
         return Err("Provide 1 to 8 `.thermo` program files to schedule on the 8-core CCD.".into());
@@ -134,6 +202,30 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             program: asm,
             initial_core: Some(idx),
         });
+    }
+
+    if cosim_mode {
+        if specs.len() != 2 {
+            return Err(format!(
+                "`thermo cluster --cosim` requires exactly 2 `.thermo` workloads for dual-core thermo_cluster_soc.v (received {}).",
+                specs.len()
+            )
+            .into());
+        }
+        let work_dir =
+            std::env::temp_dir().join(format!("thermo_soc_cosim_{}", std::process::id()));
+        let report = run_dual_core_independent_cosim(
+            &specs[0].program,
+            &specs[1].program,
+            &work_dir,
+            cosim_vcd_power,
+        )?;
+        let _ = fs::remove_dir_all(&work_dir);
+        print_soc_cosim_report(&format!("{} + {}", specs[0].name, specs[1].name), &report);
+        if !report.passed {
+            return Err(format!("Dual-Core SoC co-simulation failed:\n{}", report.stdout).into());
+        }
+        return Ok(());
     }
 
     let policy = if static_only {
@@ -331,6 +423,47 @@ fn print_comparison_report(cmp: &ClusterComparisonReport, csv_path: Option<&str>
     );
     if let Some(p) = csv_path {
         println!("ThermalAware Trace CSV     : {}", p);
+    }
+}
+
+fn print_soc_cosim_report(label: &str, r: &DualCoreSocCoSimReport) {
+    println!("=========================================================================");
+    println!("THERMO_CLUSTER_SOC DUAL-CORE RTL CO-SIMULATION [{}]", label);
+    println!("=========================================================================");
+    println!(
+        "Verdict             : {}",
+        if r.passed { "PASS" } else { "FAIL" }
+    );
+    println!(
+        "Core 0 Cycles/Ret   : {} cycles | {} retired | {} MESI stalls",
+        r.core0_cycles, r.core0_retired, r.core0_mem_stalls
+    );
+    println!(
+        "Core 1 Cycles/Ret   : {} cycles | {} retired | {} MESI stalls",
+        r.core1_cycles, r.core1_retired, r.core1_mem_stalls
+    );
+    println!(
+        "Hardware MESI Bus   : {} txns | {} invalidations | {} M->S interventions",
+        r.mesi_bus_txns, r.mesi_invalidations, r.mesi_interventions
+    );
+    println!(
+        "Hardware SWMR Check : {}",
+        if r.swmr_violation {
+            "VIOLATION DETECTED!"
+        } else {
+            "PASS (0 SWMR violations across all cycles)"
+        }
+    );
+    if let Some(vp) = &r.vcd_power {
+        println!("-------------------------------------------------------------------------");
+        println!(
+            "Dual-Core VCD Power : {} nets | {} bit toggles | {:.3} pJ total | {:.3} mW avg / {:.3} mW peak",
+            vp.unique_nets,
+            vp.total_bit_toggles,
+            vp.total_dynamic_energy_joules * 1.0e12,
+            vp.avg_dynamic_power_watts * 1.0e3,
+            vp.peak_dynamic_power_watts * 1.0e3
+        );
     }
 }
 

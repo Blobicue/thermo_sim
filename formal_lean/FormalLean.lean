@@ -755,7 +755,127 @@ theorem double_hazard_priority_sound
   exact wb_ex_bypass_sound (updateRegWord rf v0 we0 rd0 val0) v1 we1 rd1 val1 rs
 
 
-/-! ## 8. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 8. Hardware MESI Cache Coherence Protocol Formal Verification (SWMR & Data Coherence) -/
+
+/-- 4-state MESI coherence protocol encoding matching `mesi_coherence_ctrl.v` (`I=0, S=1, E=2, M=3`) -/
+inductive MesiState where
+  | I : MesiState
+  | S : MesiState
+  | E : MesiState
+  | M : MesiState
+deriving DecidableEq, Repr, BEq
+
+/-- Arbitrated snooping-bus coherence operations for a 2-core shared-memory cache line -/
+inductive MesiOp where
+  | Idle    : MesiOp
+  | C0Rd    : MesiOp
+  | C0Wr    : Nat -> MesiOp
+  | C1Rd    : MesiOp
+  | C1Wr    : Nat -> MesiOp
+  | C0Evict : MesiOp
+  | C1Evict : MesiOp
+deriving DecidableEq, Repr
+
+/-- Complete single-line architectural + ghost-oracle state of the dual-core MESI snooping SoC -/
+structure MesiLineSys where
+  s0   : MesiState
+  s1   : MesiState
+  d0   : Nat
+  d1   : Nat
+  mem  : Nat
+  auth : Nat
+deriving DecidableEq, Repr
+
+/-- Initial reset state of a shared cache line initialized to `v` in Shared L2 backing SRAM -/
+def mesiInit (v : Nat) : MesiLineSys :=
+  { s0 := .I, s1 := .I, d0 := 0, d1 := 0, mem := v, auth := v }
+
+/-- Single-Writer / Multiple-Reader (SWMR) hardware safety invariant -/
+def SwmrInvariant (st : MesiLineSys) : Prop :=
+  (st.s0 = .M -> st.s1 = .I) ∧
+  (st.s0 = .E -> st.s1 = .I) ∧
+  (st.s1 = .M -> st.s0 = .I) ∧
+  (st.s1 = .E -> st.s0 = .I)
+
+/-- Value coherence invariant: no core in M/E/S ever reads stale data, and L2 is up-to-date when clean -/
+def DataCoherent (st : MesiLineSys) : Prop :=
+  (st.s0 ≠ .I -> st.d0 = st.auth) ∧
+  (st.s1 ≠ .I -> st.d1 = st.auth) ∧
+  (st.s0 ≠ .M -> st.s1 ≠ .M -> st.mem = st.auth)
+
+/-- Exact cycle-level snooping-bus state transition matching `mesi_coherence_ctrl.v` -/
+def mesiStep (st : MesiLineSys) : MesiOp -> MesiLineSys
+  | .Idle => st
+  | .C0Rd =>
+    match st.s0 with
+    | .I =>
+      match st.s1 with
+      | .M => { st with s0 := .S, s1 := .S, d0 := st.d1, mem := st.d1 }
+      | .E => { st with s0 := .S, s1 := .S, d0 := st.mem }
+      | .S => { st with s0 := .S, s1 := .S, d0 := st.mem }
+      | .I => { st with s0 := .E, s1 := .I, d0 := st.mem }
+    | _ => st
+  | .C0Wr v =>
+    { st with s0 := .M, s1 := .I, d0 := v, auth := v }
+  | .C1Rd =>
+    match st.s1 with
+    | .I =>
+      match st.s0 with
+      | .M => { st with s0 := .S, s1 := .S, d1 := st.d0, mem := st.d0 }
+      | .E => { st with s0 := .S, s1 := .S, d1 := st.mem }
+      | .S => { st with s0 := .S, s1 := .S, d1 := st.mem }
+      | .I => { st with s0 := .I, s1 := .E, d1 := st.mem }
+    | _ => st
+  | .C1Wr v =>
+    { st with s0 := .I, s1 := .M, d1 := v, auth := v }
+  | .C0Evict =>
+    match st.s0 with
+    | .M => { st with s0 := .I, mem := st.d0 }
+    | _  => { st with s0 := .I }
+  | .C1Evict =>
+    match st.s1 with
+    | .M => { st with s1 := .I, mem := st.d1 }
+    | _  => { st with s1 := .I }
+
+/-- Initial reset state `(I, I)` satisfies both SWMR and DataCoherent for every L2 seed `v` -/
+theorem mesi_init_safe (v : Nat) :
+  SwmrInvariant (mesiInit v) ∧ DataCoherent (mesiInit v) := by
+  simp [mesiInit, SwmrInvariant, DataCoherent]
+
+/-- Machine-checked inductive SWMR preservation across every legal MESI bus operation -/
+theorem mesi_swmr_preserved (st : MesiLineSys) (op : MesiOp) (h : SwmrInvariant st) :
+  SwmrInvariant (mesiStep st op) := by
+  rcases st with ⟨s0, s1, d0, d1, mem, auth⟩
+  cases op <;> cases s0 <;> cases s1 <;> simp_all [mesiStep, SwmrInvariant]
+
+/-- Machine-checked inductive Data Coherence preservation across every legal MESI bus operation -/
+theorem mesi_data_coherence_preserved
+    (st : MesiLineSys) (op : MesiOp)
+    (hswmr : SwmrInvariant st) (hcoh : DataCoherent st) :
+  DataCoherent (mesiStep st op) := by
+  rcases st with ⟨s0, s1, d0, d1, mem, auth⟩
+  cases op <;> cases s0 <;> cases s1 <;> simp_all [mesiStep, SwmrInvariant, DataCoherent]
+
+/-- Multi-step trace safety: arbitrary sequences of bus operations preserve SWMR ∧ DataCoherent -/
+theorem mesi_trace_safe (st : MesiLineSys) (ops : List MesiOp)
+    (h : SwmrInvariant st ∧ DataCoherent st) :
+  SwmrInvariant (ops.foldl mesiStep st) ∧ DataCoherent (ops.foldl mesiStep st) := by
+  induction ops generalizing st with
+  | nil => exact h
+  | cons op rest ih =>
+    apply ih (mesiStep st op)
+    exact ⟨mesi_swmr_preserved st op h.1, mesi_data_coherence_preserved st op h.1 h.2⟩
+
+/-- Cross-core Producer-Consumer handoff theorem:
+    Core 0 `C0Wr v` followed by Core 1 `C1Rd` triggers M->S writeback intervention,
+    flushing `v` into Shared L2 and delivering exact `v` to Core 1's L1 cache -/
+theorem mesi_write_read_handoff_exact (st : MesiLineSys) (v : Nat) :
+  let post := mesiStep (mesiStep st (.C0Wr v)) .C1Rd
+  post.s0 = .S ∧ post.s1 = .S ∧ post.d1 = v ∧ post.mem = v := by
+  simp [mesiStep]
+
+
+/-! ## 9. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -767,5 +887,7 @@ theorem double_hazard_priority_sound
 #guard braidExponentSum [BraidGen.Sigma1Inv, BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] == 2
 #guard (2 * 1 + 1) * (2 * 1 + 1) == 9
 #guard prefixOp (true, false) (prefixOp (false, true) (true, true)) == (true, false)
+#guard (mesiStep (mesiStep (mesiInit 0) (.C0Wr 42)) .C1Rd).d1 == 42
+#guard (mesiStep (mesiStep (mesiInit 0) (.C0Wr 42)) .C1Rd).s1 == MesiState.S
 
 end FormalLean

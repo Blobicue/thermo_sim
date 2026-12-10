@@ -365,6 +365,7 @@
           <span class="panel-title">Simulation Mode &amp; Workload</span>
           <div class="mode-bar">
             <button id="modeClusterBtn" class="btn btn-tab active" type="button">8-Core Thermal Migration</button>
+            <button id="modeMesiBtn" class="btn btn-tab" type="button">Hardware MESI SoC</button>
             <button id="modeSingleBtn" class="btn btn-tab" type="button">Single-Core Editor</button>
           </div>
         </div>
@@ -390,6 +391,21 @@
           <div class="check-row">
             <label><input id="enableMigrationChk" type="checkbox" checked> Thermal-Aware Migration (&ge; 85 &deg;C)</label>
             <label><input id="abCompareChk" type="checkbox" checked> Run A/B Comparison (Static vs. ThermalAware)</label>
+          </div>
+        </div>
+
+        <!-- Hardware MESI Dual-Core SoC Controls -->
+        <div id="mesiControls" style="display:none;flex-direction:column;gap:0.6rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            Executes Core 0 &amp; Core 1 concurrently over hardware-coherent shared lines <code class="mono">L1[96..127]</code> backed by Shared L2 SRAM (matching <code class="mono">mesi_coherence_ctrl.v</code>, Yosys SAT &amp; Lean 4 SWMR proofs).
+          </div>
+          <div>
+            <label class="field-label" for="mesiCore0Editor"><span>Core 0 Program (Producer)</span><span class="mono">L1[96..127] coherent</span></label>
+            <textarea id="mesiCore0Editor" spellcheck="false" style="width:100%;min-height:145px;resize:vertical;background:var(--bg-input);color:#e2e8f0;border:1px solid var(--border-bright);border-radius:8px;padding:0.55rem 0.7rem;font-size:0.74rem;line-height:1.4;"></textarea>
+          </div>
+          <div>
+            <label class="field-label" for="mesiCore1Editor"><span>Core 1 Program (Spin-Wait Consumer)</span><span class="mono">BusRdX / M&rarr;S</span></label>
+            <textarea id="mesiCore1Editor" spellcheck="false" style="width:100%;min-height:145px;resize:vertical;background:var(--bg-input);color:#e2e8f0;border:1px solid var(--border-bright);border-radius:8px;padding:0.55rem 0.7rem;font-size:0.74rem;line-height:1.4;"></textarea>
           </div>
         </div>
 
@@ -430,6 +446,35 @@
 
       <!-- RIGHT COLUMN: Live 2x4 CCD Heatmap, A/B Comparison, Waveforms & Architectural State -->
       <div style="display:flex;flex-direction:column;gap:1rem;">
+        <!-- Hardware MESI Coherence SoC View (visible in MESI mode) -->
+        <section id="mesiView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Hardware MESI Snooping Coherence &amp; SWMR Formal Invariant</span>
+              <span id="mesiSwmrBadge" class="pill ready">SWMR INVARIANT: 0 VIOLATIONS (LEAN 4 + YOSYS SAT PROVEN)</span>
+            </div>
+            <div id="mesiKpiGrid" class="ab-grid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--cyan)">Coherent Shared Cache-Line Matrix (L1[96..127] &harr; Shared L2 SRAM)</span>
+              <span class="panel-sub mono">M = Modified &middot; E = Exclusive &middot; S = Shared &middot; I = Invalid</span>
+            </div>
+            <div id="mesiLineTable" class="scroll-box mono" style="max-height:240px;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--amber)">Cycle-by-Cycle Snooping Bus Transaction Log (BusRd / BusRdX / M&rarr;S Intervention)</span>
+              <span id="mesiEventMeta" class="panel-sub mono"></span>
+            </div>
+            <div id="mesiEventLog" class="scroll-box mono" style="max-height:290px;"></div>
+          </div>
+        </section>
+
+        <!-- Thermal & Waveform View (visible in Cluster & Single modes) -->
+        <div id="thermalView" style="display:flex;flex-direction:column;gap:1rem;">
         <!-- A/B Comparison Banner -->
         <section id="abBanner" class="ab-banner">
           <div class="panel-head">
@@ -508,6 +553,7 @@
             <div id="migLog" class="scroll-box mono"></div>
           </div>
         </section>
+        </div>
       </div>
     </div>
   </main>
@@ -641,6 +687,17 @@
       }
     }
 
+    function runWasmMesiSoc(payload) {
+      const bytes = encoder.encode(payload);
+      const ptr = wasm.wasm_alloc(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      try {
+        return callWasmJson(() => wasm.run_mesi_soc_json(ptr, bytes.length));
+      } finally {
+        wasm.wasm_free(ptr, bytes.length);
+      }
+    }
+
     function renderSlotList() {
       const container = document.getElementById("clusterSlotList");
       document.getElementById("slotCountLabel").textContent = String(clusterSlots.length);
@@ -698,6 +755,10 @@
         if (currentMode === "single") {
           const src = document.getElementById("codeEditor").value;
           res = runWasmSingle(src, ambientK, stressW);
+        } else if (currentMode === "mesi_soc") {
+          const p0 = document.getElementById("mesiCore0Editor").value;
+          const p1 = document.getElementById("mesiCore1Editor").value;
+          res = runWasmMesiSoc(p0 + TASK_DELIMITER + p1);
         } else {
           const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
           const enableMig = document.getElementById("enableMigrationChk").checked;
@@ -714,8 +775,18 @@
         lastResult = res.json;
         document.getElementById("perfMeta").textContent =
           `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles in ${dtMs} ms (in-browser Rust WASM)`;
-        document.getElementById("downloadCsvBtn").disabled = false;
+        document.getElementById("downloadCsvBtn").disabled = !lastResult.csv_trace;
         document.getElementById("downloadJsonBtn").disabled = false;
+
+        if (lastResult.mode === "mesi_soc") {
+          document.getElementById("mesiView").style.display = "flex";
+          document.getElementById("thermalView").style.display = "none";
+          renderMesiResults(lastResult);
+          return;
+        }
+
+        document.getElementById("mesiView").style.display = "none";
+        document.getElementById("thermalView").style.display = "flex";
 
         const traceLen = lastResult.cycle_trace.length;
         const scrubber = document.getElementById("cycleScrubber");
@@ -1023,17 +1094,66 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    function mesiColor(st) {
+      if (st === "M") return "#fb7185";
+      if (st === "E") return "#fbbf24";
+      if (st === "S") return "#34d399";
+      return "#64748b";
+    }
+
+    function renderMesiResults(r) {
+      const swmrEl = document.getElementById("mesiSwmrBadge");
+      if (r.swmr_violations === 0) {
+        swmrEl.textContent = "SWMR INVARIANT: 0 VIOLATIONS (LEAN 4 + YOSYS SAT PROVEN)";
+        swmrEl.className = "pill ready";
+      } else {
+        swmrEl.textContent = `SWMR VIOLATIONS: ${r.swmr_violations}`;
+        swmrEl.className = "pill err";
+      }
+
+      document.getElementById("mesiKpiGrid").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">SoC Cycles / Retired</div><div class="kpi-val mono">${r.total_cycles}</div><div class="kpi-sub mono">C0: ${r.core0_retired} | C1: ${r.core1_retired} instrs</div></div>
+        <div class="kpi-card"><div class="kpi-label">Snooping Bus Txns</div><div class="kpi-val mono" style="color:var(--cyan)">${r.mesi_bus_txns}</div><div class="kpi-sub mono">C0 stalls: ${r.core0_mem_stalls} | C1 stalls: ${r.core1_mem_stalls}</div></div>
+        <div class="kpi-card"><div class="kpi-label">BusRdX Invalidations</div><div class="kpi-val mono" style="color:var(--rose)">${r.mesi_invalidations}</div><div class="kpi-sub mono">Remote E/S &rarr; I snoops</div></div>
+        <div class="kpi-card"><div class="kpi-label">M&rarr;S Interventions</div><div class="kpi-val mono" style="color:var(--emerald)">${r.mesi_interventions}</div><div class="kpi-sub mono">Dirty peer writeback + fwd</div></div>
+      `;
+
+      const header = `<div style="display:grid;grid-template-columns:80px 70px 70px 120px 120px 120px 70px;gap:0.4rem;color:#94a3b8;padding-bottom:0.35rem;border-bottom:1px solid #1e293b;font-weight:700;"><span>Line</span><span>C0 MESI</span><span>C1 MESI</span><span>Core 0 L1</span><span>Core 1 L1</span><span>Shared L2</span><span>SWMR</span></div>`;
+      const rows = r.coherent_lines.map((l) => `
+        <div style="display:grid;grid-template-columns:80px 70px 70px 120px 120px 120px 70px;gap:0.4rem;padding:0.28rem 0;border-bottom:1px solid rgba(30,41,59,0.5);">
+          <span style="color:#e2e8f0">L1[${l.line}]</span>
+          <span style="color:${mesiColor(l.c0_state)};font-weight:700">${l.c0_state}</span>
+          <span style="color:${mesiColor(l.c1_state)};font-weight:700">${l.c1_state}</span>
+          <span>${l.c0_hex}</span>
+          <span>${l.c1_hex}</span>
+          <span style="color:#c4b5fd">${l.l2_hex}</span>
+          <span style="color:${l.swmr_ok ? "#34d399" : "#fb7185"}">${l.swmr_ok ? "OK" : "FAIL"}</span>
+        </div>
+      `).join("");
+      document.getElementById("mesiLineTable").innerHTML = header + rows;
+
+      document.getElementById("mesiEventMeta").textContent = `${r.events.length} bus events recorded`;
+      document.getElementById("mesiEventLog").innerHTML = r.events.map((ev) => {
+        const badge = ev.intervention
+          ? `<span style="color:#34d399;font-weight:700">[M&rarr;S INTERVENTION]</span>`
+          : (ev.invalidation ? `<span style="color:#fb7185;font-weight:700">[SNOOP INVALIDATE]</span>` : "");
+        return `<div><span style="color:#64748b">cyc ${String(ev.cycle).padStart(4, " ")}</span> · <span style="color:var(--cyan)">L1[${ev.line}]</span> ${ev.action} · (<span style="color:${mesiColor(ev.prev_c0)}">${ev.prev_c0}</span>,<span style="color:${mesiColor(ev.prev_c1)}">${ev.prev_c1}</span>) &rarr; (<span style="color:${mesiColor(ev.next_c0)}">${ev.next_c0}</span>,<span style="color:${mesiColor(ev.next_c1)}">${ev.next_c1}</span>) · data=${ev.data_hex} ${badge}</div>`;
+      }).join("");
+    }
+
     // UI Wiring
     function setMode(mode) {
       currentMode = mode;
       document.getElementById("modeClusterBtn").classList.toggle("active", mode === "cluster");
+      document.getElementById("modeMesiBtn").classList.toggle("active", mode === "mesi_soc");
       document.getElementById("modeSingleBtn").classList.toggle("active", mode === "single");
       document.getElementById("clusterControls").style.display = mode === "cluster" ? "flex" : "none";
+      document.getElementById("mesiControls").style.display = mode === "mesi_soc" ? "flex" : "none";
       document.getElementById("singleControls").style.display = mode === "single" ? "flex" : "none";
       if (mode === "single") {
         document.getElementById("stressSlider").value = "0";
         document.getElementById("stressVal").textContent = "0 W";
-      } else {
+      } else if (mode === "cluster") {
         const preset = CLUSTER_PRESETS[document.getElementById("clusterPresetSelect").value];
         document.getElementById("stressSlider").value = String(preset.stress);
         document.getElementById("stressVal").textContent = `${preset.stress} W`;
@@ -1042,6 +1162,7 @@
     }
 
     document.getElementById("modeClusterBtn").addEventListener("click", () => setMode("cluster"));
+    document.getElementById("modeMesiBtn").addEventListener("click", () => setMode("mesi_soc"));
     document.getElementById("modeSingleBtn").addEventListener("click", () => setMode("single"));
 
     document.getElementById("clusterPresetSelect").addEventListener("change", (e) => {
@@ -1113,8 +1234,10 @@
       downloadText(`thermo_sim_${lastResult.mode}_report.json`, JSON.stringify(copy, null, 2), "application/json");
     });
 
-    // Initialize editor & cluster slots
+    // Initialize editor, MESI dual-core editors & cluster slots
     document.getElementById("codeEditor").value = window.THERMO_EXAMPLES.sha256_full_abc;
+    document.getElementById("mesiCore0Editor").value = window.THERMO_EXAMPLES.mesi_producer_core0;
+    document.getElementById("mesiCore1Editor").value = window.THERMO_EXAMPLES.mesi_consumer_core1;
     renderSlotList();
     loadWasm();
   </script>
