@@ -8,6 +8,7 @@ pub mod hardware_deployer;
 pub mod host_telemetry;
 pub mod isa;
 pub mod multi_core;
+pub mod multi_core_scheduler;
 pub mod native_exporter;
 pub mod project_library;
 pub mod proof_certificate;

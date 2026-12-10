@@ -5,9 +5,9 @@
 
 use crate::dag::graph::PhysicsDag;
 use crate::engine::clock_stepper::{ClockCycleEngine, ExecutionReport};
-use crate::engine::host_telemetry::{
-    probe_host_telemetry, rapl_delta_joules, read_isa_counter, read_linux_rapl,
-};
+use crate::engine::host_telemetry::probe_host_telemetry;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::engine::host_telemetry::{rapl_delta_joules, read_isa_counter, read_linux_rapl};
 use crate::engine::isa::ThermoProgram;
 use crate::engine::native_exporter::NativeBinaryExporter;
 use crate::engine::proof_certificate::{ProofCertificate, ProofCertificateGenerator};
@@ -150,6 +150,12 @@ impl AutomatedHardwareDeployer {
         })
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn measure_host_vector_ops(_ops: usize) -> (Option<u64>, f64, Option<f64>) {
+        (None, 0.0, None)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn measure_host_vector_ops(ops: usize) -> (Option<u64>, f64, Option<f64>) {
         let mut a = [0xFFFF_FFFF_FFFF_FFFFu64; 8];
         let b = [0x5555_5555_5555_5555u64; 8];

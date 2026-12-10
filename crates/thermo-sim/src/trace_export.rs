@@ -6,6 +6,7 @@
 //! - IEEE 1364 VCD waveform format (`export_trace_vcd`)
 
 use crate::engine::clock_stepper::ExecutionReport;
+use crate::engine::multi_core_scheduler::ClusterExecutionReport;
 use crate::json_util::escape_json_string;
 
 /// Quote a CSV field per RFC 4180 when it contains commas, quotes, or newlines.
@@ -182,6 +183,89 @@ pub fn export_trace_vcd(report: &ExecutionReport) -> String {
             row.current_power_watts,
             row.vdd_effective_volts,
             row.core_temperature_k
+        ));
+    }
+
+    out
+}
+
+/// Export multi-core 8-core CCD cluster telemetry as RFC 4180 CSV.
+///
+/// The first 24 columns are schema-compatible with `export_trace_csv` so `trace_viewer.html`
+/// renders both single-core and multi-core traces seamlessly; the trailing columns append
+/// per-core active task labels (`core0_task`..`core7_task`) and cumulative `migrations`.
+pub fn export_cluster_trace_csv(report: &ClusterExecutionReport) -> String {
+    let mut out = String::with_capacity(report.cycle_trace.len() * 320 + 320);
+    out.push_str(
+        "cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,power_w,vdd_v,oxide_field_v_cm,landauer_margin_j,core_temp_k,coolant_temp_k,freq_ghz,dvfs_throttled,vcache_temp_k,core0_k,core1_k,core2_k,core3_k,core4_k,core5_k,core6_k,core7_k,core0_task,core1_task,core2_task,core3_task,core4_task,core5_task,core6_task,core7_task,migrations\n",
+    );
+
+    let mut running_energy = 0.0_f64;
+    let mut prev_ps = 0.0_f64;
+
+    for row in &report.cycle_trace {
+        let dt_s = ((row.elapsed_time_ps - prev_ps).max(238.095)) * 1.0e-12;
+        prev_ps = row.elapsed_time_ps;
+        let cycle_e = row.package_power_watts * dt_s;
+        running_energy += cycle_e;
+
+        let dvfs_any = u8::from(row.dvfs_throttled_cores_mask != 0);
+        let min_f = row
+            .core_freqs_ghz
+            .iter()
+            .copied()
+            .fold(f64::INFINITY, f64::min);
+        let c = &row.core_temperatures_k;
+        let task_label = |slot: Option<usize>| -> String {
+            match slot {
+                Some(tid) => report
+                    .tasks
+                    .get(tid)
+                    .map(|t| format!("T{}:{}", tid, t.task_name))
+                    .unwrap_or_else(|| format!("T{}", tid)),
+                None => "IDLE".to_string(),
+            }
+        };
+
+        let state = if row.active_task_count > 0 {
+            "ACTIVE"
+        } else {
+            "DONE"
+        };
+        let label = format!("{}({} tasks)", report.policy_label, row.active_task_count);
+
+        out.push_str(&format!(
+            "{},{:.3},0,{},{},{:.12e},{:.12e},{:.6},{:.6},0.000000e0,0.000000000000e0,{:.6},{:.6},{:.4},{},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{},{},{},{},{},{},{},{},{}\n",
+            row.cycle,
+            row.elapsed_time_ps,
+            state,
+            escape_csv_field(&label),
+            cycle_e,
+            running_energy,
+            row.package_power_watts,
+            row.vdd_effective_volts,
+            row.peak_die_temp_k,
+            row.coolant_temperature_k,
+            min_f,
+            dvfs_any,
+            row.vcache_temperature_k,
+            c[0],
+            c[1],
+            c[2],
+            c[3],
+            c[4],
+            c[5],
+            c[6],
+            c[7],
+            escape_csv_field(&task_label(row.core_assignments[0])),
+            escape_csv_field(&task_label(row.core_assignments[1])),
+            escape_csv_field(&task_label(row.core_assignments[2])),
+            escape_csv_field(&task_label(row.core_assignments[3])),
+            escape_csv_field(&task_label(row.core_assignments[4])),
+            escape_csv_field(&task_label(row.core_assignments[5])),
+            escape_csv_field(&task_label(row.core_assignments[6])),
+            escape_csv_field(&task_label(row.core_assignments[7])),
+            row.migrations_cumulative,
         ));
     }
 
