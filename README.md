@@ -1,10 +1,13 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
-`thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
+> **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, and live 8-Core Thermal-Aware Migration directly in your browser with interactive 2×4 CCD + 3D V-Cache die heatmaps!
+
+`thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
 ## Workspace Architecture
 
-The repository is organized as an acyclic 4-crate Cargo workspace with **zero external `crates.io` dependencies** (including a hardened RFC 8259 JSON escaping/parsing helper in `thermo-sim::json_util` with round-trip tests):
+The repository is organized as an acyclic 5-crate Cargo workspace with **zero external `crates.io` dependencies** (including a hardened RFC 8259 JSON escaping/parsing helper in `thermo-sim::json_util` with round-trip tests and raw `wasm32-unknown-unknown` bindings with zero `wasm-bindgen` or `npm` dependencies):
 
 ```
 thermo_sim/
@@ -15,11 +18,13 @@ thermo_sim/
 │   │                           # transistor/CMOS/SRAM/cache/DRAM/NVMe/GPU/CXL models, PhysicsDag
 │   ├── thermo-sim/             # ISA (incl. VEC_ADD32/SUB32/ROTL32/ROTR32, MOVI, LOAD/STORE_L1_IND),
 │   │                           # `.thermo` asm, ClockCycleEngine (coupled PDN + 2x4 CCD thermal + DVFS),
+│   │                           # MultiCoreScheduler (8-core 2x4 CCD concurrent scheduler w/ thermal-aware
+│   │                           # thread migration, 16-cycle L3/IF state transfer & MESI invalidation),
 │   │                           # vcd_power (zero-dep IEEE 1364 VCD toggle-activity -> thermal coupling),
 │   │                           # ProofCertificate (RFC 2104 HMAC-SHA256, real UTC timestamps),
 │   │                           # host_telemetry (RDTSC/CNTVCT_EL0/QPC/Linux RAPL + OLS CalibrationProfile),
 │   │                           # ProjectLibraryManager, NativeBinaryExporter,
-│   │                           # trace_export (CSV, Chrome Trace JSON, VCD), json_util
+│   │                           # trace_export (CSV, Cluster CSV, Chrome Trace JSON, VCD), json_util
 │   ├── thermo-formal/          # Clifford+T optimizer, CHL isomorphism, CompCert-Thermo,
 │   │                           # TacticMorphogenesis (IEEE 1364-2001 Verilog RTL),
 │   │                           # thermo_core_rtl (256x128 4-stage ThermoCore w/ WB->ID/EX bypass
@@ -28,8 +33,10 @@ thermo_sim/
 │   │                           # yosys_sat (8 exhaustive SAT proofs: Foundry ASICs + 2^1536 Toffoli + CPU ALU/fwd),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
-│   └── thermo-cli/             # Unified `thermo <subcommand>` CLI (`run`, `sim`, `host`, `calibrate`,
-│                               # `vcd-power`, `library`, `tree`, `foundry`, `quantum`) + standalone binaries
+│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`run`, `cluster`, `sim`, `host`,
+│   │                           # `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
+│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~395 KB `.wasm`)
+├── web/                        # Zero-install browser WASM playground (`index.html` + `examples.js`)
 ├── examples/                   # 7 runnable `.thermo` workloads (ALU, loop, ARX, ChaCha20 QR, SHA-256 R0,
 │                               # full 20-round RFC 8439 ChaCha20 block, full 64-round FIPS 180-4 SHA-256)
 ├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)
@@ -83,6 +90,13 @@ cargo run --bin thermo -- --help
 cargo run --bin thermo -- run examples/sha256_full_abc.thermo --cosim-compare
 cargo run --bin thermo -- run examples/chacha20_full_block.thermo --cosim-compare
 
+# Schedule concurrent workloads on the 8-core 2x4 CCD with A/B StaticPinned vs. ThermalAware migration
+cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --thermal-stress 150 --compare --trace-csv cluster_trace.csv
+
+# Build the 100% zero-dependency WebAssembly playground module (`target/wasm32-unknown-unknown/release/thermo_wasm.wasm`)
+rustup target add wasm32-unknown-unknown
+cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
+
 # Close the RTL-to-physics loop: capture real VCD toggle activity & couple into 2x4 CCD thermal mesh
 cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --vcd-power --vcd-trace-csv vcd_thermal.csv
 cargo run --bin thermo -- vcd-power gate_sim.vcd --gate-level --freq-ghz 2.50 --vdd 0.75
@@ -129,7 +143,8 @@ All 6 legacy standalone binaries (`thermo_sim`, `run_on_host_cpu`, `thermo_libra
 | Subsystem | Status | Verification Method |
 | --- | --- | --- |
 | Semiconductor physics, Landauer/Boltzmann/oxide/RC/PDN/cooling refusal models (`thermo-physics`) | **Grounded** | 23 physics & component refusal/pass integration tests |
-| Cycle-discrete `ClockCycleEngine` with per-cycle PDN droop, 2×4 CCD + 3D V-Cache thermal mesh & closed-loop DVFS (`thermo-sim`) | **Grounded** | 35 system/engine tests (incl. full 64-round SHA-256 `"abc"`, full 20-round ChaCha20 block, 2D diffusion, DVFS) + 200-program randomized property suite |
+| Cycle-discrete `ClockCycleEngine` & 8-Core `MultiCoreScheduler` with transient 2×4 CCD + 3D V-Cache RC thermal mesh, thermal-aware thread migration & closed-loop DVFS (`thermo-sim`, `thermo cluster`) | **Grounded** | 38 system/engine tests (incl. concurrent SHA-256 + ChaCha20 bit-exact state transfer across physical core hops, hotspot reduction & DVFS fallback) + 200-program randomized property suite |
+| Zero-dependency WebAssembly engine & browser playground (`thermo-wasm`, `web/index.html`, GitHub Pages) | **Grounded (Live in CI & Pages)** | `wasm32-unknown-unknown` clippy (`-D warnings`), 3 native ABI unit tests, Node.js V8 end-to-end execution verification in CI (exact SHA-256 + 8-core A/B parity), automated GitHub Pages deployment |
 | CSV, Chrome Trace JSON, IEEE 1364 VCD exporters, `vcd_power` toggle-activity engine & RFC 8259 `json_util` (`thermo-sim`) | **Grounded** | 10 unit tests + 500-string JSON fuzz round-trip + real RTL & post-synthesis 5nm gate-level VCD power coupling + `artifacts/dag/trace_viewer.html` |
 | Host CPU SIMD runner & persistable OLS `CalibrationProfile` (`host_telemetry`, `thermo host` / `thermo calibrate --save`) | **Grounded (Measured)** | Runtime-dispatched AVX-512/AVX2/NEON/scalar, native RDTSC / ARM64 `CNTVCT_EL0` / Windows QPC / Linux RAPL (fail-closed if unprivileged), save/load JSON profile & honest RMSE/residuals |
 | Native JIT memory execution (`hardware_deployer`) | **Fail-Closed Stub** | Returns explicit `Err(ThermoSimError::UnsupportedHardwareOperation)` (never fabricates results) |

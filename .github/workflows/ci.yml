@@ -22,6 +22,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Clippy (default features)
@@ -32,7 +33,48 @@ jobs:
         run: cargo test --workspace
       - name: Test workspace (all features)
         run: cargo test --workspace --all-features
-      - name: Smoke-test unified thermo CLI (version, all 7 examples incl. full SHA-256 & ChaCha20, calibrate, DVFS)
+      - name: Clippy & release build thermo-wasm (wasm32-unknown-unknown)
+        run: |
+          cargo clippy -p thermo-wasm --target wasm32-unknown-unknown -- -D warnings
+          cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
+      - name: Smoke-test compiled thermo_wasm.wasm in Node.js (SHA-256 + 8-core thermal migration A/B)
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const wasmBytes = fs.readFileSync("target/wasm32-unknown-unknown/release/thermo_wasm.wasm");
+            const sha = fs.readFileSync("examples/sha256_full_abc.thermo", "utf8");
+            const chacha = fs.readFileSync("examples/chacha20_full_block.thermo", "utf8");
+            WebAssembly.instantiate(wasmBytes).then(({ instance }) => {
+              const w = instance.exports;
+              const enc = new TextEncoder();
+              const dec = new TextDecoder();
+              // 1. Single-core SHA-256 exact FIPS 180-4 digest
+              const shaBytes = enc.encode(sha);
+              const p1 = w.wasm_alloc(shaBytes.length);
+              new Uint8Array(w.memory.buffer, p1, shaBytes.length).set(shaBytes);
+              const st1 = w.run_thermo_program_json(p1, shaBytes.length, 300.15, 0.0);
+              w.wasm_free(p1, shaBytes.length);
+              const r1 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              const l1 = new Map(r1.final_l1_lines.map(x => [x.line, x.hex]));
+              const dig = [80,81,82,83,84,85,86,87].map(i => l1.get(i).slice(2).toLowerCase()).join("");
+              if (st1 !== 0 || !r1.ok || dig !== "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") {
+                throw new Error("WASM single-core SHA-256 mismatch: " + dig);
+              }
+              // 2. 8-core cluster A/B thermal migration
+              const clusterBytes = enc.encode(sha + "\n---THERMO_TASK---\n" + chacha);
+              const p2 = w.wasm_alloc(clusterBytes.length);
+              new Uint8Array(w.memory.buffer, p2, clusterBytes.length).set(clusterBytes);
+              const st2 = w.run_cluster_json(p2, clusterBytes.length, 300.15, 150.0, 1, 1);
+              w.wasm_free(p2, clusterBytes.length);
+              const r2 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity);
+              if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
+                throw new Error("WASM cluster A/B check failed");
+              }
+            });
+          '
+      - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
         run: |
           cargo run --bin thermo -- --version
           cargo run --bin thermo -- run examples/bit_sliced_alu.thermo
@@ -42,6 +84,7 @@ jobs:
           cargo run --bin thermo -- run examples/sha256_compression_round.thermo
           cargo run --bin thermo -- run examples/chacha20_full_block.thermo
           cargo run --bin thermo -- run examples/sha256_full_abc.thermo
+          cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --thermal-stress 150 --compare
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
           cargo run --bin thermo -- calibrate --json

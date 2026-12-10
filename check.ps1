@@ -40,6 +40,20 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "  FAIL: cargo clippy (--all-features) failed" -ForegroundColor Red
     exit 1
 }
+$installedTargets = rustup target list --installed 2>$null
+if ($installedTargets -contains "wasm32-unknown-unknown") {
+    cargo clippy -p thermo-wasm --target wasm32-unknown-unknown -- -D warnings
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  FAIL: cargo clippy (wasm32-unknown-unknown) failed" -ForegroundColor Red
+        exit 1
+    }
+    cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  FAIL: cargo build thermo-wasm (wasm32-unknown-unknown) failed" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  ok: thermo-wasm (wasm32-unknown-unknown) built cleanly" -ForegroundColor Green
+}
 Write-Host "  ok: Zero clippy warnings across workspace" -ForegroundColor Green
 
 # 3. Lean 4 Formal Kernel Build Gate
