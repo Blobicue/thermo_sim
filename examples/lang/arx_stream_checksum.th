@@ -1,0 +1,21 @@
+// High-Level ThermoLang (.th) -> Dynamic L1 Array ARX Stream Checksum Loop
+// Exercises `for` loop lowering, dynamic `l1[i]` indirect addressing, constant folding & rotations.
+program "ARX Stream Checksum (.th)";
+seed l1[0] = 0x61707865;
+seed l1[1] = 0x3320646E;
+seed l1[2] = 0x79622D32;
+seed l1[3] = 0x6B206574;
+seed l1[4] = 0x13579BDF;
+seed l1[5] = 0x2468ACE0;
+
+let acc = 0 + (7 ^ 7);
+let mix = 0x9E3779B9;
+
+for (i = 0; i < 6; i = i + 1) {
+    let word = l1[i];
+    acc = rotl32(acc + word, 5) ^ mix;
+    mix = rotr32(mix + acc, 3);
+}
+
+l1[10] = acc;
+l1[11] = mix;

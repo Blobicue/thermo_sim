@@ -1,4 +1,5 @@
 pub mod cluster;
+pub mod compile;
 pub mod foundry;
 pub mod host;
 pub mod library;

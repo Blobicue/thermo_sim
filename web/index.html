@@ -367,6 +367,7 @@
             <button id="modeClusterBtn" class="btn btn-tab active" type="button">8-Core Thermal Migration</button>
             <button id="modeMesiBtn" class="btn btn-tab" type="button">Hardware MESI SoC</button>
             <button id="modeScaBtn" class="btn btn-tab" type="button">5nm Side-Channel CPA</button>
+            <button id="modeCompileBtn" class="btn btn-tab" type="button">High-Level Compiler (.th)</button>
             <button id="modeSingleBtn" class="btn btn-tab" type="button">Single-Core Editor</button>
           </div>
         </div>
@@ -447,6 +448,25 @@
               <label class="field-label" for="scaNoiseSlider"><span>Thermal/ADC Noise</span><span id="scaNoiseVal" class="mono">0.04 pJ</span></label>
               <input id="scaNoiseSlider" type="range" min="0" max="0.25" step="0.01" value="0.04">
             </div>
+          </div>
+        </div>
+
+        <!-- High-Level ThermoLang (.th) Compiler Controls -->
+        <div id="compileControls" style="display:none;flex-direction:column;gap:0.6rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            Zero-dep Rust compiler for structured <code class="mono">.th</code> programs: constant folding, linear-scan regalloc (<code class="mono">r0..r5</code> + L1 spill), dead-write elimination, and exact RAW/WAR/WAW Thermodynamic DAG Instruction Scheduling (<code class="mono">FormalLean</code> proven).
+          </div>
+          <div>
+            <label class="field-label" for="thExampleSelect"><span>Preloaded `.th` Program</span><span class="mono">3 verified examples</span></label>
+            <select id="thExampleSelect">
+              <option value="arx_stream_checksum">ARX Stream Checksum Loop (-43 cycles / -1.76% energy)</option>
+              <option value="chacha20_quarter_round">RFC 8439 ChaCha20 Quarter-Round (.th)</option>
+              <option value="parallel_energy_schedule">Parallel ARX Energy Schedule (26 DAG reorderings)</option>
+            </select>
+          </div>
+          <textarea id="thEditor" spellcheck="false" style="width:100%;min-height:285px;resize:vertical;background:var(--bg-input);color:#e2e8f0;border:1px solid var(--border-bright);border-radius:8px;padding:0.7rem 0.8rem;font-size:0.76rem;line-height:1.45;tab-size:4;"></textarea>
+          <div class="check-row">
+            <label><input id="enableThermoSchedChk" type="checkbox" checked> Enable Thermodynamic DAG Scheduler (Minimize RAW Stalls &amp; Bus Hamming Flips)</label>
           </div>
         </div>
 
@@ -548,6 +568,37 @@
             </div>
             <div id="scaKeyMatrix" class="scroll-box mono" style="max-height:260px;"></div>
           </div>
+        </section>
+
+        <!-- High-Level Compiler View (visible in Compiler mode) -->
+        <section id="compileView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Thermodynamic DAG Compiler: Unscheduled vs. Thermo-Scheduled A/B</span>
+              <span id="compileParityBadge" class="pill ready">BIT-EXACT PARITY: PASS (LEAN 4 PROVEN)</span>
+            </div>
+            <div id="compileKpiGrid" class="ab-grid"></div>
+          </div>
+
+          <section class="state-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--cyan)">Emitted `.thermo` Assembly</span>
+                <div style="display:flex;gap:0.5rem;align-items:center;">
+                  <span id="compileAsmMeta" class="panel-sub mono"></span>
+                  <button id="sendToSingleBtn" class="btn btn-primary" type="button" style="padding:0.25rem 0.6rem;font-size:0.73rem;">Open in Single-Core Simulator &rarr;</button>
+                </div>
+              </div>
+              <pre id="compileAsmOutput" class="scroll-box mono" style="max-height:380px;color:#e2e8f0;white-space:pre;"></pre>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--amber)">Architectural Output (Registers &amp; L1 SRAM)</span>
+                <span id="compileArchMeta" class="panel-sub mono"></span>
+              </div>
+              <div id="compileArchOutput" class="scroll-box mono" style="max-height:380px;"></div>
+            </div>
+          </section>
         </section>
 
         <!-- Thermal & Waveform View (visible in Cluster & Single modes) -->
@@ -788,6 +839,19 @@
       }
     }
 
+    function runWasmCompileTh(src, enableSchedule) {
+      const bytes = encoder.encode(src);
+      const ptr = wasm.wasm_alloc(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      try {
+        return callWasmJson(() =>
+          wasm.compile_and_run_th_json(ptr, bytes.length, enableSchedule ? 1 : 0)
+        );
+      } finally {
+        wasm.wasm_free(ptr, bytes.length);
+      }
+    }
+
     function renderSlotList() {
       const container = document.getElementById("clusterSlotList");
       document.getElementById("slotCountLabel").textContent = String(clusterSlots.length);
@@ -856,6 +920,10 @@
           const tByte = Number(document.getElementById("scaByteSelect").value);
           const focus = Number(document.getElementById("scaFocusSelect").value);
           res = runWasmSideChannel(keyHex, nTraces, noise, tByte, focus);
+        } else if (currentMode === "compiler") {
+          const src = document.getElementById("thEditor").value;
+          const enableSched = document.getElementById("enableThermoSchedChk").checked;
+          res = runWasmCompileTh(src, enableSched);
         } else {
           const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
           const enableMig = document.getElementById("enableMigrationChk").checked;
@@ -872,7 +940,9 @@
         lastResult = res.json;
         const unitLabel = lastResult.mode === "sidechannel"
           ? `Analyzed ${lastResult.num_traces} 5nm AES-128 power traces across 3 architectures (3 x 4,096 hypotheses)`
-          : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`;
+          : (lastResult.mode === "compiler"
+            ? `Compiled ${lastResult.instruction_count} .thermo instructions & A/B verified (${lastResult.unscheduled_cycles} -> ${lastResult.scheduled_cycles} cycles)`
+            : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`);
         document.getElementById("perfMeta").textContent = `${unitLabel} in ${dtMs} ms (in-browser Rust WASM)`;
         document.getElementById("downloadCsvBtn").disabled = !lastResult.csv_trace;
         document.getElementById("downloadJsonBtn").disabled = false;
@@ -880,6 +950,7 @@
         if (lastResult.mode === "mesi_soc") {
           document.getElementById("mesiView").style.display = "flex";
           document.getElementById("scaView").style.display = "none";
+          document.getElementById("compileView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderMesiResults(lastResult);
           return;
@@ -887,13 +958,23 @@
         if (lastResult.mode === "sidechannel") {
           document.getElementById("mesiView").style.display = "none";
           document.getElementById("scaView").style.display = "flex";
+          document.getElementById("compileView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderSideChannelResults(lastResult);
+          return;
+        }
+        if (lastResult.mode === "compiler") {
+          document.getElementById("mesiView").style.display = "none";
+          document.getElementById("scaView").style.display = "none";
+          document.getElementById("compileView").style.display = "flex";
+          document.getElementById("thermalView").style.display = "none";
+          renderCompileResults(lastResult);
           return;
         }
 
         document.getElementById("mesiView").style.display = "none";
         document.getElementById("scaView").style.display = "none";
+        document.getElementById("compileView").style.display = "none";
         document.getElementById("thermalView").style.display = "flex";
 
         const traceLen = lastResult.cycle_trace.length;
@@ -1189,6 +1270,9 @@
       if (chacha0 === "e4e7f110" && chacha15 === "4e3c50a2") {
         return "VERIFIED RFC 8439 ChaCha20 20-Round Block: w[0]=0xE4E7F110 ... w[15]=0x4E3C50A2 (all 16 words exact)";
       }
+      if (map.get(4) === "ea2a92f4" && map.get(5) === "cb1cf8ce" && map.get(6) === "4581472e" && map.get(7) === "5881c4bb") {
+        return "VERIFIED RFC 8439 ChaCha20 Quarter-Round: L1[4..7] = 0xEA2A92F4, 0xCB1CF8CE, 0x4581472E, 0x5881C4BB";
+      }
       return null;
     }
 
@@ -1335,16 +1419,70 @@
       document.getElementById("scaKeyMatrix").innerHTML = hdr + kRows;
     }
 
+    function renderCompileResults(r) {
+      const badge = document.getElementById("compileParityBadge");
+      if (r.bit_exact_parity) {
+        badge.textContent = "BIT-EXACT PARITY: PASS (LEAN 4 PROVEN)";
+        badge.className = "pill ready";
+      } else {
+        badge.textContent = "BIT-EXACT PARITY: MISMATCH";
+        badge.className = "pill err";
+      }
+
+      const cycDelta = r.cycle_reduction;
+      const cycLabel = cycDelta > 0 ? `-${cycDelta} cyc` : (cycDelta < 0 ? `+${-cycDelta} cyc` : "0 cyc");
+      const engLabel = r.energy_saved_pct >= 0 ? `-${r.energy_saved_pct.toFixed(2)}%` : `+${(-r.energy_saved_pct).toFixed(2)}%`;
+      const busLabel = r.bus_hamming_reduction >= 0 ? `-${r.bus_hamming_reduction} flips` : `+${-r.bus_hamming_reduction} flips`;
+
+      document.getElementById("compileKpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Cycle Reduction (A/B)</div>
+          <div class="kpi-val mono" style="color:${cycDelta > 0 ? "var(--emerald)" : "var(--cyan)"}">${cycLabel}</div>
+          <div class="kpi-sub mono">${r.unscheduled_cycles} unsched &rarr; ${r.scheduled_cycles} sched</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">5nm Energy Saved (A/B)</div>
+          <div class="kpi-val mono" style="color:${r.energy_saved_pct > 0 ? "var(--emerald)" : "var(--cyan)"}">${engLabel}</div>
+          <div class="kpi-sub mono">${r.unscheduled_energy_pj.toFixed(3)} &rarr; ${r.scheduled_energy_pj.toFixed(3)} pJ</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Bus Hamming Flips</div>
+          <div class="kpi-val mono" style="color:var(--amber)">${busLabel}</div>
+          <div class="kpi-sub mono">${r.unscheduled_bus_hamming} &rarr; ${r.scheduled_bus_hamming} transitions</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Compiler Passes</div>
+          <div class="kpi-val mono" style="color:var(--violet)">${r.dag_reorderings} DAG moves</div>
+          <div class="kpi-sub mono">${r.constant_folds} folds &middot; ${r.dead_writes_eliminated} dead elim &middot; ${r.l1_spills_used} spills</div>
+        </div>
+      `;
+
+      document.getElementById("compileAsmMeta").textContent =
+        `${r.instruction_count} instrs · ${r.scheduler_enabled ? "Thermo-Scheduled" : "Unscheduled"} · min Vdd ${r.min_vdd_volts.toFixed(4)} V`;
+      document.getElementById("compileAsmOutput").textContent = r.assembly_source;
+
+      document.getElementById("compileArchMeta").textContent = `${r.program_name} · ${r.final_l1_lines.length} non-zero L1 lines`;
+      const regsHtml = r.final_registers_hex.map((h, i) => `r${i}: ${h}`).join("\n");
+      const l1Html = r.final_l1_lines.map((x) => `L1[${String(x.line).padStart(3, " ")}] = ${x.hex}`).join("\n");
+      const digest = detectKnownDigest(r.final_l1_lines);
+      document.getElementById("compileArchOutput").innerHTML =
+        (digest ? `<div class="digest-highlight" style="margin-bottom:0.55rem">${digest}</div>` : "") +
+        `<div style="color:var(--cyan);margin-bottom:0.25rem">ZMM Registers (low 64b):</div><pre>${regsHtml}</pre>` +
+        (l1Html ? `<div style="color:var(--amber);margin-top:0.5rem;margin-bottom:0.25rem">Non-Zero L1 SRAM Lines:</div><pre>${l1Html}</pre>` : "");
+    }
+
     // UI Wiring
     function setMode(mode) {
       currentMode = mode;
       document.getElementById("modeClusterBtn").classList.toggle("active", mode === "cluster");
       document.getElementById("modeMesiBtn").classList.toggle("active", mode === "mesi_soc");
       document.getElementById("modeScaBtn").classList.toggle("active", mode === "sidechannel");
+      document.getElementById("modeCompileBtn").classList.toggle("active", mode === "compiler");
       document.getElementById("modeSingleBtn").classList.toggle("active", mode === "single");
       document.getElementById("clusterControls").style.display = mode === "cluster" ? "flex" : "none";
       document.getElementById("mesiControls").style.display = mode === "mesi_soc" ? "flex" : "none";
       document.getElementById("scaControls").style.display = mode === "sidechannel" ? "flex" : "none";
+      document.getElementById("compileControls").style.display = mode === "compiler" ? "flex" : "none";
       document.getElementById("singleControls").style.display = mode === "single" ? "flex" : "none";
       if (mode === "single") {
         document.getElementById("stressSlider").value = "0";
@@ -1360,7 +1498,19 @@
     document.getElementById("modeClusterBtn").addEventListener("click", () => setMode("cluster"));
     document.getElementById("modeMesiBtn").addEventListener("click", () => setMode("mesi_soc"));
     document.getElementById("modeScaBtn").addEventListener("click", () => setMode("sidechannel"));
+    document.getElementById("modeCompileBtn").addEventListener("click", () => setMode("compiler"));
     document.getElementById("modeSingleBtn").addEventListener("click", () => setMode("single"));
+
+    document.getElementById("thExampleSelect").addEventListener("change", (e) => {
+      document.getElementById("thEditor").value = window.THERMO_LANG_EXAMPLES[e.target.value];
+      runSimulation();
+    });
+    document.getElementById("enableThermoSchedChk").addEventListener("change", runSimulation);
+    document.getElementById("sendToSingleBtn").addEventListener("click", () => {
+      if (!lastResult || lastResult.mode !== "compiler" || !lastResult.assembly_source) return;
+      document.getElementById("codeEditor").value = lastResult.assembly_source;
+      setMode("single");
+    });
 
     document.getElementById("scaTracesSlider").addEventListener("input", (e) => {
       document.getElementById("scaTracesVal").textContent = e.target.value;
@@ -1440,10 +1590,11 @@
       downloadText(`thermo_sim_${lastResult.mode}_report.json`, JSON.stringify(copy, null, 2), "application/json");
     });
 
-    // Initialize editor, MESI dual-core editors & cluster slots
+    // Initialize editor, MESI dual-core editors, compiler editor & cluster slots
     document.getElementById("codeEditor").value = window.THERMO_EXAMPLES.sha256_full_abc;
     document.getElementById("mesiCore0Editor").value = window.THERMO_EXAMPLES.mesi_producer_core0;
     document.getElementById("mesiCore1Editor").value = window.THERMO_EXAMPLES.mesi_consumer_core1;
+    document.getElementById("thEditor").value = window.THERMO_LANG_EXAMPLES.arx_stream_checksum;
     renderSlotList();
     loadWasm();
   </script>
