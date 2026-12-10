@@ -253,6 +253,16 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             for p in exported_soc {
                 println!("[+] Exported Dual-Core MESI SoC RTL/SAT artifact to {}", p);
             }
+
+            let exported_wddl = thermo_formal::formal::wddl_rtl::export_wddl_rtl_and_sat_artifacts(
+                std::path::Path::new("."),
+            )?;
+            for p in exported_wddl {
+                println!(
+                    "[+] Exported WDDL Side-Channel Shield RTL/TB/SAT artifact to {}",
+                    p
+                );
+            }
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");
