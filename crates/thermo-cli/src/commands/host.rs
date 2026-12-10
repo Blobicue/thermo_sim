@@ -12,7 +12,7 @@ use std::time::Instant;
 use thermo_sim::dag::graph::PhysicsDag;
 use thermo_sim::engine::clock_stepper::ClockCycleEngine;
 use thermo_sim::engine::host_telemetry::{
-    probe_host_telemetry, rapl_delta_joules, read_isa_counter, read_linux_rapl,
+    CalibrationProfile, probe_host_telemetry, rapl_delta_joules, read_isa_counter, read_linux_rapl,
     run_calibration_suite,
 };
 use thermo_sim::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
@@ -183,7 +183,21 @@ fn u64_words_to_bits(words: &[u64; 8]) -> [bool; 512] {
 pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if args.iter().any(|a| a == "--calibrate" || a == "calibrate") {
         let json_mode = args.iter().any(|a| a == "--json");
+        let save_path = args
+            .iter()
+            .position(|a| a == "--save")
+            .and_then(|pos| args.get(pos + 1))
+            .cloned();
         let report = run_calibration_suite(200)?;
+        if let Some(ref path_str) = save_path {
+            let profile = CalibrationProfile::from_report(&report);
+            profile
+                .save_to_file(std::path::Path::new(path_str))
+                .map_err(|e| format!("Failed to save calibration profile: {}", e))?;
+            if !json_mode {
+                println!("[+] Saved calibration profile to {}", path_str);
+            }
+        }
         if json_mode {
             println!("{}", report.to_json());
             return Ok(());

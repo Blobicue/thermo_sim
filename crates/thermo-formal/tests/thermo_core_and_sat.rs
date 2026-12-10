@@ -6,8 +6,8 @@ use thermo_formal::formal::rtl_cosim::check_iverilog_installed;
 use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
 use thermo_formal::formal::tactic_morphogenesis::RtlDatapathSpec;
 use thermo_formal::formal::thermo_core_rtl::{
-    capture_golden_retirement_trace, emit_thermo_core_verilog, generate_thermo_core_testbench,
-    run_thermo_core_cosim,
+    capture_golden_retirement_trace, emit_thermo_core_verilog,
+    generate_thermo_core_testbench_with_forwarding, run_thermo_core_cosim_with_forwarding,
 };
 use thermo_formal::formal::yosys_sat::{
     emit_golden_spec_verilog, emit_reversible_alu_involution_miter,
@@ -38,6 +38,8 @@ fn test_thermo_core_rtl_passes_structural_lint_and_example_cosim() {
         "bit_sliced_alu.thermo",
         "branch_loop_counter.thermo",
         "arx_bitwise_mixer.thermo",
+        "chacha20_quarter_round.thermo",
+        "sha256_compression_round.thermo",
     ];
 
     let iverilog_ok = check_iverilog_installed();
@@ -60,20 +62,60 @@ fn test_thermo_core_rtl_passes_structural_lint_and_example_cosim() {
         assert!(!golden.retirements.is_empty());
         assert!(golden.sim_cycles > 0);
 
-        let tb = generate_thermo_core_testbench("test", &asm, &golden);
-        assert!(tb.contains("THERMOCORE_COSIM_PASS:"));
-        assert!(tb.contains("THERMOCORE_COSIM_FAIL"));
+        if ex == "chacha20_quarter_round.thermo" {
+            assert_eq!(golden.final_regs_low64[0], 0xEA2A_92F4);
+            assert_eq!(golden.final_regs_low64[1], 0xCB1C_F8CE);
+            assert_eq!(golden.final_regs_low64[2], 0x4581_472E);
+            assert_eq!(golden.final_regs_low64[3], 0x5881_C4BB);
+        }
+
+        let tb_fwd =
+            generate_thermo_core_testbench_with_forwarding("test_fwd", &asm, &golden, true);
+        let tb_nofwd =
+            generate_thermo_core_testbench_with_forwarding("test_nofwd", &asm, &golden, false);
+        assert!(tb_fwd.contains("ENABLE_FORWARDING = 1"));
+        assert!(tb_nofwd.contains("ENABLE_FORWARDING = 0"));
+        assert!(tb_fwd.contains("THERMOCORE_COSIM_PASS:"));
 
         if iverilog_ok {
-            let sub = tmp.join(ex.trim_end_matches(".thermo"));
-            let (_, cosim) = run_thermo_core_cosim(&asm, &sub).unwrap();
+            let base = ex.trim_end_matches(".thermo");
+            let (_, cosim_fwd) = run_thermo_core_cosim_with_forwarding(
+                &asm,
+                &tmp.join(format!("{}_fwd", base)),
+                true,
+            )
+            .unwrap();
             assert!(
-                cosim.passed,
-                "ThermoCore co-simulation failed for {}: stdout={} stderr={}",
-                ex, cosim.stdout, cosim.stderr
+                cosim_fwd.passed,
+                "ThermoCore co-simulation (FORWARDING=1) failed for {}: stdout={} stderr={}",
+                ex, cosim_fwd.stdout, cosim_fwd.stderr
             );
-            assert_eq!(cosim.retired_checked, golden.retirements.len());
-            assert!(cosim.rtl_cycles >= golden.retirements.len() as u64);
+            assert_eq!(cosim_fwd.retired_checked, golden.retirements.len());
+            assert_eq!(
+                cosim_fwd.rtl_stalls, 0,
+                "Forwarded ThermoCore should incur 0 RAW stalls on {}, got {}",
+                ex, cosim_fwd.rtl_stalls
+            );
+
+            let (_, cosim_nofwd) = run_thermo_core_cosim_with_forwarding(
+                &asm,
+                &tmp.join(format!("{}_nofwd", base)),
+                false,
+            )
+            .unwrap();
+            assert!(
+                cosim_nofwd.passed,
+                "ThermoCore co-simulation (FORWARDING=0) failed for {}: stdout={} stderr={}",
+                ex, cosim_nofwd.stdout, cosim_nofwd.stderr
+            );
+            assert_eq!(cosim_nofwd.retired_checked, golden.retirements.len());
+            assert!(
+                cosim_fwd.rtl_cycles < cosim_nofwd.rtl_cycles,
+                "Forwarding must strictly reduce cycles on {}: fwd={} vs nofwd={}",
+                ex,
+                cosim_fwd.rtl_cycles,
+                cosim_nofwd.rtl_cycles
+            );
         }
     }
 

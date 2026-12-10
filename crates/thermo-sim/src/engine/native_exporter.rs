@@ -111,6 +111,40 @@ impl NativeBinaryExporter {
                     ));
                     let _ = mask_reg;
                 }
+                ThermoOpcode::VecAdd32 {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
+                    asm.push_str(&format!(
+                        "    vpaddd %zmm{}, %zmm{}, %zmm{}\n",
+                        src2_reg, src1_reg, dest_reg
+                    ));
+                }
+                ThermoOpcode::VecRotl32 {
+                    dest_reg,
+                    src_reg,
+                    rot_bits,
+                } => {
+                    asm.push_str(&format!(
+                        "    vprold ${}, %zmm{}, %zmm{}\n",
+                        rot_bits & 31,
+                        src_reg,
+                        dest_reg
+                    ));
+                }
+                ThermoOpcode::VecRotr32 {
+                    dest_reg,
+                    src_reg,
+                    rot_bits,
+                } => {
+                    asm.push_str(&format!(
+                        "    vprord ${}, %zmm{}, %zmm{}\n",
+                        rot_bits & 31,
+                        src_reg,
+                        dest_reg
+                    ));
+                }
                 ThermoOpcode::LoadL1 {
                     dest_reg,
                     cache_line_idx,

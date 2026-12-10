@@ -86,14 +86,31 @@ impl CoolingSystemModel {
     }
 
     /// Step thermal mass dynamics forward by dt seconds under 8-core localized power inputs
+    /// Models a 2x4 CCD 2D lateral silicon thermal RC grid + vertical 3D V-Cache silicon stack.
     pub fn step_spatial_thermal_mass(
         &mut self,
         core_powers: &[Watts; 8],
         ambient_temp: Kelvin,
         dt: Seconds,
     ) -> Kelvin {
+        self.step_2d_ccd_thermal_mesh(core_powers, Watts(1.2), ambient_temp, dt)
+    }
+
+    /// Step 2x4 CCD 2D spatial thermal RC grid + vertical 3D V-Cache stack forward by `dt`.
+    ///
+    /// Physical layout (2 rows x 4 columns on CCD silicon):
+    ///   [ Core 0 ] [ Core 1 ] [ Core 2 ] [ Core 3 ]
+    ///   [ Core 4 ] [ Core 5 ] [ Core 6 ] [ Core 7 ]
+    ///   + 64MB 3D V-Cache SRAM stacked vertically above the CCD (adds vertical thermal impedance).
+    pub fn step_2d_ccd_thermal_mesh(
+        &mut self,
+        core_powers: &[Watts; 8],
+        vcache_power: Watts,
+        ambient_temp: Kelvin,
+        dt: Seconds,
+    ) -> Kelvin {
         let mut max_hotspot = ambient_temp.0;
-        // 1. Dynamic Fan Speed Airflow Thermal Resistance Coupling: theta_HA(RPM) = 0.08 * (1500 / RPM)^0.6
+        // 1. Dynamic Fan Speed Airflow Thermal Resistance Coupling: theta_HA(RPM) = base * (1500 / RPM)^0.6
         let base_theta_ha = if self.kind == CoolerType::LiquidAio360 {
             0.08
         } else {
@@ -101,45 +118,67 @@ impl CoolingSystemModel {
         };
         self.theta_ha = base_theta_ha * (1500.0 / self.fan_rpm.max(500.0)).powf(0.6);
 
-        // 2. Calculate per-core spatial hotspots T_core[i] with lateral silicon heat diffusion between adjacent cores
+        // 2. Vertical 3D V-Cache stack raises effective junction-to-IHS thermal impedance
+        //    (vertical TSV + hybrid-bonding silicon stack adds ~0.06 K/W per core)
+        let theta_vcache_vertical = 0.06_f64;
+        let base_die_temp = self.ihs_spreader_temp.0.max(ambient_temp.0);
         let mut raw_temps = [0.0; 8];
         for i in 0..8 {
             let core_p = core_powers[i].0;
-            raw_temps[i] = self.ihs_spreader_temp.0 + (core_p * self.theta_tim * 4.0);
+            // Effective per-core thermal resistance through 3D V-Cache + TIM
+            let r_core_to_ihs = (self.theta_tim * 4.0) + theta_vcache_vertical;
+            raw_temps[i] = base_die_temp + (core_p * r_core_to_ihs);
         }
 
-        // Apply lateral thermal diffusion across adjacent cores
+        // 3. 2D lateral silicon heat diffusion across 2x4 CCD neighbors (left, right, up/down)
+        let mut diffused_temps = [0.0; 8];
         for i in 0..8 {
-            let left = if i > 0 {
-                raw_temps[i - 1]
-            } else {
-                raw_temps[i]
-            };
-            let right = if i < 7 {
-                raw_temps[i + 1]
-            } else {
-                raw_temps[i]
-            };
-            let diffusion_heat = ((left - raw_temps[i]) + (right - raw_temps[i])) / 10.0;
-            let final_temp = raw_temps[i] + diffusion_heat;
+            let row = i / 4;
+            let col = i % 4;
+            let mut neighbor_delta = 0.0_f64;
+            let mut neighbor_count = 0.0_f64;
+            if col > 0 {
+                neighbor_delta += raw_temps[i - 1] - raw_temps[i];
+                neighbor_count += 1.0;
+            }
+            if col < 3 {
+                neighbor_delta += raw_temps[i + 1] - raw_temps[i];
+                neighbor_count += 1.0;
+            }
+            // Vertical row neighbor on the 2x4 CCD
+            let opp_row_idx = (1 - row) * 4 + col;
+            neighbor_delta += raw_temps[opp_row_idx] - raw_temps[i];
+            neighbor_count += 1.0;
+
+            let coupling_coeff = 0.14 / neighbor_count.max(1.0);
+            let final_temp = raw_temps[i] + neighbor_delta * coupling_coeff;
+            diffused_temps[i] = final_temp;
             self.die_heatmap.core_temperatures[i] = Kelvin(final_temp);
             if final_temp > max_hotspot {
                 max_hotspot = final_temp;
             }
         }
 
-        let total_power: f64 = core_powers.iter().map(|p| p.0).sum();
+        // 4. 3D V-Cache stack temperature: thermally coupled to the mean CCD silicon below it
+        //    plus its own SRAM leakage/access power through the upper TIM path
+        let mean_core_temp = diffused_temps.iter().sum::<f64>() / 8.0;
+        let vcache_temp = (0.65 * mean_core_temp + 0.35 * base_die_temp)
+            + (vcache_power.0 * (self.theta_tim + theta_vcache_vertical));
+        self.die_heatmap.vcache_temperature = Kelvin(vcache_temp);
+        if vcache_temp > max_hotspot {
+            max_hotspot = vcache_temp;
+        }
 
-        // 3. Copper IHS Spreader thermal mass delay targeting coolant temperature + die heat flux
-        let target_ihs = self.coolant_temp.0 + (total_power * self.theta_ihs_coolant);
+        let total_power: f64 = core_powers.iter().map(|p| p.0).sum::<f64>() + vcache_power.0;
+
+        // 5. Copper IHS Spreader thermal mass delay targeting coolant temperature + die heat flux
+        let target_ihs =
+            self.coolant_temp.0.max(ambient_temp.0) + (total_power * self.theta_ihs_coolant);
         let delta_ihs = (target_ihs - self.ihs_spreader_temp.0) * (dt.0 / 0.05).min(1.0);
         self.ihs_spreader_temp = Kelvin(self.ihs_spreader_temp.0 + delta_ihs);
 
-        // 4. Coolant heat accumulation from IHS heat transfer
-        let heat_transferred_from_ihs =
-            (self.ihs_spreader_temp.0 - self.coolant_temp.0) / self.theta_ihs_coolant;
+        // 6. Coolant heat accumulation from IHS heat transfer
         let heat_dissipated_to_air = (self.coolant_temp.0 - ambient_temp.0) / self.theta_ha;
-        let _net_heat_rate = heat_transferred_from_ihs - heat_dissipated_to_air;
         let net_power = total_power - heat_dissipated_to_air;
         let delta_t_coolant = (net_power * dt.0) / self.thermal_capacity;
 
