@@ -1,0 +1,26 @@
+; Hardware MESI Shared-Memory Consumer (Core 1)
+; Spin-waits on coherent flag L1[127] until Core 0's BusRdX snooping invalidation + M->S
+; dirty writeback intervention delivers Ready Flag = 1, then pulls L1[96..99] across 4
+; hardware M->S interventions and verifies the combined checksum in L1[100] (0xFD3EF201).
+.name "MESI Consumer (Core 1)"
+.reg r6 0x0000000000000001
+
+wait_flag:
+    LOAD_L1 r0, 127
+    VEC_XOR r7, r0, r6
+    JNZ r7, wait_flag
+
+    ; Pull Core 0's 4 dirty lines via hardware M->S writeback interventions (C0 -> L2 + C1)
+    LOAD_L1 r1, 96
+    LOAD_L1 r2, 97
+    LOAD_L1 r3, 98
+    LOAD_L1 r4, 99
+
+    ; Verify integrity: ((r1 + r2) ^ r3) + r4 == 0 + 0xFD3EF201 == 0xFD3EF201
+    VEC_ADD32 r5, r1, r2
+    VEC_XOR r5, r5, r3
+    VEC_ADD32 r5, r5, r4
+
+    ; Store consumer-verified checksum back into coherent L1[100] (Core 1 -> M)
+    STORE_L1 r5, 100
+    HALT

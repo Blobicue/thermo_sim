@@ -1,0 +1,29 @@
+; Hardware MESI Shared-Memory Producer (Core 0)
+; Computes 4 deterministic 32-bit payload words, writes them to hardware-coherent shared lines
+; L1[96..99] (transitioning Core 0 -> Modified), and publishes Ready Flag = 1 to L1[127]
+; (triggering hardware BusRdX snooping invalidation of Core 1's polling copy!).
+.name "MESI Producer (Core 0)"
+.reg r0 0x0000000013579BDF
+.reg r1 0x000000002468ACE0
+.reg r2 0x00000000CAFEBABE
+.reg r3 0x0000000000000001
+
+    ; Small compute warm-up so Core 1 enters its spin-wait poll on L1[127] (I -> E) first
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+    NOP
+
+    ; Write 4 dirty payload words into coherent shared window L1[96..99] (Core 0 -> M)
+    STORE_L1 r0, 96
+    STORE_L1 r1, 97
+    VEC_ADD32 r4, r0, r1
+    STORE_L1 r4, 98
+    VEC_XOR r5, r4, r2
+    STORE_L1 r5, 99
+
+    ; Publish Ready Flag = 1 on coherent L1[127] -> BusRdX snoops & invalidates Core 1 (E -> I)
+    STORE_L1 r3, 127
+    HALT
