@@ -161,6 +161,12 @@ jobs:
         run: |
           set -e
           LIB="artifacts/pdk/thermo_cmos5.lib"
+          cat <<'EOF' > /tmp/abc_238.scr
+          strash; dc2; strash; &get -n; &dch -f; &nf -D 238; &put; topo; stime
+          EOF
+          cat <<'EOF' > /tmp/abc_500.scr
+          strash; dc2; strash; &get -n; &dch -f; &nf -D 500; &put; topo; stime
+          EOF
           check_timing() {
             local label="$1"
             local log_file="$2"
@@ -194,7 +200,7 @@ jobs:
               read_verilog $rtl;
               synth;
               dfflibmap -liberty $LIB;
-              abc -D 238 -liberty $LIB -script +strash;dc2;strash;&get,-n;&dch,-f;&nf,-D,238;&put;topo;stime;
+              abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
               opt_clean;
               tee -q -o /tmp/yosys_stat.txt stat -liberty $LIB
             " > /tmp/yosys_run.log 2>&1 || { tail -n 60 /tmp/yosys_run.log; exit 1; }
@@ -215,7 +221,7 @@ jobs:
               chparam -set ENABLE_FORWARDING $fwd thermo_core;
               synth -top thermo_core;
               dfflibmap -liberty $LIB;
-              abc -D 500 -liberty $LIB -script +strash;dc2;strash;&get,-n;&dch,-f;&nf,-D,500;&put;topo;stime;
+              abc -D 500 -liberty $LIB -script /tmp/abc_500.scr;
               opt_clean;
               tee -q -o /tmp/yosys_core_${fwd}_stat.txt stat -liberty $LIB
             " > /tmp/yosys_core_${fwd}.log 2>&1 || { tail -n 60 /tmp/yosys_core_${fwd}.log; exit 1; }
