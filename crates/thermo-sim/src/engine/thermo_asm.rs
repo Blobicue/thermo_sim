@@ -13,7 +13,8 @@
 //! - Labels: `loop:` (on its own line or before an instruction)
 //! - Registers: `r0`..`r7` or `zmm0`..`zmm7` (case-insensitive)
 //! - Instructions: `NOP`, `VEC_AND`, `VEC_XOR`, `VEC_OR`, `VEC_SLL`, `VEC_SRL`, `VEC_FMA`,
-//!   `VEC_BLEND`, `LOAD_L1`, `LOAD_L2`, `LOAD_L3`, `STORE_L1`, `JNZ`, `HALT`
+//!   `VEC_BLEND`, `VEC_ADD32`, `VEC_ROTL32`, `VEC_ROTR32`, `LOAD_L1`, `LOAD_L2`, `LOAD_L3`,
+//!   `STORE_L1`, `JNZ`, `HALT`
 
 use crate::engine::clock_stepper::ClockCycleEngine;
 use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
@@ -178,6 +179,21 @@ fn format_opcode(op: &ThermoOpcode) -> String {
             "VEC_BLEND r{}, r{}, r{}, r{}",
             dest_reg, src1_reg, src2_reg, mask_reg
         ),
+        ThermoOpcode::VecAdd32 {
+            dest_reg,
+            src1_reg,
+            src2_reg,
+        } => format!("VEC_ADD32 r{}, r{}, r{}", dest_reg, src1_reg, src2_reg),
+        ThermoOpcode::VecRotl32 {
+            dest_reg,
+            src_reg,
+            rot_bits,
+        } => format!("VEC_ROTL32 r{}, r{}, {}", dest_reg, src_reg, rot_bits),
+        ThermoOpcode::VecRotr32 {
+            dest_reg,
+            src_reg,
+            rot_bits,
+        } => format!("VEC_ROTR32 r{}, r{}, {}", dest_reg, src_reg, rot_bits),
         ThermoOpcode::LoadL1 {
             dest_reg,
             cache_line_idx,
@@ -529,6 +545,45 @@ pub fn parse_thermo_assembly(source: &str) -> Result<AssembledThermoProgram, The
                     src1_reg: parse_register(ops[1], line_no)?,
                     src2_reg: parse_register(ops[2], line_no)?,
                     mask_reg: parse_register(ops[3], line_no)?,
+                }
+            }
+            "VEC_ADD32" | "ADD32" => {
+                if ops.len() != 3 {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "VEC_ADD32 expects 3 operands: rd, rs1, rs2".to_string(),
+                    });
+                }
+                ThermoOpcode::VecAdd32 {
+                    dest_reg: parse_register(ops[0], line_no)?,
+                    src1_reg: parse_register(ops[1], line_no)?,
+                    src2_reg: parse_register(ops[2], line_no)?,
+                }
+            }
+            "VEC_ROTL32" | "ROTL32" => {
+                if ops.len() != 3 {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "VEC_ROTL32 expects 3 operands: rd, rs1, rot_bits".to_string(),
+                    });
+                }
+                ThermoOpcode::VecRotl32 {
+                    dest_reg: parse_register(ops[0], line_no)?,
+                    src_reg: parse_register(ops[1], line_no)?,
+                    rot_bits: parse_usize_literal(ops[2], line_no)?,
+                }
+            }
+            "VEC_ROTR32" | "ROTR32" => {
+                if ops.len() != 3 {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "VEC_ROTR32 expects 3 operands: rd, rs1, rot_bits".to_string(),
+                    });
+                }
+                ThermoOpcode::VecRotr32 {
+                    dest_reg: parse_register(ops[0], line_no)?,
+                    src_reg: parse_register(ops[1], line_no)?,
+                    rot_bits: parse_usize_literal(ops[2], line_no)?,
                 }
             }
             "LOAD_L1" => {

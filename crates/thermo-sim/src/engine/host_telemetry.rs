@@ -12,7 +12,7 @@
 
 use crate::engine::clock_stepper::ClockCycleEngine;
 use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
-use crate::json_util::escape_json_string;
+use crate::json_util::{escape_json_string, extract_json_number, extract_json_string};
 use crate::types::errors::ThermoSimError;
 use std::hint::black_box;
 use std::time::Instant;
@@ -281,6 +281,102 @@ pub struct CalibrationPoint {
     pub raw_residual_ns: f64,
     pub fitted_predicted_ns: f64,
     pub calibrated_residual_ns: f64,
+}
+
+/// Persistable Sim-to-Real Calibration Profile produced by `thermo calibrate --save <file>`
+/// and consumed by `thermo run --calibration <file>` to predict host execution latency.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CalibrationProfile {
+    pub host_arch: String,
+    pub host_os: String,
+    pub ols_slope_alpha: f64,
+    pub ols_intercept_beta_ns: f64,
+    pub calibrated_rmse_ns: f64,
+    pub r_squared: f64,
+}
+
+impl CalibrationProfile {
+    /// Extract a persistable calibration profile from a freshly measured `CalibrationReport`
+    pub fn from_report(report: &CalibrationReport) -> Self {
+        Self {
+            host_arch: report.host_arch.clone(),
+            host_os: report.host_os.clone(),
+            ols_slope_alpha: report.ols_slope_alpha,
+            ols_intercept_beta_ns: report.ols_intercept_beta_ns,
+            calibrated_rmse_ns: report.calibrated_rmse_ns,
+            r_squared: report.r_squared,
+        }
+    }
+
+    /// Predict expected wall-clock execution time in nanoseconds on the calibrated host
+    pub fn predict_host_ns(&self, sim_elapsed_ns: f64) -> f64 {
+        (self.ols_slope_alpha * sim_elapsed_ns + self.ols_intercept_beta_ns).max(0.0)
+    }
+
+    /// Serialize to RFC 8259 JSON
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\n  \"schema\": \"thermo_sim_calibration_v1\",\n  \"host_arch\": \"{}\",\n  \"host_os\": \"{}\",\n  \"ols_slope_alpha\": {:.9},\n  \"ols_intercept_beta_ns\": {:.9},\n  \"calibrated_rmse_ns\": {:.9},\n  \"r_squared\": {:.9}\n}}\n",
+            escape_json_string(&self.host_arch),
+            escape_json_string(&self.host_os),
+            self.ols_slope_alpha,
+            self.ols_intercept_beta_ns,
+            self.calibrated_rmse_ns,
+            self.r_squared
+        )
+    }
+
+    /// Parse a calibration profile from JSON (strictly fail-closed on missing or non-finite fields)
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let host_arch = extract_json_string(json, "host_arch")
+            .ok_or_else(|| "missing string field 'host_arch'".to_string())?;
+        let host_os = extract_json_string(json, "host_os")
+            .ok_or_else(|| "missing string field 'host_os'".to_string())?;
+        let ols_slope_alpha = extract_json_number(json, "ols_slope_alpha")
+            .ok_or_else(|| "missing numeric field 'ols_slope_alpha'".to_string())?;
+        let ols_intercept_beta_ns = extract_json_number(json, "ols_intercept_beta_ns")
+            .ok_or_else(|| "missing numeric field 'ols_intercept_beta_ns'".to_string())?;
+        let calibrated_rmse_ns = extract_json_number(json, "calibrated_rmse_ns")
+            .ok_or_else(|| "missing numeric field 'calibrated_rmse_ns'".to_string())?;
+        let r_squared = extract_json_number(json, "r_squared")
+            .ok_or_else(|| "missing numeric field 'r_squared'".to_string())?;
+
+        if !ols_slope_alpha.is_finite()
+            || !ols_intercept_beta_ns.is_finite()
+            || !calibrated_rmse_ns.is_finite()
+            || !r_squared.is_finite()
+        {
+            return Err("calibration profile contains non-finite numeric values".to_string());
+        }
+
+        Ok(Self {
+            host_arch,
+            host_os,
+            ols_slope_alpha,
+            ols_intercept_beta_ns,
+            calibrated_rmse_ns,
+            r_squared,
+        })
+    }
+
+    /// Save calibration profile to disk
+    pub fn save_to_file(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("failed to create directory: {}", e))?;
+        }
+        std::fs::write(path, self.to_json())
+            .map_err(|e| format!("failed to write {}: {}", path.display(), e))
+    }
+
+    /// Load calibration profile from disk
+    pub fn load_from_file(path: &std::path::Path) -> Result<Self, String> {
+        let content = std::fs::read_to_string(path)
+            .map_err(|e| format!("failed to read {}: {}", path.display(), e))?;
+        Self::from_json(&content)
+    }
 }
 
 /// Honest Sim-to-Real Calibration Report with raw and OLS-fitted residual statistics

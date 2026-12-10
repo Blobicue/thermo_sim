@@ -17,17 +17,19 @@ fn escape_csv_field(field: &str) -> String {
     }
 }
 
-/// Export cycle-by-cycle power, voltage droop, temperature, and pipeline state as RFC 4180 CSV.
+/// Export cycle-by-cycle power, voltage droop, 2x4 CCD + 3D V-Cache temperatures, DVFS frequency,
+/// and pipeline state as RFC 4180 CSV.
 pub fn export_trace_csv(report: &ExecutionReport) -> String {
-    let mut out = String::with_capacity(report.cycle_trace.len() * 140 + 180);
+    let mut out = String::with_capacity(report.cycle_trace.len() * 260 + 260);
     out.push_str(
-        "cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,power_w,vdd_v,oxide_field_v_cm,landauer_margin_j,core_temp_k,coolant_temp_k\n",
+        "cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,power_w,vdd_v,oxide_field_v_cm,landauer_margin_j,core_temp_k,coolant_temp_k,freq_ghz,dvfs_throttled,vcache_temp_k,core0_k,core1_k,core2_k,core3_k,core4_k,core5_k,core6_k,core7_k\n",
     );
 
     for row in &report.cycle_trace {
         let state = if row.is_stalled { "STALL" } else { "EXEC" };
+        let c = &row.core_temperatures_k;
         out.push_str(&format!(
-            "{},{:.3},{},{},{},{:.12e},{:.12e},{:.6},{:.6},{:.6e},{:.12e},{:.6},{:.6}\n",
+            "{},{:.3},{},{},{},{:.12e},{:.12e},{:.6},{:.6},{:.6e},{:.12e},{:.6},{:.6},{:.4},{},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6}\n",
             row.current_cycle,
             row.elapsed_time_ps,
             row.current_pc,
@@ -41,6 +43,17 @@ pub fn export_trace_csv(report: &ExecutionReport) -> String {
             row.landauer_margin_joules,
             row.core_temperature_k,
             row.coolant_temperature_k,
+            row.active_freq_ghz,
+            u8::from(row.dvfs_throttled),
+            row.vcache_temperature_k,
+            c[0],
+            c[1],
+            c[2],
+            c[3],
+            c[4],
+            c[5],
+            c[6],
+            c[7],
         ));
     }
 
@@ -50,7 +63,7 @@ pub fn export_trace_csv(report: &ExecutionReport) -> String {
 /// Export cycle-by-cycle execution and hardware telemetry as Chrome Trace Event JSON
 /// (compatible with `chrome://tracing` and Perfetto UI).
 pub fn export_trace_chrome_json(report: &ExecutionReport) -> String {
-    let mut events: Vec<String> = Vec::with_capacity(report.cycle_trace.len() * 4 + 4);
+    let mut events: Vec<String> = Vec::with_capacity(report.cycle_trace.len() * 5 + 4);
 
     // Process & thread metadata
     events.push(format!(
@@ -77,8 +90,9 @@ pub fn export_trace_chrome_json(report: &ExecutionReport) -> String {
         prev_time_ps = row.elapsed_time_ps;
 
         let cat = if row.is_stalled { "stall" } else { "exec" };
+        let c = &row.core_temperatures_k;
         events.push(format!(
-            "    {{\"name\": \"{}\", \"cat\": \"{}\", \"ph\": \"X\", \"ts\": {:.9}, \"dur\": {:.9}, \"pid\": 1, \"tid\": 1, \"args\": {{\"cycle\": {}, \"pc\": {}, \"stalled\": {}, \"cycle_energy_j\": {:.12e}, \"vdd_v\": {:.6}, \"power_w\": {:.6}, \"core_temp_k\": {:.6}}}}}",
+            "    {{\"name\": \"{}\", \"cat\": \"{}\", \"ph\": \"X\", \"ts\": {:.9}, \"dur\": {:.9}, \"pid\": 1, \"tid\": 1, \"args\": {{\"cycle\": {}, \"pc\": {}, \"stalled\": {}, \"cycle_energy_j\": {:.12e}, \"vdd_v\": {:.6}, \"power_w\": {:.6}, \"freq_ghz\": {:.4}, \"dvfs_throttled\": {}, \"core_temp_k\": {:.6}, \"vcache_temp_k\": {:.6}, \"core_temps_k\": [{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6}]}}}}",
             escape_json_string(&row.active_instruction),
             cat,
             start_us,
@@ -89,7 +103,18 @@ pub fn export_trace_chrome_json(report: &ExecutionReport) -> String {
             row.cycle_energy_joules,
             row.vdd_effective_volts,
             row.current_power_watts,
-            row.core_temperature_k
+            row.active_freq_ghz,
+            row.dvfs_throttled,
+            row.core_temperature_k,
+            row.vcache_temperature_k,
+            c[0],
+            c[1],
+            c[2],
+            c[3],
+            c[4],
+            c[5],
+            c[6],
+            c[7]
         ));
 
         // Counter events for continuous telemetry plotting
@@ -102,13 +127,17 @@ pub fn export_trace_chrome_json(report: &ExecutionReport) -> String {
             end_us, row.vdd_effective_volts
         ));
         events.push(format!(
-            "    {{\"name\": \"Temperature_K\", \"ph\": \"C\", \"ts\": {:.9}, \"pid\": 1, \"args\": {{\"core_k\": {:.6}, \"coolant_k\": {:.6}}}}}",
-            end_us, row.core_temperature_k, row.coolant_temperature_k
+            "    {{\"name\": \"Temperature_K\", \"ph\": \"C\", \"ts\": {:.9}, \"pid\": 1, \"args\": {{\"core_k\": {:.6}, \"vcache_k\": {:.6}, \"coolant_k\": {:.6}}}}}",
+            end_us, row.core_temperature_k, row.vcache_temperature_k, row.coolant_temperature_k
+        ));
+        events.push(format!(
+            "    {{\"name\": \"Freq_GHz\", \"ph\": \"C\", \"ts\": {:.9}, \"pid\": 1, \"args\": {{\"ghz\": {:.4}}}}}",
+            end_us, row.active_freq_ghz
         ));
     }
 
     format!(
-        "{{\n  \"displayTimeUnit\": \"ns\",\n  \"metadata\": {{\n    \"program_name\": \"{}\",\n    \"total_executed_cycles\": {},\n    \"total_elapsed_time_ns\": {:.6},\n    \"total_energy_joules\": {:.12e},\n    \"peak_power_watts\": {:.6},\n    \"min_vdd_supply_volts\": {:.6},\n    \"peak_temperature_k\": {:.6}\n  }},\n  \"traceEvents\": [\n{}\n  ]\n}}\n",
+        "{{\n  \"displayTimeUnit\": \"ns\",\n  \"metadata\": {{\n    \"program_name\": \"{}\",\n    \"total_executed_cycles\": {},\n    \"total_elapsed_time_ns\": {:.6},\n    \"total_energy_joules\": {:.12e},\n    \"peak_power_watts\": {:.6},\n    \"min_vdd_supply_volts\": {:.6},\n    \"peak_temperature_k\": {:.6},\n    \"peak_vcache_temp_k\": {:.6},\n    \"min_freq_ghz\": {:.4},\n    \"dvfs_throttle_events\": {}\n  }},\n  \"traceEvents\": [\n{}\n  ]\n}}\n",
         escape_json_string(&report.program_name),
         report.total_executed_cycles,
         report.total_elapsed_time_ns,
@@ -116,6 +145,9 @@ pub fn export_trace_chrome_json(report: &ExecutionReport) -> String {
         report.peak_power_watts,
         report.min_vdd_supply_volts,
         report.peak_temperature_k,
+        report.peak_vcache_temp_k,
+        report.min_freq_ghz,
+        report.dvfs_throttle_events,
         events.join(",\n")
     )
 }
@@ -191,7 +223,7 @@ mod tests {
 
         assert_eq!(
             lines[0],
-            "cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,power_w,vdd_v,oxide_field_v_cm,landauer_margin_j,core_temp_k,coolant_temp_k"
+            "cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,power_w,vdd_v,oxide_field_v_cm,landauer_margin_j,core_temp_k,coolant_temp_k,freq_ghz,dvfs_throttled,vcache_temp_k,core0_k,core1_k,core2_k,core3_k,core4_k,core5_k,core6_k,core7_k"
         );
         assert_eq!(lines.len(), report.cycle_trace.len() + 1);
 
@@ -222,10 +254,11 @@ mod tests {
         assert!(json.contains("\"name\": \"Power_W\""));
         assert!(json.contains("\"name\": \"Vdd_V\""));
         assert!(json.contains("\"name\": \"Temperature_K\""));
+        assert!(json.contains("\"name\": \"Freq_GHz\""));
 
-        // Every cycle emits 1 duration event + 3 counter events, plus 2 metadata events
+        // Every cycle emits 1 duration event + 4 counter events, plus 2 metadata events
         let ph_count = json.matches("\"ph\":").count();
-        assert_eq!(ph_count, report.cycle_trace.len() * 4 + 2);
+        assert_eq!(ph_count, report.cycle_trace.len() * 5 + 2);
     }
 
     #[test]

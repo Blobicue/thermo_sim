@@ -51,6 +51,24 @@ pub enum ThermoOpcode {
         src2_reg: usize,
         mask_reg: usize,
     },
+    /// 512-bit Packed 16x32-bit Wrapping Integer Addition (1 cycle)
+    VecAdd32 {
+        dest_reg: usize,
+        src1_reg: usize,
+        src2_reg: usize,
+    },
+    /// 512-bit Packed 16x32-bit Rotate Left (1 cycle)
+    VecRotl32 {
+        dest_reg: usize,
+        src_reg: usize,
+        rot_bits: usize,
+    },
+    /// 512-bit Packed 16x32-bit Rotate Right (1 cycle)
+    VecRotr32 {
+        dest_reg: usize,
+        src_reg: usize,
+        rot_bits: usize,
+    },
     /// Read 512-bit line from L1 Cache into register (4 cycles)
     LoadL1 {
         dest_reg: usize,
@@ -159,6 +177,9 @@ impl ThermoInstruction {
             ThermoOpcode::VecSrl { .. } => 1,
             ThermoOpcode::VecFma { .. } => 3,
             ThermoOpcode::VecBlend { .. } => 1,
+            ThermoOpcode::VecAdd32 { .. } => 1,
+            ThermoOpcode::VecRotl32 { .. } => 1,
+            ThermoOpcode::VecRotr32 { .. } => 1,
             ThermoOpcode::LoadL1 { .. } => 4,
             ThermoOpcode::LoadL2 { .. } => 16,
             ThermoOpcode::LoadL3 { .. } => 52,
@@ -281,6 +302,30 @@ impl ThermoProgram {
                 } => format!(
                     "{{\"op\":\"VecBlend\",\"dest\":{},\"src1\":{},\"src2\":{},\"mask\":{}}}",
                     dest_reg, src1_reg, src2_reg, mask_reg
+                ),
+                ThermoOpcode::VecAdd32 {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => format!(
+                    "{{\"op\":\"VecAdd32\",\"dest\":{},\"src1\":{},\"src2\":{}}}",
+                    dest_reg, src1_reg, src2_reg
+                ),
+                ThermoOpcode::VecRotl32 {
+                    dest_reg,
+                    src_reg,
+                    rot_bits,
+                } => format!(
+                    "{{\"op\":\"VecRotl32\",\"dest\":{},\"src\":{},\"rot\":{}}}",
+                    dest_reg, src_reg, rot_bits
+                ),
+                ThermoOpcode::VecRotr32 {
+                    dest_reg,
+                    src_reg,
+                    rot_bits,
+                } => format!(
+                    "{{\"op\":\"VecRotr32\",\"dest\":{},\"src\":{},\"rot\":{}}}",
+                    dest_reg, src_reg, rot_bits
                 ),
                 ThermoOpcode::LoadL1 {
                     dest_reg,

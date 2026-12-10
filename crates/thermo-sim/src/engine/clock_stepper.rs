@@ -26,6 +26,10 @@ pub struct CycleExecutionTelemetry {
     pub landauer_margin_joules: f64,
     pub core_temperature_k: f64,
     pub coolant_temperature_k: f64,
+    pub active_freq_ghz: f64,
+    pub dvfs_throttled: bool,
+    pub vcache_temperature_k: f64,
+    pub core_temperatures_k: [f64; 8],
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +45,10 @@ pub struct ExecutionReport {
     pub max_oxide_field_v_per_cm: f64,
     pub landauer_entropy_margin_joules: f64,
     pub executed_instructions_count: usize,
+    pub dvfs_throttle_events: u64,
+    pub min_freq_ghz: f64,
+    pub peak_vcache_temp_k: f64,
+    pub final_core_temps_k: [f64; 8],
     pub cycle_trace: Vec<CycleExecutionTelemetry>,
 }
 
@@ -70,6 +78,10 @@ pub struct ClockCycleEngine {
     pub pending_offcore_energy_per_cycle: f64,
     pub pipeline_write_window: [Option<usize>; 3], // RAW hazard window: [EX, MEM, WB]
     pub branch_predictor_2bit: std::collections::HashMap<usize, u8>,
+    pub ambient_temp_k: f64,
+    pub thermal_stress_watts: f64,
+    pub dvfs_throttle_threshold_k: f64,
+    pub dvfs_throttle_events: u64,
 }
 
 impl Default for ClockCycleEngine {
@@ -100,6 +112,10 @@ impl Default for ClockCycleEngine {
             pending_offcore_energy_per_cycle: 0.0,
             pipeline_write_window: [None, None, None],
             branch_predictor_2bit: std::collections::HashMap::new(),
+            ambient_temp_k: ROOM_TEMP_KELVIN,
+            thermal_stress_watts: 0.0,
+            dvfs_throttle_threshold_k: 358.15, // 85.0 °C closed-loop DVFS knee
+            dvfs_throttle_events: 0,
         }
     }
 }
@@ -253,6 +269,52 @@ impl ClockCycleEngine {
                         &r1,
                         &r2,
                         &rm,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    on_core_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecAdd32 {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
+                    let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
+                    let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpadd32(
+                        &r1,
+                        &r2,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    on_core_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecRotl32 {
+                    dest_reg,
+                    src_reg,
+                    rot_bits,
+                } => {
+                    let r = self.processor.cores[0].zmm_registers[src_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vprol32(
+                        &r,
+                        rot_bits,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    on_core_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::VecRotr32 {
+                    dest_reg,
+                    src_reg,
+                    rot_bits,
+                } => {
+                    let r = self.processor.cores[0].zmm_registers[src_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpror32(
+                        &r,
+                        rot_bits,
                         self.processor.cores[0].v_dd,
                         self.processor.cores[0].f_clock,
                     )?;
@@ -593,13 +655,41 @@ impl ClockCycleEngine {
             .pdn
             .evaluate_voltage_droop(filtered_current, tau_cycle)?;
 
-        // Couple Liquid Cooling Thermal Mass & Spatial Die Heatmap to CPU package heat dissipation
-        let peak_die_temp = self.cooling.step_thermal_mass(
-            Watts(cpu_package_power.min(500.0)),
-            Kelvin(ROOM_TEMP_KELVIN),
+        // Couple 2x4 CCD Spatial Thermal Mesh + Vertical 3D V-Cache Stack
+        // Active program workload concentrates on Core 0; cores 1..7 carry idle leakage + optional background stress
+        let active_core0_power = (cpu_package_power + self.thermal_stress_watts).min(220.0);
+        let bg_core_power = (cycle_static_power / 8.0) + (0.15 * self.thermal_stress_watts);
+        let mut core_powers = [Watts(bg_core_power); 8];
+        core_powers[0] = Watts(active_core0_power);
+        let vcache_power = Watts(0.8 + 0.05 * self.thermal_stress_watts);
+
+        let peak_die_temp = self.cooling.step_2d_ccd_thermal_mesh(
+            &core_powers,
+            vcache_power,
+            Kelvin(self.ambient_temp_k),
             tau_cycle,
         );
-        self.processor.cores[0].temp = peak_die_temp;
+        let mut core_temps_k = [self.ambient_temp_k; 8];
+        for i in 0..8 {
+            let t = self.cooling.die_heatmap.core_temperatures[i];
+            self.processor.cores[i].temp = t;
+            core_temps_k[i] = t.0;
+        }
+        let vcache_temp_k = self.cooling.die_heatmap.vcache_temperature.0;
+
+        // Closed-loop per-core DVFS thermal throttling when hotspot >= threshold (default 358.15 K / 85°C)
+        let mut dvfs_throttled = false;
+        if peak_die_temp.0 >= self.dvfs_throttle_threshold_k {
+            dvfs_throttled = true;
+            self.dvfs_throttle_events += 1;
+            let excess_k = (peak_die_temp.0 - self.dvfs_throttle_threshold_k).max(0.5);
+            let scale = (1.0 - 0.025 * excess_k).clamp(0.45, 0.96);
+            let new_f = Hertz((self.processor.cores[0].f_clock.0 * scale).max(1.80e9));
+            // Keep DVFS voltage strictly above the 0.95 V 5nm FinFET PDN brownout threshold (+30 mV guardband)
+            let new_v = Volts((self.processor.cores[0].v_dd.0 * (0.85 + 0.15 * scale)).max(0.98));
+            self.processor.cores[0].set_dvfs(new_f, new_v);
+        }
+        let active_freq_ghz = self.processor.cores[0].f_clock.0 / 1.0e9;
 
         // Compute real gate-oxide electric field (E_ox = V_eff / t_ox in V/cm)
         let tox_cm = self.processor.cores[0].alu.inverter_array[0].nmos.tox.0 * 100.0;
@@ -623,6 +713,10 @@ impl ClockCycleEngine {
             landauer_margin_joules,
             core_temperature_k: peak_die_temp.0,
             coolant_temperature_k: self.cooling.coolant_temp.0,
+            active_freq_ghz,
+            dvfs_throttled,
+            vcache_temperature_k: vcache_temp_k,
+            core_temperatures_k: core_temps_k,
         })
     }
 
@@ -638,6 +732,9 @@ impl ClockCycleEngine {
         let mut min_vdd_supply_volts = self.processor.cores[0].v_dd.0;
         let mut max_oxide_field_v_per_cm = 0.0_f64;
         let mut min_landauer_margin_joules = f64::INFINITY;
+        let mut min_freq_ghz = self.processor.cores[0].f_clock.0 / 1.0e9;
+        let mut peak_vcache_temp_k = self.cooling.die_heatmap.vcache_temperature.0;
+        let mut final_core_temps_k = [self.ambient_temp_k; 8];
         let mut cycle_trace: Vec<CycleExecutionTelemetry> = Vec::new();
         // 3-Stage Pipeline Write Window: [EX stage (1 cycle ago), MEM stage (2 cycles ago), WB stage (3 cycles ago)]
         let mut pipeline_write_window: [Option<usize>; 3] = [None, None, None];
@@ -658,6 +755,9 @@ impl ClockCycleEngine {
                 }
                 | ThermoOpcode::VecOr {
                     src1_reg, src2_reg, ..
+                }
+                | ThermoOpcode::VecAdd32 {
+                    src1_reg, src2_reg, ..
                 } => {
                     let r1 = Some(*src1_reg);
                     let r2 = Some(*src2_reg);
@@ -669,6 +769,19 @@ impl ClockCycleEngine {
                         && (pipeline_write_window[1] == r1 || pipeline_write_window[1] == r2)
                     {
                         1 // 1-cycle stall for MEM-stage dependency
+                    } else {
+                        0
+                    }
+                }
+                ThermoOpcode::VecRotl32 { src_reg, .. }
+                | ThermoOpcode::VecRotr32 { src_reg, .. }
+                | ThermoOpcode::VecSll { src_reg, .. }
+                | ThermoOpcode::VecSrl { src_reg, .. } => {
+                    let r = Some(*src_reg);
+                    if pipeline_write_window[0].is_some() && pipeline_write_window[0] == r {
+                        2
+                    } else if pipeline_write_window[1].is_some() && pipeline_write_window[1] == r {
+                        1
                     } else {
                         0
                     }
@@ -732,6 +845,12 @@ impl ClockCycleEngine {
                 ThermoOpcode::VecAnd { dest_reg, .. }
                 | ThermoOpcode::VecXor { dest_reg, .. }
                 | ThermoOpcode::VecOr { dest_reg, .. }
+                | ThermoOpcode::VecAdd32 { dest_reg, .. }
+                | ThermoOpcode::VecRotl32 { dest_reg, .. }
+                | ThermoOpcode::VecRotr32 { dest_reg, .. }
+                | ThermoOpcode::VecSll { dest_reg, .. }
+                | ThermoOpcode::VecSrl { dest_reg, .. }
+                | ThermoOpcode::VecBlend { dest_reg, .. }
                 | ThermoOpcode::LoadL1 { dest_reg, .. }
                 | ThermoOpcode::LoadL2 { dest_reg, .. }
                 | ThermoOpcode::LoadL3 { dest_reg, .. } => Some(*dest_reg),
@@ -755,6 +874,9 @@ impl ClockCycleEngine {
                 max_oxide_field_v_per_cm = max_oxide_field_v_per_cm.max(telem.oxide_field_v_per_cm);
                 min_landauer_margin_joules =
                     min_landauer_margin_joules.min(telem.landauer_margin_joules);
+                min_freq_ghz = min_freq_ghz.min(telem.active_freq_ghz);
+                peak_vcache_temp_k = peak_vcache_temp_k.max(telem.vcache_temperature_k);
+                final_core_temps_k = telem.core_temperatures_k;
 
                 let should_record = cycle_trace.len() < 2048
                     || step_idx == 0
@@ -809,6 +931,10 @@ impl ClockCycleEngine {
             max_oxide_field_v_per_cm,
             landauer_entropy_margin_joules: landauer_margin,
             executed_instructions_count: executed_instr_count,
+            dvfs_throttle_events: self.dvfs_throttle_events,
+            min_freq_ghz,
+            peak_vcache_temp_k,
+            final_core_temps_k,
             cycle_trace,
         })
     }

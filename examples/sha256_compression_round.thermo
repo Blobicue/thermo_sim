@@ -1,0 +1,72 @@
+; FIPS 180-4 — SHA-256 Compression Round 0 (Message Block "abc", W[0] = 0x61626380)
+; Computes exact SHA-256 round 0 using 32-bit lane SIMD (VEC_ADD32, VEC_ROTR32)
+; and branchless bit-muxing (VEC_BLEND) for Ch(e,f,g) and Maj(a,b,c):
+;   S1    = ROTR32(e, 6) ^ ROTR32(e, 11) ^ ROTR32(e, 25)
+;   Ch    = (e & f) ^ (~e & g) = VEC_BLEND(f, g, e)
+;   temp1 = h + S1 + Ch + K[0] + W[0]  (mod 2^32)
+;   S0    = ROTR32(a, 2) ^ ROTR32(a, 13) ^ ROTR32(a, 22)
+;   Maj   = (a & b) ^ (a & c) ^ (b & c) = VEC_BLEND(b, a, a ^ c)
+;   temp2 = S0 + Maj                   (mod 2^32)
+;   a'    = temp1 + temp2              (mod 2^32)
+;   e'    = d + temp1                  (mod 2^32)
+;
+; Outputs stored to L1[10..15]:
+;   L1[10] = S1, L1[11] = Ch, L1[12] = temp1, L1[13] = temp2
+;   L1[14] = a' (r0), L1[15] = e' (r1)
+
+.name "FIPS 180-4 SHA-256 Compression Round 0"
+.l1 0 0x00000000_6A09E667
+.l1 1 0x00000000_BB67AE85
+.l1 2 0x00000000_3C6EF372
+.l1 3 0x00000000_A54FF53A
+.l1 4 0x00000000_510E527F
+.l1 5 0x00000000_9B05688C
+.l1 6 0x00000000_1F83D9AB
+.l1 7 0x00000000_5BE0CD19
+.l1 8 0x00000000_428A2F98
+.l1 9 0x00000000_61626380
+
+    ; Phase 1: S1 = Sigma1(e) and Ch(e, f, g)
+    LOAD_L1    r0, 4
+    LOAD_L1    r1, 5
+    LOAD_L1    r2, 6
+    VEC_ROTR32 r3, r0, 6
+    VEC_ROTR32 r4, r0, 11
+    VEC_ROTR32 r5, r0, 25
+    VEC_XOR    r3, r3, r4
+    VEC_XOR    r3, r3, r5
+    STORE_L1   r3, 10
+    VEC_BLEND  r4, r1, r2, r0
+    STORE_L1   r4, 11
+
+    ; Phase 2: temp1 = h + S1 + Ch + K[0] + W[0]
+    LOAD_L1    r5, 7
+    LOAD_L1    r6, 8
+    LOAD_L1    r7, 9
+    VEC_ADD32  r5, r5, r3
+    VEC_ADD32  r5, r5, r4
+    VEC_ADD32  r5, r5, r6
+    VEC_ADD32  r5, r5, r7
+    STORE_L1   r5, 12
+
+    ; Phase 3: S0 = Sigma0(a), Maj(a, b, c), temp2 = S0 + Maj
+    LOAD_L1    r0, 0
+    LOAD_L1    r1, 1
+    LOAD_L1    r2, 2
+    VEC_ROTR32 r3, r0, 2
+    VEC_ROTR32 r4, r0, 13
+    VEC_ROTR32 r6, r0, 22
+    VEC_XOR    r3, r3, r4
+    VEC_XOR    r3, r3, r6
+    VEC_XOR    r4, r0, r2
+    VEC_BLEND  r6, r1, r0, r4
+    VEC_ADD32  r6, r3, r6
+    STORE_L1   r6, 13
+
+    ; Phase 4: Next round working registers a' = temp1 + temp2, e' = d + temp1
+    LOAD_L1    r7, 3
+    VEC_ADD32  r0, r5, r6
+    VEC_ADD32  r1, r7, r5
+    STORE_L1   r0, 14
+    STORE_L1   r1, 15
+    HALT

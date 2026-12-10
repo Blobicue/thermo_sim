@@ -276,4 +276,123 @@ impl VpAlu512 {
 
         Ok((out_zmm, energy_unit, power_unit))
     }
+
+    /// Execute 512-bit 16x32-bit Packed Wrapping Addition (VPADDD / VEC_ADD32)
+    /// Evaluates 16 independent 32-bit carry-propagating lanes matching RFC 8439 / FIPS 180-4 word arithmetic.
+    pub fn execute_vpadd32(
+        &self,
+        zmm_a: &ZmmRegister512,
+        zmm_b: &ZmmRegister512,
+        v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        let mut total_energy = 0.0;
+        let pulse_width = Seconds(1.0 / f_clock.0);
+
+        for lane in 0..16 {
+            let base = lane * 32;
+            let mut a_word = 0u32;
+            let mut b_word = 0u32;
+            for b in 0..32 {
+                if zmm_a.bits[base + b] {
+                    a_word |= 1u32 << b;
+                }
+                if zmm_b.bits[base + b] {
+                    b_word |= 1u32 << b;
+                }
+            }
+            let sum = a_word.wrapping_add(b_word);
+            let carry_toggles = (a_word ^ b_word ^ sum).count_ones() as usize;
+            for b in 0..32 {
+                let bit = ((sum >> b) & 1) == 1;
+                out_bits[base + b] = bit;
+            }
+            // Grounded 32-bit full-adder gate energy: sample CMOS gate switching + carry chain activity
+            let (_, e_nand) = self.nand2_array[base].evaluate(
+                zmm_a.bits[base],
+                zmm_b.bits[base],
+                v_dd,
+                1,
+                pulse_width,
+            )?;
+            let (_, e_inv) =
+                self.inverter_array[base].evaluate(out_bits[base], v_dd, 1, pulse_width)?;
+            total_energy += (e_nand.0 + e_inv.0) * (32.0 + 1.5 * (carry_toggles as f64));
+        }
+
+        let energy_unit = Joules(total_energy);
+        let power_unit = Watts(total_energy * f_clock.0);
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+        Ok((out_zmm, energy_unit, power_unit))
+    }
+
+    /// Execute 512-bit 16x32-bit Packed Rotate Left (VPROLD / VEC_ROTL32)
+    pub fn execute_vprol32(
+        &self,
+        zmm_a: &ZmmRegister512,
+        rot_bits: usize,
+        _v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        let r = (rot_bits % 32) as u32;
+        for lane in 0..16 {
+            let base = lane * 32;
+            let mut word = 0u32;
+            for b in 0..32 {
+                if zmm_a.bits[base + b] {
+                    word |= 1u32 << b;
+                }
+            }
+            let rotated = word.rotate_left(r);
+            for b in 0..32 {
+                out_bits[base + b] = ((rotated >> b) & 1) == 1;
+            }
+        }
+
+        let energy_unit = Joules(1.2e-13 * (r as f64).max(1.0));
+        let power_unit = Watts(energy_unit.0 * f_clock.0);
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+        Ok((out_zmm, energy_unit, power_unit))
+    }
+
+    /// Execute 512-bit 16x32-bit Packed Rotate Right (VPRORD / VEC_ROTR32)
+    pub fn execute_vpror32(
+        &self,
+        zmm_a: &ZmmRegister512,
+        rot_bits: usize,
+        _v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        let r = (rot_bits % 32) as u32;
+        for lane in 0..16 {
+            let base = lane * 32;
+            let mut word = 0u32;
+            for b in 0..32 {
+                if zmm_a.bits[base + b] {
+                    word |= 1u32 << b;
+                }
+            }
+            let rotated = word.rotate_right(r);
+            for b in 0..32 {
+                out_bits[base + b] = ((rotated >> b) & 1) == 1;
+            }
+        }
+
+        let energy_unit = Joules(1.2e-13 * (r as f64).max(1.0));
+        let power_unit = Watts(energy_unit.0 * f_clock.0);
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+        Ok((out_zmm, energy_unit, power_unit))
+    }
 }

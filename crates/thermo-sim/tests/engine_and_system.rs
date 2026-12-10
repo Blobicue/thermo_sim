@@ -880,3 +880,241 @@ fn test_host_telemetry_probe_and_sim_to_real_calibration_suite() {
     assert!(json.contains("\"ols_slope_alpha\""));
     assert!(json.contains("\"points\""));
 }
+
+#[test]
+fn test_chacha20_rfc8439_quarter_round_exact_vector() {
+    use thermo_sim::engine::clock_stepper::ClockCycleEngine;
+    use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
+
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/chacha20_quarter_round.thermo"),
+    )
+    .expect("read chacha20_quarter_round.thermo");
+    let asm = parse_thermo_assembly(&src).expect("parse chacha20_quarter_round.thermo");
+
+    let mut engine = ClockCycleEngine::new();
+    asm.apply_seeds_to_engine(&mut engine).unwrap();
+    let report = engine.run_program(&asm.program).unwrap();
+
+    assert_eq!(report.executed_instructions_count, 20);
+    assert_eq!(
+        bits512_to_u64(&engine.processor.cores[0].zmm_registers[0].bits),
+        0xEA2A_92F4
+    );
+    assert_eq!(
+        bits512_to_u64(&engine.processor.cores[0].zmm_registers[1].bits),
+        0xCB1C_F8CE
+    );
+    assert_eq!(
+        bits512_to_u64(&engine.processor.cores[0].zmm_registers[2].bits),
+        0x4581_472E
+    );
+    assert_eq!(
+        bits512_to_u64(&engine.processor.cores[0].zmm_registers[3].bits),
+        0x5881_C4BB
+    );
+    let read_l1 = |eng: &ClockCycleEngine, idx: usize| -> u64 {
+        use thermo_sim::types::units::{Hertz, Seconds};
+        let (bits, _) = eng.processor.cores[0]
+            .memory
+            .l1
+            .read_line(idx, Seconds(1.0e-8), Hertz(4.2e9))
+            .unwrap();
+        bits512_to_u64(&bits)
+    };
+    assert_eq!(read_l1(&engine, 4), 0xEA2A_92F4);
+    assert_eq!(read_l1(&engine, 5), 0xCB1C_F8CE);
+    assert_eq!(read_l1(&engine, 6), 0x4581_472E);
+    assert_eq!(read_l1(&engine, 7), 0x5881_C4BB);
+}
+
+#[test]
+fn test_sha256_fips180_4_round0_exact_vector() {
+    use thermo_sim::engine::clock_stepper::ClockCycleEngine;
+    use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
+
+    // Independent Rust golden FIPS 180-4 SHA-256 Round 0 computation for block "abc"
+    let a: u32 = 0x6A09_E667;
+    let b: u32 = 0xBB67_AE85;
+    let c: u32 = 0x3C6E_F372;
+    let d: u32 = 0xA54F_F53A;
+    let e: u32 = 0x510E_527F;
+    let f: u32 = 0x9B05_688C;
+    let g: u32 = 0x1F83_D9AB;
+    let h: u32 = 0x5BE0_CD19;
+    let k0: u32 = 0x428A_2F98;
+    let w0: u32 = 0x6162_6380;
+
+    let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+    let ch = (e & f) ^ ((!e) & g);
+    let temp1 = h
+        .wrapping_add(s1)
+        .wrapping_add(ch)
+        .wrapping_add(k0)
+        .wrapping_add(w0);
+    let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+    let maj = (a & b) ^ (a & c) ^ (b & c);
+    let temp2 = s0.wrapping_add(maj);
+    let a_next = temp1.wrapping_add(temp2);
+    let e_next = d.wrapping_add(temp1);
+
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/sha256_compression_round.thermo"),
+    )
+    .expect("read sha256_compression_round.thermo");
+    let asm = parse_thermo_assembly(&src).expect("parse sha256_compression_round.thermo");
+
+    let mut engine = ClockCycleEngine::new();
+    asm.apply_seeds_to_engine(&mut engine).unwrap();
+    let report = engine.run_program(&asm.program).unwrap();
+
+    assert_eq!(report.executed_instructions_count, 36);
+    let read_l1 = |eng: &ClockCycleEngine, idx: usize| -> u64 {
+        use thermo_sim::types::units::{Hertz, Seconds};
+        let (bits, _) = eng.processor.cores[0]
+            .memory
+            .l1
+            .read_line(idx, Seconds(1.0e-8), Hertz(4.2e9))
+            .unwrap();
+        bits512_to_u64(&bits)
+    };
+    assert_eq!(read_l1(&engine, 10), s1 as u64);
+    assert_eq!(read_l1(&engine, 11), ch as u64);
+    assert_eq!(read_l1(&engine, 12), temp1 as u64);
+    assert_eq!(read_l1(&engine, 13), temp2 as u64);
+    assert_eq!(read_l1(&engine, 14), a_next as u64);
+    assert_eq!(read_l1(&engine, 15), e_next as u64);
+    assert_eq!(
+        bits512_to_u64(&engine.processor.cores[0].zmm_registers[0].bits),
+        a_next as u64
+    );
+    assert_eq!(
+        bits512_to_u64(&engine.processor.cores[0].zmm_registers[1].bits),
+        e_next as u64
+    );
+}
+
+#[test]
+fn test_2d_ccd_thermal_mesh_lateral_diffusion_and_vcache_coupling() {
+    use thermo_sim::physics::cooling::CoolingSystemModel;
+    use thermo_sim::types::units::{Kelvin, Seconds, Watts};
+
+    let mut cooling = CoolingSystemModel::new_aio_360();
+    let ambient = Kelvin(300.15);
+    // Localized heavy load on Core 0 only, idle leakage elsewhere
+    let powers = [
+        Watts(60.0),
+        Watts(1.0),
+        Watts(1.0),
+        Watts(1.0),
+        Watts(1.0),
+        Watts(1.0),
+        Watts(1.0),
+        Watts(1.0),
+    ];
+
+    // Step 100 ms total in 1 ms increments to verify lateral & vertical diffusion physics
+    for _ in 0..100 {
+        let _ = cooling.step_2d_ccd_thermal_mesh(&powers, Watts(2.0), ambient, Seconds(1.0e-3));
+    }
+
+    let c0 = cooling.die_heatmap.core_temperatures[0].0;
+    let c1 = cooling.die_heatmap.core_temperatures[1].0; // direct right neighbor of Core 0
+    let c4 = cooling.die_heatmap.core_temperatures[4].0; // direct bottom neighbor of Core 0
+    let c7 = cooling.die_heatmap.core_temperatures[7].0; // far opposite corner (row 1, col 3)
+    let vcache = cooling.die_heatmap.vcache_temperature.0;
+
+    // Core 0 must be hottest, direct neighbors warmer than far corner, and 3D V-Cache warmed vertically
+    assert!(c0 > ambient.0 + 1.0, "Core 0 should heat up: {}", c0);
+    assert!(c0 > c1 && c0 > c4, "Core 0 must be hottest");
+    assert!(
+        c1 > c7 && c4 > c7,
+        "Direct neighbors (c1={}, c4={}) must be hotter than far corner (c7={}) via 2D lateral diffusion",
+        c1,
+        c4,
+        c7
+    );
+    assert!(
+        vcache > ambient.0,
+        "3D V-Cache layer must warm via vertical conduction: {}",
+        vcache
+    );
+}
+
+#[test]
+fn test_closed_loop_dvfs_throttling_under_thermal_stress() {
+    use thermo_sim::engine::clock_stepper::ClockCycleEngine;
+    use thermo_sim::engine::thermo_asm::parse_thermo_assembly;
+
+    let src = r#"
+        .name "DVFS Thermal Stress Loop"
+        .reg r0 0x0000_0000_0000_0080
+        .reg r1 0x5555_5555_AAAA_AAAA
+    loop:
+        VEC_XOR r2, r1, r0
+        VEC_SRL r0, r0, 1
+        JNZ     r0, loop
+        HALT
+    "#;
+    let asm = parse_thermo_assembly(src).unwrap();
+
+    // Start near the 358.15 K DVFS threshold with sustained thermal stress so DVFS engages cleanly
+    let mut engine = ClockCycleEngine::new();
+    engine.ambient_temp_k = 358.0;
+    engine.thermal_stress_watts = 110.0;
+    for core_t in &mut engine.cooling.die_heatmap.core_temperatures {
+        core_t.0 = 358.5;
+    }
+    engine.cooling.die_heatmap.vcache_temperature.0 = 358.0;
+    engine.cooling.coolant_temp.0 = 355.0;
+
+    asm.apply_seeds_to_engine(&mut engine).unwrap();
+    let report = engine.run_program(&asm.program).unwrap();
+
+    assert!(
+        report.dvfs_throttle_events > 0,
+        "Expected DVFS throttle events above 358.15 K"
+    );
+    assert!(
+        report.min_freq_ghz < 4.2,
+        "Expected frequency to throttle below 4.2 GHz, got {}",
+        report.min_freq_ghz
+    );
+    assert!(report.min_freq_ghz >= 1.8 - 1e-6);
+    assert!(report.peak_vcache_temp_k > 350.0);
+    assert!(
+        report
+            .cycle_trace
+            .iter()
+            .any(|row| row.dvfs_throttled && row.active_freq_ghz < 4.2)
+    );
+}
+
+#[test]
+fn test_calibration_profile_save_load_roundtrip_in_temp_dir() {
+    use thermo_sim::engine::host_telemetry::{CalibrationProfile, run_calibration_suite};
+
+    let report = run_calibration_suite(16).unwrap();
+    let profile = CalibrationProfile::from_report(&report);
+
+    let tmp_path = std::env::temp_dir().join(format!(
+        "thermo_sim_cal_profile_{}.json",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&tmp_path);
+
+    profile.save_to_file(&tmp_path).unwrap();
+    let loaded = CalibrationProfile::load_from_file(&tmp_path).unwrap();
+    let _ = std::fs::remove_file(&tmp_path);
+
+    assert_eq!(loaded.host_arch, profile.host_arch);
+    assert_eq!(loaded.host_os, profile.host_os);
+    assert!((loaded.ols_slope_alpha - profile.ols_slope_alpha).abs() < 1e-6);
+    assert!((loaded.ols_intercept_beta_ns - profile.ols_intercept_beta_ns).abs() < 1e-6);
+    assert!((loaded.r_squared - profile.r_squared).abs() < 1e-6);
+
+    let pred = loaded.predict_host_ns(10.0);
+    assert!(pred.is_finite() && pred >= 0.0);
+}
