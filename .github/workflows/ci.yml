@@ -32,12 +32,16 @@ jobs:
         run: cargo test --workspace
       - name: Test workspace (all features)
         run: cargo test --workspace --all-features
-      - name: Smoke-test unified thermo CLI (version, run examples, calibrate)
+      - name: Smoke-test unified thermo CLI (version, run all 5 examples, calibrate save/load, DVFS)
         run: |
           cargo run --bin thermo -- --version
           cargo run --bin thermo -- run examples/bit_sliced_alu.thermo
           cargo run --bin thermo -- run examples/branch_loop_counter.thermo
           cargo run --bin thermo -- run examples/arx_bitwise_mixer.thermo
+          cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo
+          cargo run --bin thermo -- run examples/sha256_compression_round.thermo
+          cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
+          cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
           cargo run --bin thermo -- calibrate --json
       - name: Verify tests do not mutate tracked files
         run: git diff --exit-code
@@ -106,12 +110,12 @@ jobs:
               exit 1
             fi
           done
-      - name: Run multi-cycle ThermoCore RTL per-retirement co-simulation on all .thermo examples
+      - name: Run multi-cycle ThermoCore RTL A/B forwarding co-simulation on all 5 .thermo examples
         run: |
           set -e
           for ex in examples/*.thermo; do
-            echo "Co-simulating $ex on 4-stage pipelined ThermoCore RTL..."
-            cargo run --bin thermo -- run "$ex" --cosim
+            echo "=== A/B Co-Simulating $ex (ENABLE_FORWARDING=1 vs 0) on 64-entry ThermoCore RTL ==="
+            cargo run --bin thermo -- run "$ex" --cosim-compare
           done
       - name: Run Rust-driven RTL co-simulation test suites (Foundry + ThermoCore)
         env:
@@ -153,41 +157,67 @@ jobs:
             sat -seq 3 -set-init-zero -set-at 1 rst_n 0 -set-at 2 rst_n 1 -set-at 3 rst_n 1 -prove involution_holds 1 -verify
           "
           echo "  [PASS] Proven Toffoli(Toffoli(a,b,c)) === (a,b,c) across ALL 2^1536 states!"
-      - name: Yosys + ABC 5nm Liberty standard-cell synthesis, area & DFF cross-check
+      - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
           LIB="artifacts/pdk/thermo_cmos5.lib"
+          check_timing() {
+            local label="$1"
+            local log_file="$2"
+            local stat_file="$3"
+            local max_ps="$4"
+            local delay_ps
+            delay_ps="$(grep -E 'ABC:.*Delay[[:space:]]*=' "$log_file" | tail -n 1 | sed -E 's/.*Delay[[:space:]]*=[[:space:]]*([0-9]+(\.[0-9]+)?).*/\1/')"
+            if [ -z "$delay_ps" ]; then
+              echo "FAIL: Could not extract ABC static timing Delay (ps) for $label"
+              grep "ABC:" "$log_file" | tail -n 40 || true
+              exit 1
+            fi
+            local total_cells area slack_ps fmax_ghz
+            total_cells="$(awk '/Number of cells:/ { print $4 }' "$stat_file" | tail -n 1)"
+            area="$(awk -F: '/Chip area for module/ { gsub(/^[ \t]+/, "", $2); print $2 }' "$stat_file" | tail -n 1)"
+            slack_ps="$(awk -v tgt="$max_ps" -v d="$delay_ps" 'BEGIN { printf "%.2f", tgt - d }')"
+            fmax_ghz="$(awk -v d="$delay_ps" 'BEGIN { if (d > 0) printf "%.2f", 1000.0 / d; else printf "inf" }')"
+            echo "  -> [$label] cells=$total_cells | area=${area} um^2 | Delay=${delay_ps} ps (Target <= ${max_ps} ps, Slack=${slack_ps} ps, Fmax=${fmax_ghz} GHz)"
+            if ! awk -v d="$delay_ps" -v tgt="$max_ps" 'BEGIN { exit !(d <= tgt) }'; then
+              echo "FAIL: Static timing violation on $label: Delay ${delay_ps} ps > Target ${max_ps} ps"
+              exit 1
+            fi
+          }
+
           for rtl in artifacts/foundry/MANUF_ART_*.v; do
             base="$(basename "$rtl" .v)"
             cert="artifacts/foundry/${base}_genesis_cert.json"
             expected_dff="$(jq -r '.expected_dff_bits' "$cert")"
-            echo "Synthesizing & mapping $rtl with Yosys + ABC ($LIB)..."
+            echo "Synthesizing & closing 4.20 GHz (238.1 ps) timing on $rtl with Yosys + ABC ($LIB)..."
             yosys -p "
               read_verilog $rtl;
               synth;
               dfflibmap -liberty $LIB;
-              abc -liberty $LIB;
+              abc -D 238 -liberty $LIB;
               opt_clean;
               tee -q -o /tmp/yosys_stat.txt stat -liberty $LIB
             " > /tmp/yosys_run.log 2>&1 || { tail -n 60 /tmp/yosys_run.log; exit 1; }
-            grep -E "ABC:.*(Delay|Area|Mapping)|mapped .* cells" /tmp/yosys_run.log || true
-            cat /tmp/yosys_stat.txt
             actual_dff="$(awk '/DFF/ { sum += $2 } END { print sum + 0 }' /tmp/yosys_stat.txt)"
-            total_cells="$(awk '/Number of cells:/ { print $4 }' /tmp/yosys_stat.txt | tail -n 1)"
-            area="$(awk -F: '/Chip area for module/ { gsub(/^[ \t]+/, "", $2); print $2 }' /tmp/yosys_stat.txt | tail -n 1)"
-            echo "  -> Mapped 5nm stdcells: cells=$total_cells, DFFR_X1=$actual_dff (expected=$expected_dff), area=${area} um^2"
             if [ "$actual_dff" -ne "$expected_dff" ]; then
               echo "FAIL: Mapped DFF count ($actual_dff) != expected_dff_bits ($expected_dff) for $base"
               exit 1
             fi
+            echo "  -> DFF cross-check PASS: DFFR_X1=$actual_dff (expected=$expected_dff)"
+            check_timing "$base" /tmp/yosys_run.log /tmp/yosys_stat.txt 238.1
           done
-          echo "Synthesizing & mapping 4-stage pipelined ThermoCore (64-bit) with Yosys + ABC ($LIB)..."
-          yosys -q -p "
-            read_verilog artifacts/foundry/thermo_core.v;
-            synth -top thermo_core;
-            dfflibmap -liberty $LIB;
-            abc -liberty $LIB;
-            opt_clean;
-            tee -q -o /tmp/yosys_core_stat.txt stat -liberty $LIB
-          "
-          cat /tmp/yosys_core_stat.txt
+
+          echo "=== A/B 5nm Static Timing Closure & Area: ThermoCore (ENABLE_FORWARDING=1 vs 0) ==="
+          for fwd in 1 0; do
+            echo "Synthesizing & closing 2.00 GHz (500.0 ps) timing on thermo_core (ENABLE_FORWARDING=$fwd)..."
+            yosys -p "
+              read_verilog artifacts/foundry/thermo_core.v;
+              chparam -set ENABLE_FORWARDING $fwd thermo_core;
+              synth -top thermo_core;
+              dfflibmap -liberty $LIB;
+              abc -D 500 -liberty $LIB;
+              opt_clean;
+              tee -q -o /tmp/yosys_core_${fwd}_stat.txt stat -liberty $LIB
+            " > /tmp/yosys_core_${fwd}.log 2>&1 || { tail -n 60 /tmp/yosys_core_${fwd}.log; exit 1; }
+            check_timing "thermo_core(ENABLE_FORWARDING=$fwd)" /tmp/yosys_core_${fwd}.log /tmp/yosys_core_${fwd}_stat.txt 500.0
+          done
