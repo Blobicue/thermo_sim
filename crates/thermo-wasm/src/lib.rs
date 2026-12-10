@@ -1,0 +1,618 @@
+//! Zero-Dependency Raw WebAssembly Bindings for `thermo_sim`
+//!
+//! Compiles directly to `wasm32-unknown-unknown` with ZERO external `crates.io` dependencies
+//! (no `wasm-bindgen`, no `js-sys`, no `serde`), exposing a minimal linear-memory UTF-8 JSON ABI:
+//! - `wasm_alloc(len)` / `wasm_free(ptr, len)`
+//! - `wasm_result_ptr()` / `wasm_result_len()`
+//! - `run_thermo_program_json(ptr, len, ambient_k, thermal_stress_w)`
+//! - `run_cluster_json(ptr, len, ambient_k, thermal_stress_w, enable_migration, run_ab_compare)`
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use thermo_physics::types::units::{Hertz, Seconds};
+use thermo_sim::engine::clock_stepper::{ClockCycleEngine, CycleExecutionTelemetry};
+use thermo_sim::engine::isa::ThermoOpcode;
+use thermo_sim::engine::multi_core_scheduler::{
+    ClusterComparisonReport, ClusterConfig, ClusterCycleTelemetry, ClusterExecutionReport,
+    ClusterTaskSpec, MigrationPolicy, MultiCoreScheduler,
+};
+use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
+use thermo_sim::json_util::escape_json_string;
+use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
+
+/// Delimiter separating multiple `.thermo` task programs in `run_cluster_json` input payloads.
+pub const CLUSTER_TASK_DELIMITER: &str = "\n---THERMO_TASK---\n";
+
+thread_local! {
+    static LAST_RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+fn store_result(json: String) {
+    LAST_RESULT.with(|cell| {
+        *cell.borrow_mut() = json.into_bytes();
+    });
+}
+
+/// Allocate `len` bytes in WASM linear memory for host-to-guest UTF-8 input transfer.
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_alloc(len: usize) -> *mut u8 {
+    let mut buf = vec![0u8; len.max(1)];
+    let ptr = buf.as_mut_ptr();
+    std::mem::forget(buf);
+    ptr
+}
+
+/// Free a buffer previously allocated by `wasm_alloc`.
+///
+/// # Safety
+/// `ptr` must have been returned by `wasm_alloc(len)` and not already freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn wasm_free(ptr: *mut u8, len: usize) {
+    if ptr.is_null() {
+        return;
+    }
+    let cap = len.max(1);
+    // SAFETY: Caller passes exact pointer and length originally allocated via `wasm_alloc`.
+    let _ = unsafe { Vec::from_raw_parts(ptr, cap, cap) };
+}
+
+/// Pointer to the UTF-8 JSON bytes produced by the most recent simulation call.
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_result_ptr() -> *const u8 {
+    LAST_RESULT.with(|cell| cell.borrow().as_ptr())
+}
+
+/// Byte length of the UTF-8 JSON bytes produced by the most recent simulation call.
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_result_len() -> usize {
+    LAST_RESULT.with(|cell| cell.borrow().len())
+}
+
+/// Execute a single-core `.thermo` program in `ClockCycleEngine` and store JSON result in `LAST_RESULT`.
+/// Returns `0` on success, `1` on assembly or physical simulation error.
+///
+/// # Safety
+/// `src_ptr` must point to `src_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_thermo_program_json(
+    src_ptr: *const u8,
+    src_len: usize,
+    ambient_k: f64,
+    thermal_stress_w: f64,
+) -> i32 {
+    let bytes = if src_ptr.is_null() || src_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(src_ptr, src_len) }
+    };
+
+    let Ok(src) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Input bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    match execute_single_core_json(src, ambient_k, thermal_stress_w) {
+        Ok(json) => {
+            store_result(json);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
+/// Execute 1–8 `.thermo` workloads (separated by `CLUSTER_TASK_DELIMITER`) on the 8-core 2x4 CCD.
+/// Returns `0` on success, `1` on error.
+///
+/// # Safety
+/// `payload_ptr` must point to `payload_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_cluster_json(
+    payload_ptr: *const u8,
+    payload_len: usize,
+    ambient_k: f64,
+    thermal_stress_w: f64,
+    enable_migration: i32,
+    run_ab_compare: i32,
+) -> i32 {
+    let bytes = if payload_ptr.is_null() || payload_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(payload_ptr, payload_len) }
+    };
+
+    let Ok(payload) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Input bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    match execute_cluster_json(
+        payload,
+        ambient_k,
+        thermal_stress_w,
+        enable_migration != 0,
+        run_ab_compare != 0,
+    ) {
+        Ok(json) => {
+            store_result(json);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
+/// Pure-Rust single-core execution returning structured JSON (shared by WASM ABI and native tests).
+pub fn execute_single_core_json(
+    src: &str,
+    ambient_k: f64,
+    thermal_stress_w: f64,
+) -> Result<String, String> {
+    let asm = parse_thermo_assembly(src).map_err(|e| format!("Assembly error: {}", e))?;
+
+    let mut engine = ClockCycleEngine::new();
+    engine.ambient_temp_k = ambient_k.clamp(250.0, 350.0);
+    engine.thermal_stress_watts = thermal_stress_w.clamp(0.0, 220.0);
+    asm.apply_seeds_to_engine(&mut engine)
+        .map_err(|e| format!("Seed error: {}", e))?;
+
+    let report = engine
+        .run_program(&asm.program)
+        .map_err(|e| format!("Simulation error: {}", e))?;
+
+    // Collect final 64-bit register lanes
+    let mut final_regs = [0u64; 8];
+    for (r, slot) in final_regs.iter_mut().enumerate() {
+        *slot = bits512_to_u64(&engine.processor.cores[0].zmm_registers[r].bits);
+    }
+
+    // Collect all seeded or stored L1 cache lines (plus output slots 0..128 if non-zero)
+    let mut interesting_l1: BTreeSet<usize> = asm.seeds.l1_lines.keys().copied().collect();
+    for instr in &asm.program.instructions {
+        if let ThermoOpcode::StoreL1 { cache_line_idx, .. } = instr.opcode {
+            interesting_l1.insert(cache_line_idx);
+        }
+    }
+    for idx in 0..128usize {
+        if let Ok((bits, _)) =
+            engine.processor.cores[0]
+                .memory
+                .l1
+                .read_line(idx, Seconds(1.0e-8), Hertz(4.2e9))
+            && bits512_to_u64(&bits) != 0
+        {
+            interesting_l1.insert(idx);
+        }
+    }
+
+    let mut l1_entries = Vec::with_capacity(interesting_l1.len());
+    for idx in interesting_l1 {
+        if let Ok((bits, _)) =
+            engine.processor.cores[0]
+                .memory
+                .l1
+                .read_line(idx, Seconds(1.0e-8), Hertz(4.2e9))
+        {
+            let val = bits512_to_u64(&bits);
+            l1_entries.push(format!("{{\"line\":{},\"hex\":\"0x{:08X}\"}}", idx, val));
+        }
+    }
+
+    let sampled = downsample_single_trace(&report.cycle_trace, 320);
+    let trace_json: Vec<String> = sampled
+        .iter()
+        .map(|row| {
+            let c = &row.core_temperatures_k;
+            format!(
+                "{{\"cycle\":{},\"elapsed_time_ps\":{:.3},\"pc\":{},\"stalled\":{},\"instr\":\"{}\",\"power_w\":{:.4},\"vdd_v\":{:.4},\"freq_ghz\":{:.4},\"dvfs\":{},\"core_temp_k\":{:.3},\"vcache_temp_k\":{:.3},\"coolant_temp_k\":{:.3},\"core_temps_k\":[{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}]}}",
+                row.current_cycle,
+                row.elapsed_time_ps,
+                row.current_pc,
+                row.is_stalled,
+                escape_json_string(&row.active_instruction),
+                row.current_power_watts,
+                row.vdd_effective_volts,
+                row.active_freq_ghz,
+                row.dvfs_throttled,
+                row.core_temperature_k,
+                row.vcache_temperature_k,
+                row.coolant_temperature_k,
+                c[0],
+                c[1],
+                c[2],
+                c[3],
+                c[4],
+                c[5],
+                c[6],
+                c[7],
+            )
+        })
+        .collect();
+
+    let regs_hex: Vec<String> = final_regs
+        .iter()
+        .map(|v| format!("\"0x{:016X}\"", v))
+        .collect();
+    let csv = export_trace_csv(&report);
+
+    Ok(format!(
+        "{{\"ok\":true,\"mode\":\"single\",\"program_name\":\"{}\",\"total_cycles\":{},\"total_elapsed_time_ns\":{:.4},\"total_energy_joules\":{:.6e},\"average_power_watts\":{:.4},\"peak_power_watts\":{:.4},\"peak_temperature_k\":{:.4},\"peak_vcache_temp_k\":{:.4},\"min_vdd_supply_volts\":{:.4},\"min_freq_ghz\":{:.4},\"dvfs_throttle_events\":{},\"executed_instructions\":{},\"final_registers_hex\":[{}],\"final_l1_lines\":[{}],\"cycle_trace\":[{}],\"csv_trace\":\"{}\"}}",
+        escape_json_string(&report.program_name),
+        report.total_executed_cycles,
+        report.total_elapsed_time_ns,
+        report.total_energy_joules,
+        report.average_power_watts,
+        report.peak_power_watts,
+        report.peak_temperature_k,
+        report.peak_vcache_temp_k,
+        report.min_vdd_supply_volts,
+        report.min_freq_ghz,
+        report.dvfs_throttle_events,
+        report.executed_instructions_count,
+        regs_hex.join(","),
+        l1_entries.join(","),
+        trace_json.join(","),
+        escape_json_string(&csv),
+    ))
+}
+
+/// Pure-Rust 8-core cluster execution returning structured JSON (shared by WASM ABI and native tests).
+pub fn execute_cluster_json(
+    payload: &str,
+    ambient_k: f64,
+    thermal_stress_w: f64,
+    enable_migration: bool,
+    run_ab_compare: bool,
+) -> Result<String, String> {
+    let raw_tasks: Vec<&str> = payload
+        .split(CLUSTER_TASK_DELIMITER)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if raw_tasks.is_empty() || raw_tasks.len() > 8 {
+        return Err(format!(
+            "Provide 1..=8 `.thermo` workloads (received {}).",
+            raw_tasks.len()
+        ));
+    }
+
+    let mut specs = Vec::with_capacity(raw_tasks.len());
+    for (idx, src) in raw_tasks.iter().enumerate() {
+        let asm = parse_thermo_assembly(src)
+            .map_err(|e| format!("Task {} assembly error: {}", idx, e))?;
+        let name = if asm.program.name.trim().is_empty() {
+            format!("Task_{}", idx)
+        } else {
+            asm.program.name.clone()
+        };
+        specs.push(ClusterTaskSpec {
+            name,
+            program: asm,
+            initial_core: Some(idx),
+        });
+    }
+
+    let policy = if enable_migration {
+        MigrationPolicy::default_thermal_aware()
+    } else {
+        MigrationPolicy::StaticPinned
+    };
+
+    let config = ClusterConfig {
+        policy,
+        ambient_temp_k: ambient_k.clamp(250.0, 350.0),
+        thermal_stress_watts_per_active_core: thermal_stress_w.clamp(0.0, 220.0),
+        ..ClusterConfig::default()
+    };
+
+    if run_ab_compare {
+        let cmp = MultiCoreScheduler::compare_static_vs_thermal_aware(&specs, config)
+            .map_err(|e| format!("Cluster simulation error: {}", e))?;
+        let primary = if enable_migration {
+            &cmp.thermal_aware
+        } else {
+            &cmp.static_pinned
+        };
+        Ok(serialize_cluster_json(primary, Some(&cmp)))
+    } else {
+        let mut sched = MultiCoreScheduler::new(config);
+        let report = sched
+            .run_cluster(&specs)
+            .map_err(|e| format!("Cluster simulation error: {}", e))?;
+        Ok(serialize_cluster_json(&report, None))
+    }
+}
+
+fn serialize_cluster_json(
+    report: &ClusterExecutionReport,
+    cmp: Option<&ClusterComparisonReport>,
+) -> String {
+    let tasks_json: Vec<String> = report
+        .tasks
+        .iter()
+        .map(|t| {
+            let regs_hex: Vec<String> = t
+                .final_registers_u64
+                .iter()
+                .map(|v| format!("\"0x{:016X}\"", v))
+                .collect();
+            let l1_json: Vec<String> = t
+                .final_l1_lines_u64
+                .iter()
+                .filter(|(_, val)| **val != 0)
+                .take(48)
+                .map(|(line, val)| format!("{{\"line\":{},\"hex\":\"0x{:08X}\"}}", line, val))
+                .collect();
+            format!(
+                "{{\"task_id\":{},\"name\":\"{}\",\"initial_core\":{},\"final_core\":{},\"retired_instructions\":{},\"completed_cycle\":{},\"migrations\":{},\"final_registers_hex\":[{}],\"final_l1_lines\":[{}]}}",
+                t.task_id,
+                escape_json_string(&t.task_name),
+                t.initial_core,
+                t.final_core,
+                t.retired_instructions,
+                t.completed_cycle,
+                t.migrations_count,
+                regs_hex.join(","),
+                l1_json.join(",")
+            )
+        })
+        .collect();
+
+    let migrations_json: Vec<String> = report
+        .migrations
+        .iter()
+        .take(200)
+        .map(|m| {
+            format!(
+                "{{\"cycle\":{},\"task_id\":{},\"task_name\":\"{}\",\"from_core\":{},\"to_core\":{},\"source_temp_k\":{:.3},\"dest_temp_k\":{:.3},\"transfer_penalty_cycles\":{}}}",
+                m.cycle,
+                m.task_id,
+                escape_json_string(&m.task_name),
+                m.from_core,
+                m.to_core,
+                m.source_temp_k,
+                m.dest_temp_k,
+                m.transfer_penalty_cycles
+            )
+        })
+        .collect();
+
+    let sampled = downsample_cluster_trace(&report.cycle_trace, 320);
+    let trace_json: Vec<String> = sampled
+        .iter()
+        .map(|row| {
+            let c = &row.core_temperatures_k;
+            let f = &row.core_freqs_ghz;
+            let assigns: Vec<String> = row
+                .core_assignments
+                .iter()
+                .map(|slot| match slot {
+                    Some(tid) => tid.to_string(),
+                    None => "null".to_string(),
+                })
+                .collect();
+            format!(
+                "{{\"cycle\":{},\"elapsed_time_ps\":{:.3},\"active_task_count\":{},\"core_assignments\":[{}],\"core_temps_k\":[{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}],\"core_freqs_ghz\":[{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}],\"vcache_temp_k\":{:.3},\"coolant_temp_k\":{:.3},\"peak_temp_k\":{:.3},\"power_w\":{:.4},\"vdd_v\":{:.4},\"dvfs_mask\":{},\"migrations\":{}}}",
+                row.cycle,
+                row.elapsed_time_ps,
+                row.active_task_count,
+                assigns.join(","),
+                c[0],
+                c[1],
+                c[2],
+                c[3],
+                c[4],
+                c[5],
+                c[6],
+                c[7],
+                f[0],
+                f[1],
+                f[2],
+                f[3],
+                f[4],
+                f[5],
+                f[6],
+                f[7],
+                row.vcache_temperature_k,
+                row.coolant_temperature_k,
+                row.peak_die_temp_k,
+                row.package_power_watts,
+                row.vdd_effective_volts,
+                row.dvfs_throttled_cores_mask,
+                row.migrations_cumulative,
+            )
+        })
+        .collect();
+
+    let cmp_json = match cmp {
+        Some(c) => format!(
+            "{{\"peak_temp_reduction_k\":{:.4},\"dvfs_throttle_reduction\":{},\"bit_exact_architectural_parity\":{},\"static_peak_temp_k\":{:.4},\"thermal_peak_temp_k\":{:.4},\"static_cycles\":{},\"thermal_cycles\":{},\"static_min_freq_ghz\":{:.4},\"thermal_min_freq_ghz\":{:.4},\"static_dvfs_events\":{},\"thermal_dvfs_events\":{},\"thermal_migrations\":{},\"thermal_mesi_invalidations\":{}}}",
+            c.peak_temp_reduction_k,
+            c.dvfs_throttle_reduction,
+            c.bit_exact_architectural_parity,
+            c.static_pinned.peak_temperature_k,
+            c.thermal_aware.peak_temperature_k,
+            c.static_pinned.total_cycles,
+            c.thermal_aware.total_cycles,
+            c.static_pinned.min_freq_ghz,
+            c.thermal_aware.min_freq_ghz,
+            c.static_pinned.total_dvfs_throttle_events,
+            c.thermal_aware.total_dvfs_throttle_events,
+            c.thermal_aware.total_migrations,
+            c.thermal_aware.mesi_invalidations_broadcast,
+        ),
+        None => "null".to_string(),
+    };
+
+    let csv = export_cluster_trace_csv(report);
+
+    format!(
+        "{{\"ok\":true,\"mode\":\"cluster\",\"policy\":\"{}\",\"total_cycles\":{},\"total_elapsed_time_ns\":{:.4},\"total_energy_joules\":{:.6e},\"average_power_watts\":{:.4},\"peak_power_watts\":{:.4},\"peak_temperature_k\":{:.4},\"peak_vcache_temp_k\":{:.4},\"min_vdd_supply_volts\":{:.4},\"min_freq_ghz\":{:.4},\"total_migrations\":{},\"total_migration_stall_cycles\":{},\"total_dvfs_throttle_events\":{},\"mesi_invalidations_broadcast\":{},\"tasks\":[{}],\"migrations\":[{}],\"comparison\":{},\"cycle_trace\":[{}],\"csv_trace\":\"{}\"}}",
+        escape_json_string(&report.policy_label),
+        report.total_cycles,
+        report.total_elapsed_time_ns,
+        report.total_energy_joules,
+        report.average_power_watts,
+        report.peak_power_watts,
+        report.peak_temperature_k,
+        report.peak_vcache_temp_k,
+        report.min_vdd_supply_volts,
+        report.min_freq_ghz,
+        report.total_migrations,
+        report.total_migration_stall_cycles,
+        report.total_dvfs_throttle_events,
+        report.mesi_invalidations_broadcast,
+        tasks_json.join(","),
+        migrations_json.join(","),
+        cmp_json,
+        trace_json.join(","),
+        escape_json_string(&csv),
+    )
+}
+
+fn downsample_single_trace(
+    trace: &[CycleExecutionTelemetry],
+    max_points: usize,
+) -> Vec<&CycleExecutionTelemetry> {
+    if trace.len() <= max_points {
+        return trace.iter().collect();
+    }
+    let step = (trace.len() as f64) / ((max_points - 1) as f64);
+    let mut out = Vec::with_capacity(max_points);
+    for i in 0..(max_points - 1) {
+        let idx = ((i as f64) * step).floor() as usize;
+        if let Some(row) = trace.get(idx) {
+            out.push(row);
+        }
+    }
+    if let Some(last) = trace.last() {
+        out.push(last);
+    }
+    out
+}
+
+fn downsample_cluster_trace(
+    trace: &[ClusterCycleTelemetry],
+    max_points: usize,
+) -> Vec<&ClusterCycleTelemetry> {
+    if trace.len() <= max_points {
+        return trace.iter().collect();
+    }
+    let step = (trace.len() as f64) / ((max_points - 1) as f64);
+    let mut out = Vec::with_capacity(max_points);
+    for i in 0..(max_points - 1) {
+        let idx = ((i as f64) * step).floor() as usize;
+        if let Some(row) = trace.get(idx) {
+            out.push(row);
+        }
+    }
+    if let Some(last) = trace.last() {
+        out.push(last);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_wasm_single_core_abi_sha256_exact() {
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/sha256_full_abc.thermo"),
+        )
+        .unwrap();
+
+        let bytes = src.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_thermo_program_json(ptr, bytes.len(), 300.15, 0.0);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("0xBA7816BF"));
+        assert!(json.contains("0xF20015AD"));
+    }
+
+    #[test]
+    fn test_wasm_cluster_abi_ab_comparison() {
+        let chacha = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/chacha20_quarter_round.thermo"),
+        )
+        .unwrap();
+        let sha_r0 = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/sha256_compression_round.thermo"),
+        )
+        .unwrap();
+
+        let payload = format!("{}{}{}", chacha, CLUSTER_TASK_DELIMITER, sha_r0);
+        let bytes = payload.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_cluster_json(ptr, bytes.len(), 300.15, 150.0, 1, 1);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"cluster\""));
+        assert!(json.contains("\"bit_exact_architectural_parity\":true"));
+    }
+
+    #[test]
+    fn test_wasm_abi_reports_parse_error_cleanly() {
+        let bad = "INVALID_OPCODE r0, r1";
+        let bytes = bad.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_thermo_program_json(ptr, bytes.len(), 300.15, 0.0);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 1);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":false"));
+        assert!(json.contains("Assembly error"));
+    }
+}
