@@ -8,8 +8,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use thermo_formal::formal::thermo_core_rtl::{
-    capture_golden_retirement_trace, emit_thermo_core_verilog,
+    capture_golden_retirement_trace, emit_thermo_core_verilog, generate_thermo_core_testbench_full,
     generate_thermo_core_testbench_with_forwarding, run_thermo_core_cosim_with_forwarding,
+    run_thermo_core_cosim_with_options,
 };
 use thermo_sim::dag::graph::PhysicsDag;
 use thermo_sim::engine::clock_stepper::ClockCycleEngine;
@@ -44,6 +45,18 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "  --calibration <file.json>   Load a saved `thermo calibrate --save` profile for host ETA"
             );
             println!(
+                "  --vcd-power                 Dump RTL VCD during --cosim & couple toggle power into thermal mesh"
+            );
+            println!(
+                "  --vcd-trace-csv <path>      Export VCD-coupled thermal CSV (implies --vcd-power)"
+            );
+            println!(
+                "  --emit-gate-tb <file.v>     Emit parameterless 5nm gate-level co-sim testbench (IMEM=64, L1=16)"
+            );
+            println!(
+                "  --dump-vcd <file.vcd>       Include $dumpfile/$dumpvars in --emit-gate-tb testbench"
+            );
+            println!(
                 "  --emit-rtl <dir>            Write thermo_core.v and self-checking tb_thermo_core.v to <dir>"
             );
             println!("  --trace-csv <path>          Export per-cycle CSV telemetry trace");
@@ -55,6 +68,10 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 
     let mut do_cosim = false;
     let mut do_cosim_compare = false;
+    let mut do_vcd_power = false;
+    let mut vcd_trace_csv: Option<String> = None;
+    let mut emit_gate_tb: Option<String> = None;
+    let mut dump_vcd_path: Option<String> = None;
     let mut enable_forwarding = true;
     let mut ambient_k: Option<f64> = None;
     let mut thermal_stress_w: Option<f64> = None;
@@ -78,6 +95,25 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             "--no-forwarding" => {
                 enable_forwarding = false;
                 i += 1;
+            }
+            "--vcd-power" => {
+                do_cosim = true;
+                do_vcd_power = true;
+                i += 1;
+            }
+            "--vcd-trace-csv" => {
+                do_cosim = true;
+                do_vcd_power = true;
+                vcd_trace_csv = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--emit-gate-tb" => {
+                emit_gate_tb = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--dump-vcd" => {
+                dump_vcd_path = args.get(i + 1).cloned();
+                i += 2;
             }
             "--ambient-k" => {
                 let raw = args
@@ -217,10 +253,30 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         println!("  [+] Exported VCD waveform to {}", p);
     }
 
+    if let Some(ref gate_tb_path) = emit_gate_tb {
+        let golden = capture_golden_retirement_trace(&assembled, 16_384)?;
+        let tb = generate_thermo_core_testbench_full(
+            "gate_5nm",
+            &assembled,
+            &golden,
+            enable_forwarding,
+            64,
+            16,
+            dump_vcd_path.as_deref(),
+            true,
+        );
+        fs::write(gate_tb_path, tb)?;
+        println!(
+            "  [+] Emitted 5nm Gate-Level Self-Checking Testbench ({} retirements) to {}",
+            golden.retirements.len(),
+            gate_tb_path
+        );
+    }
+
     if let Some(ref out_dir) = emit_rtl_dir {
         let dir = PathBuf::from(out_dir);
         fs::create_dir_all(&dir)?;
-        let golden = capture_golden_retirement_trace(&assembled, 512)?;
+        let golden = capture_golden_retirement_trace(&assembled, 16_384)?;
         let rtl_path = dir.join("thermo_core.v");
         let tb_path = dir.join("tb_thermo_core.v");
         fs::write(&rtl_path, emit_thermo_core_verilog(64))?;
@@ -284,8 +340,14 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         );
     } else if do_cosim {
         let tmp_dir = std::env::temp_dir().join(format!("thermo_run_cosim_{}", std::process::id()));
-        let (golden, cosim) =
-            run_thermo_core_cosim_with_forwarding(&assembled, &tmp_dir, enable_forwarding)?;
+        let lib_text = fs::read_to_string("artifacts/pdk/thermo_cmos5.lib").ok();
+        let (golden, cosim) = run_thermo_core_cosim_with_options(
+            &assembled,
+            &tmp_dir,
+            enable_forwarding,
+            do_vcd_power,
+            lib_text.as_deref(),
+        )?;
         let _ = fs::remove_dir_all(&tmp_dir);
 
         println!("-------------------------------------------------------------------------------");
@@ -300,13 +362,43 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
         let cycle_delta = (cosim.rtl_cycles as i64) - (golden.sim_cycles as i64);
         println!(
-            "  Status:                PASS ({}/{} retired instructions + all 8 regs + all 16 L1 lines bit-exact)",
+            "  Status:                PASS ({}/{} retired instructions + all 8 regs + all 128 L1 lines bit-exact)",
             cosim.retired_checked, cosim.expected_retired
         );
         println!(
             "  Honest Cycle Delta:    RTL = {} cycles ({} RAW stalls) vs ClockCycleEngine = {} cycles ({:+} cycles)",
             cosim.rtl_cycles, cosim.rtl_stalls, golden.sim_cycles, cycle_delta
         );
+        if let Some(ref vcd) = cosim.vcd_power {
+            println!(
+                "-------------------------------------------------------------------------------"
+            );
+            println!(
+                "  VCD TOGGLE-ACTIVITY POWER COUPLING (5nm Liberty C_eff = {:.3} fF/bit)",
+                vcd.cap_per_bit_ff
+            );
+            println!(
+                "  Tracked RTL Activity:  {} nets ({} bits) | {} total toggles ({:.1} toggles/cycle)",
+                vcd.unique_nets,
+                vcd.total_tracked_bits,
+                vcd.total_bit_toggles,
+                vcd.mean_toggles_per_cycle
+            );
+            println!(
+                "  VCD vs Analytical E:   RTL VCD = {:.4} pJ ({:.4} mW avg) vs ClockCycleEngine = {:.4} pJ",
+                vcd.total_dynamic_energy_joules * 1.0e12,
+                vcd.avg_dynamic_power_watts * 1.0e3,
+                report.total_energy_joules * 1.0e12
+            );
+            println!(
+                "  Coupled 2x4 CCD Temp:  Peak Core {:.4} K | Peak 3D V-Cache {:.4} K | Min V_dd {:.4} V",
+                vcd.peak_core_temp_k, vcd.peak_vcache_temp_k, vcd.min_vdd_volts
+            );
+            if let Some(ref out_csv) = vcd_trace_csv {
+                fs::write(out_csv, vcd.to_trace_csv())?;
+                println!("  [+] Exported VCD-coupled thermal CSV to {}", out_csv);
+            }
+        }
     }
 
     println!("===============================================================================");

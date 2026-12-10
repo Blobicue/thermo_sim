@@ -220,6 +220,143 @@ pub fn emit_reversible_alu_involution_miter(module_name: &str, lanes: usize) -> 
     )
 }
 
+/// Emit standalone IEEE 1364-2001 proven + golden Verilog modules for Yosys SAT exhaustive
+/// equivalence proof of `ThermoCore`'s 5-stage Kogge-Stone 32-bit add/sub unit across all 2^65 inputs.
+pub fn emit_thermo_core_kogge_stone_sat_verilog() -> String {
+    r#"`timescale 1ns/1ps
+// Exhaustive 2^65 Yosys SAT Proof: ThermoCore 5-Stage Kogge-Stone 32-bit Add/Sub Unit
+// Proves kogge_stone_addsub32_proven === (sub_mode ? (a - b) : (a + b)) for ALL (a, b, sub_mode).
+module kogge_stone_addsub32_proven (
+    input  wire [31:0] a,
+    input  wire [31:0] b,
+    input  wire        sub_mode,
+    output wire [31:0] result
+);
+    wire [31:0] b_eff = sub_mode ? ~b : b;
+    wire [31:0] ks_p0 = a ^ b_eff;
+    wire [30:0] ks_g0 = a[30:0] & b_eff[30:0];
+
+    wire [30:0] ks_g1 = ks_g0 | (ks_p0[30:0] & {ks_g0[29:0], 1'b0});
+    wire [30:0] ks_p1 = ks_p0[30:0] & {ks_p0[29:0], 1'b1};
+    wire [30:0] ks_g2 = ks_g1 | (ks_p1 & {ks_g1[28:0], 2'b0});
+    wire [30:0] ks_p2 = ks_p1 & {ks_p1[28:0], 2'b11};
+    wire [30:0] ks_g3 = ks_g2 | (ks_p2 & {ks_g2[26:0], 4'b0});
+    wire [30:0] ks_p3 = ks_p2 & {ks_p2[26:0], 4'hF};
+    wire [30:0] ks_g4 = ks_g3 | (ks_p3 & {ks_g3[22:0], 8'b0});
+    wire [30:0] ks_p4 = ks_p3 & {ks_p3[22:0], 8'hFF};
+    wire [30:0] ks_g5 = ks_g4 | (ks_p4 & {ks_g4[14:0], 16'b0});
+    wire [30:0] ks_p5 = ks_p4 & {ks_p4[14:0], 16'hFFFF};
+
+    wire [30:0] ks_carry_hi = ks_g5 | (ks_p5 & {31{sub_mode}});
+    assign result = ks_p0 ^ {ks_carry_hi, sub_mode};
+endmodule
+
+module kogge_stone_addsub32_golden (
+    input  wire [31:0] a,
+    input  wire [31:0] b,
+    input  wire        sub_mode,
+    output wire [31:0] result
+);
+    assign result = sub_mode ? (a - b) : (a + b);
+endmodule
+"#
+    .to_string()
+}
+
+/// Emit standalone IEEE 1364-2001 proven + golden Verilog modules for Yosys SAT exhaustive
+/// equivalence proof of `ThermoCore`'s 32-bit left & right barrel rotators across all 2^38 inputs.
+pub fn emit_thermo_core_rot32_sat_verilog() -> String {
+    r#"`timescale 1ns/1ps
+// Exhaustive 2^38 Yosys SAT Proof: ThermoCore 32-bit Left/Right Barrel Rotator
+// Proves rot32_proven === bit-exact cyclic shift across ALL (val, rot_amt, is_right).
+module rot32_proven (
+    input  wire [31:0] val,
+    input  wire [4:0]  rot_amt,
+    input  wire        is_right,
+    output wire [31:0] result
+);
+    wire [4:0] rot_inv = 5'd0 - rot_amt;
+    wire [31:0] rotl = (rot_amt == 5'd0) ? val : ((val << rot_amt) | (val >> rot_inv));
+    wire [31:0] rotr = (rot_amt == 5'd0) ? val : ((val >> rot_amt) | (val << rot_inv));
+    assign result = is_right ? rotr : rotl;
+endmodule
+
+module rot32_golden (
+    input  wire [31:0] val,
+    input  wire [4:0]  rot_amt,
+    input  wire        is_right,
+    output wire [31:0] result
+);
+    // Reference 64-bit doubled-word cyclic window extraction
+    wire [63:0] doubled = {val, val};
+    wire [63:0] shifted_right = doubled >> rot_amt;
+    wire [63:0] shifted_left  = doubled << rot_amt;
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [31:0] unused_hi = shifted_right[63:32];
+    wire [31:0] unused_lo = shifted_left[31:0];
+    /* verilator lint_on UNUSEDSIGNAL */
+    assign result = is_right ? shifted_right[31:0] : shifted_left[63:32];
+endmodule
+"#
+    .to_string()
+}
+
+/// Emit standalone IEEE 1364-2001 proven + golden Verilog modules for Yosys SAT exhaustive
+/// equivalence proof of `ThermoCore`'s cascaded WB->ID & WB->EX bypass forwarding priority logic.
+pub fn emit_thermo_core_forwarding_sat_verilog() -> String {
+    r#"`timescale 1ns/1ps
+// Exhaustive Yosys SAT Proof: ThermoCore Cascaded WB->ID & WB->EX Bypass Forwarding Priority
+// Proves that for any register file value `rf_val`, older WB commit (i0), and younger WB commit (i1),
+// the cascaded bypass network selects the exact sequential architectural register value.
+module forwarding_unit_proven (
+    input  wire [63:0] rf_val,
+    input  wire        i0_valid,
+    input  wire        i0_we,
+    input  wire [2:0]  i0_rd,
+    input  wire [63:0] i0_val,
+    input  wire        i1_valid,
+    input  wire        i1_we,
+    input  wire [2:0]  i1_rd,
+    input  wire [63:0] i1_val,
+    input  wire [2:0]  rs,
+    output wire [63:0] ex_operand
+);
+    // Stage 2 (WB -> ID): latches older instruction i0 if committing to rs
+    wire [63:0] id_fwd = (i0_valid && i0_we && (i0_rd == rs)) ? i0_val : rf_val;
+    // Stage 3 (WB -> EX): younger instruction i1 strictly overrides id_fwd if writing rs
+    assign ex_operand  = (i1_valid && i1_we && (i1_rd == rs)) ? i1_val : id_fwd;
+endmodule
+
+module forwarding_unit_golden (
+    input  wire [63:0] rf_val,
+    input  wire        i0_valid,
+    input  wire        i0_we,
+    input  wire [2:0]  i0_rd,
+    input  wire [63:0] i0_val,
+    input  wire        i1_valid,
+    input  wire        i1_we,
+    input  wire [2:0]  i1_rd,
+    input  wire [63:0] i1_val,
+    input  wire [2:0]  rs,
+    output reg  [63:0] ex_operand
+);
+    // Sequential architectural specification: execute i0, then execute i1, then read rs
+    reg [63:0] arch_reg;
+    always @(*) begin
+        arch_reg = rf_val;
+        if (i0_valid && i0_we && (i0_rd == rs)) begin
+            arch_reg = i0_val;
+        end
+        if (i1_valid && i1_we && (i1_rd == rs)) begin
+            arch_reg = i1_val;
+        end
+        ex_operand = arch_reg;
+    end
+endmodule
+"#
+    .to_string()
+}
+
 /// Parse real Yosys `stat -liberty` + `abc -liberty` output into structured timing & area metrics
 pub fn parse_yosys_abc_report(
     module_name: &str,
@@ -319,6 +456,18 @@ mod tests {
         let miter = emit_reversible_alu_involution_miter("sub_landauer_reversible_alu_512", 8);
         assert!(miter.contains("module miter_sub_landauer_reversible_alu_512_involution"));
         assert!(miter.contains("involution_holds"));
+
+        let ks = emit_thermo_core_kogge_stone_sat_verilog();
+        assert!(ks.contains("module kogge_stone_addsub32_proven"));
+        assert!(ks.contains("module kogge_stone_addsub32_golden"));
+
+        let rot = emit_thermo_core_rot32_sat_verilog();
+        assert!(rot.contains("module rot32_proven"));
+        assert!(rot.contains("module rot32_golden"));
+
+        let fwd = emit_thermo_core_forwarding_sat_verilog();
+        assert!(fwd.contains("module forwarding_unit_proven"));
+        assert!(fwd.contains("module forwarding_unit_golden"));
     }
 
     #[test]

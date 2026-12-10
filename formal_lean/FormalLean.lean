@@ -679,7 +679,83 @@ theorem compcert_thermo_opt_monotonic_cost (prog : List RevInstr) :
         omega
 
 
-/-! ## 7. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 7. ThermoCore CPU Formal Verification: Kogge-Stone Prefix Adder & Pipeline Forwarding -/
+
+/-- Kogge-Stone parallel-prefix carry operator: `(g2, p2) ∘ (g1, p1) = (g2 ∨ (p2 ∧ g1), p2 ∧ p1)` -/
+def prefixOp (hi lo : Bool × Bool) : Bool × Bool :=
+  (hi.1 || (hi.2 && lo.1), hi.2 && lo.2)
+
+/-- Associativity of the parallel-prefix carry operator guarantees Kogge-Stone trees equal ripple-carry -/
+theorem prefixOp_assoc (a b c : Bool × Bool) :
+  prefixOp a (prefixOp b c) = prefixOp (prefixOp a b) c := by
+  rcases a with ⟨ga, pa⟩
+  rcases b with ⟨gb, pb⟩
+  rcases c with ⟨gc, pc⟩
+  cases ga <;> cases pa <;> cases gb <;> cases pb <;> cases gc <;> cases pc <;> rfl
+
+/-- Right identity of the prefix operator is `(false, true)` (no generate, transparent propagate) -/
+theorem prefixOp_id_right (a : Bool × Bool) :
+  prefixOp a (false, true) = a := by
+  rcases a with ⟨g, p⟩
+  cases g <;> cases p <;> rfl
+
+/-- Left identity of the prefix operator is `(false, true)` -/
+theorem prefixOp_id_left (a : Bool × Bool) :
+  prefixOp (false, true) a = a := by
+  rcases a with ⟨g, p⟩
+  cases g <;> cases p <;> rfl
+
+/-- 8-register architectural file for ThermoCore (`r0..r7` -> word value) -/
+def RegFileWord := Nat -> Nat
+
+/-- Architectural register write update -/
+def updateRegWord (rf : RegFileWord) (wbValid wbWe : Bool) (rd val : Nat) : RegFileWord :=
+  if wbValid && wbWe then
+    fun r => if r = rd then val else rf r
+  else
+    rf
+
+/-- Hardware bypass forwarding MUX used in both `ID` (WB->ID) and `EX` (WB->EX) of `thermo_core.v` -/
+def forwardMux (wbValid wbWe : Bool) (wbRd wbVal rs : Nat) (latchedVal : Nat) : Nat :=
+  if wbValid && wbWe && (wbRd == rs) then wbVal else latchedVal
+
+/-- WB -> ID Bypass Soundness: reading `id_fwd` during simultaneous WB commit yields exact post-WB state -/
+theorem wb_id_bypass_sound (rf : RegFileWord) (wbValid wbWe : Bool) (wbRd wbVal rs : Nat) :
+  forwardMux wbValid wbWe wbRd wbVal rs (rf rs) =
+    updateRegWord rf wbValid wbWe wbRd wbVal rs := by
+  simp only [forwardMux, updateRegWord]
+  cases wbValid <;> cases wbWe
+  · rfl
+  · rfl
+  · rfl
+  · simp only [Bool.true_and]
+    by_cases h : wbRd = rs
+    · subst h; simp
+    · have hne : rs ≠ wbRd := Ne.symm h
+      simp [h, hne]
+
+/-- WB -> EX Bypass Soundness: when EX latched pre-WB value `rf rs`, `ex_fwd` yields exact post-WB state -/
+theorem wb_ex_bypass_sound (rf : RegFileWord) (wbValid wbWe : Bool) (wbRd wbVal rs : Nat) :
+  forwardMux wbValid wbWe wbRd wbVal rs (rf rs) =
+    updateRegWord rf wbValid wbWe wbRd wbVal rs :=
+  wb_id_bypass_sound rf wbValid wbWe wbRd wbVal rs
+
+/-- Double-Hazard Priority Theorem: when older `I0` (committed/forwarded in ID) and younger `I1` (now in WB)
+    both write register file `rf`, cascading `WB->ID` then `WB->EX` yields exact sequential state `I0 ; I1` -/
+theorem double_hazard_priority_sound
+    (rf : RegFileWord)
+    (v0 we0 : Bool) (rd0 val0 : Nat)
+    (v1 we1 : Bool) (rd1 val1 : Nat)
+    (rs : Nat) :
+  let idLatched := forwardMux v0 we0 rd0 val0 rs (rf rs)
+  let exOperand := forwardMux v1 we1 rd1 val1 rs idLatched
+  exOperand = updateRegWord (updateRegWord rf v0 we0 rd0 val0) v1 we1 rd1 val1 rs := by
+  dsimp only
+  rw [wb_id_bypass_sound rf v0 we0 rd0 val0 rs]
+  exact wb_ex_bypass_sound (updateRegWord rf v0 we0 rd0 val0) v1 we1 rd1 val1 rs
+
+
+/-! ## 8. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -690,5 +766,6 @@ theorem compcert_thermo_opt_monotonic_cost (prog : List RevInstr) :
 #guard braidExponentSum [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] == 3
 #guard braidExponentSum [BraidGen.Sigma1Inv, BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] == 2
 #guard (2 * 1 + 1) * (2 * 1 + 1) == 9
+#guard prefixOp (true, false) (prefixOp (false, true) (true, true)) == (true, false)
 
 end FormalLean

@@ -7,10 +7,12 @@ use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
 use thermo_formal::formal::tactic_morphogenesis::RtlDatapathSpec;
 use thermo_formal::formal::thermo_core_rtl::{
     capture_golden_retirement_trace, emit_thermo_core_verilog,
-    generate_thermo_core_testbench_with_forwarding, run_thermo_core_cosim_with_forwarding,
+    generate_thermo_core_testbench_with_forwarding, run_thermo_core_cosim_with_options,
 };
 use thermo_formal::formal::yosys_sat::{
     emit_golden_spec_verilog, emit_reversible_alu_involution_miter,
+    emit_thermo_core_forwarding_sat_verilog, emit_thermo_core_kogge_stone_sat_verilog,
+    emit_thermo_core_rot32_sat_verilog,
 };
 use thermo_sim::engine::thermo_asm::parse_thermo_assembly;
 
@@ -40,7 +42,10 @@ fn test_thermo_core_rtl_passes_structural_lint_and_example_cosim() {
         "arx_bitwise_mixer.thermo",
         "chacha20_quarter_round.thermo",
         "sha256_compression_round.thermo",
+        "chacha20_full_block.thermo",
+        "sha256_full_abc.thermo",
     ];
+    let lib_text = std::fs::read_to_string(root.join("artifacts/pdk/thermo_cmos5.lib")).ok();
 
     let iverilog_ok = check_iverilog_installed();
     if !iverilog_ok && std::env::var("THERMO_SIM_REQUIRE_VERILOG").as_deref() == Ok("1") {
@@ -57,7 +62,7 @@ fn test_thermo_core_rtl_passes_structural_lint_and_example_cosim() {
         let asm = parse_thermo_assembly(&src)
             .unwrap_or_else(|e| panic!("failed to assemble {}: {}", ex, e));
 
-        let golden = capture_golden_retirement_trace(&asm, 512)
+        let golden = capture_golden_retirement_trace(&asm, 16_384)
             .unwrap_or_else(|e| panic!("golden trace failed for {}: {:?}", ex, e));
         assert!(!golden.retirements.is_empty());
         assert!(golden.sim_cycles > 0);
@@ -67,6 +72,14 @@ fn test_thermo_core_rtl_passes_structural_lint_and_example_cosim() {
             assert_eq!(golden.final_regs_low64[1], 0xCB1C_F8CE);
             assert_eq!(golden.final_regs_low64[2], 0x4581_472E);
             assert_eq!(golden.final_regs_low64[3], 0x5881_C4BB);
+        }
+        if ex == "sha256_full_abc.thermo" {
+            assert_eq!(golden.final_l1_low64[80], 0xBA78_16BF);
+            assert_eq!(golden.final_l1_low64[87], 0xF200_15AD);
+        }
+        if ex == "chacha20_full_block.thermo" {
+            assert_eq!(golden.final_l1_low64[16], 0xE4E7_F110);
+            assert_eq!(golden.final_l1_low64[31], 0x4E3C_50A2);
         }
 
         let tb_fwd =
@@ -79,10 +92,13 @@ fn test_thermo_core_rtl_passes_structural_lint_and_example_cosim() {
 
         if iverilog_ok {
             let base = ex.trim_end_matches(".thermo");
-            let (_, cosim_fwd) = run_thermo_core_cosim_with_forwarding(
+            let capture_vcd = ex == "chacha20_quarter_round.thermo";
+            let (_, cosim_fwd) = run_thermo_core_cosim_with_options(
                 &asm,
                 &tmp.join(format!("{}_fwd", base)),
                 true,
+                capture_vcd,
+                lib_text.as_deref(),
             )
             .unwrap();
             assert!(
@@ -96,11 +112,20 @@ fn test_thermo_core_rtl_passes_structural_lint_and_example_cosim() {
                 "Forwarded ThermoCore should incur 0 RAW stalls on {}, got {}",
                 ex, cosim_fwd.rtl_stalls
             );
+            if capture_vcd {
+                let vcd = cosim_fwd
+                    .vcd_power
+                    .expect("expected VcdPowerReport when capture_vcd=true");
+                assert!(vcd.total_bit_toggles > 0);
+                assert!(vcd.total_dynamic_energy_joules > 0.0);
+            }
 
-            let (_, cosim_nofwd) = run_thermo_core_cosim_with_forwarding(
+            let (_, cosim_nofwd) = run_thermo_core_cosim_with_options(
                 &asm,
                 &tmp.join(format!("{}_nofwd", base)),
                 false,
+                false,
+                None,
             )
             .unwrap();
             assert!(
@@ -179,4 +204,20 @@ fn test_pdk_liberty_and_sat_golden_specs_are_present_and_valid() {
         "Reversible ALU involution miter failed lint: {:?}",
         miter_lint.diagnostics
     );
+
+    for (label, rtl) in [
+        (
+            "kogge_stone_addsub32",
+            emit_thermo_core_kogge_stone_sat_verilog(),
+        ),
+        ("rot32", emit_thermo_core_rot32_sat_verilog()),
+        ("forwarding_unit", emit_thermo_core_forwarding_sat_verilog()),
+    ] {
+        let res = IndependentVerilogVerifier::validate_verilog_rtl(&rtl);
+        assert!(
+            res.is_valid,
+            "ThermoCore SAT proof module {} failed lint: {:?}",
+            label, res.diagnostics
+        );
+    }
 }
