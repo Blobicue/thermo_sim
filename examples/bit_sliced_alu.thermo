@@ -1,0 +1,16 @@
+; Example 1: Bit-Sliced ALU & L1 Load/Store Pipeline
+; Exercises L1 SRAM loads, bitwise XOR/AND/OR/BLEND, RAW hazard stalls, and L1 writeback.
+.name "Bit-Sliced ALU Pipeline"
+.l1 0 0xDEAD_BEEF_CAFE_BABE
+.l1 1 0x5555_5555_AAAA_AAAA
+.l1 2 0x00FF_00FF_FF00_FF00
+
+LOAD_L1   r0, 0
+LOAD_L1   r1, 1
+LOAD_L1   r5, 2
+VEC_XOR   r2, r0, r1
+VEC_AND   r3, r0, r1
+VEC_OR    r4, r2, r3
+VEC_BLEND r6, r4, r3, r5
+STORE_L1  r6, 3
+HALT

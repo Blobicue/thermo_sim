@@ -1,0 +1,19 @@
+; Example 3: ARX-Style Bitwise Diffusion Mixer (Bit-Sliced Quarter-Round)
+; Exercises shifts, XOR/OR/AND mixing, and L1 state checkpointing without multipliers.
+.name "Bitwise ARX Diffusion Mixer"
+.l1 0 0x6170_7865_3320_646E
+.l1 1 0x7962_2D32_6B20_6574
+.l1 2 0x0F0F_0F0F_F0F0_F0F0
+
+LOAD_L1  r0, 0
+LOAD_L1  r1, 1
+LOAD_L1  r2, 2
+VEC_XOR  r3, r0, r1
+VEC_SLL  r4, r3, 4
+VEC_SRL  r5, r3, 4
+VEC_OR   r6, r4, r5
+VEC_XOR  r6, r6, r2
+VEC_AND  r7, r6, r0
+STORE_L1 r6, 5
+STORE_L1 r7, 6
+HALT
