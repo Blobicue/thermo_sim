@@ -6,13 +6,16 @@
 //! (min / median p50 / p95), checks bit-exact parity against the simulated register result, and
 //! reports honest deltas against `ClockCycleEngine` simulation without fabricating matches.
 
-#[cfg(target_arch = "x86_64")]
-use std::arch::x86_64::{_mm_lfence, _rdtsc};
+use std::env;
 use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;
 use thermo_sim::dag::graph::PhysicsDag;
 use thermo_sim::engine::clock_stepper::ClockCycleEngine;
+use thermo_sim::engine::host_telemetry::{
+    probe_host_telemetry, rapl_delta_joules, read_isa_counter, read_linux_rapl,
+    run_calibration_suite,
+};
 use thermo_sim::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
 use thermo_sim::engine::proof_certificate::ProofCertificateGenerator;
 
@@ -179,15 +182,79 @@ fn u64_words_to_bits(words: &[u64; 8]) -> [bool; 512] {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = env::args().collect();
+    if args.iter().any(|a| a == "--calibrate" || a == "calibrate") {
+        let json_mode = args.iter().any(|a| a == "--json");
+        let report = run_calibration_suite(200)?;
+        if json_mode {
+            println!("{}", report.to_json());
+            return Ok(());
+        }
+        println!("===============================================================================");
+        println!("   THERMO_SIM SIM-TO-REAL CALIBRATION REPORT (HONEST RMSE & RESIDUALS)");
+        println!(
+            "   Host: {} / {} | ISA Counter: {}",
+            report.host_arch, report.host_os, report.telemetry_probe.isa_counter_name
+        );
+        println!(
+            "   OS Timer: {} | RAPL: {}",
+            report.telemetry_probe.os_timer_name, report.telemetry_probe.rapl_status
+        );
+        println!("===============================================================================");
+        println!(
+            "{:<18} {:>7} {:>10} {:>11} {:>11} {:>11} {:>11}",
+            "Workload", "SimCyc", "Sim(ns)", "HostP50(ns)", "RawErr(ns)", "CalErr(ns)", "Ticks"
+        );
+        for p in &report.points {
+            let ticks = p
+                .host_counter_p50_ticks
+                .map(|t| t.to_string())
+                .unwrap_or_else(|| "N/A".to_string());
+            println!(
+                "{:<18} {:>7} {:>10.3} {:>11.3} {:>+11.3} {:>+11.3} {:>11}",
+                p.workload_name,
+                p.sim_cycles,
+                p.sim_elapsed_ns,
+                p.host_p50_ns,
+                p.raw_residual_ns,
+                p.calibrated_residual_ns,
+                ticks
+            );
+        }
+        println!("-------------------------------------------------------------------------------");
+        println!(
+            "  Raw Model RMSE:        {:.3} ns (Max Abs Error: {:.3} ns)",
+            report.raw_rmse_ns, report.raw_max_abs_error_ns
+        );
+        println!(
+            "  OLS Linear Fit:        host_ns = {:.4} * sim_ns {:+.4} ns",
+            report.ols_slope_alpha, report.ols_intercept_beta_ns
+        );
+        println!(
+            "  Calibrated RMSE:       {:.3} ns | R^2 = {:.4}",
+            report.calibrated_rmse_ns, report.r_squared
+        );
+        println!("===============================================================================");
+        return Ok(());
+    }
+
+    let probe = probe_host_telemetry();
     println!("===============================================================================");
     println!("   THERMO_SIM HARDWARE RUNNER — REAL HOST CPU SIMD TELEMETRY & PARITY CHECK");
     println!(
-        "   Host Target: {} / {}",
+        "   Host Target:  {} / {}",
         std::env::consts::ARCH,
         std::env::consts::OS
     );
     let backend = SimdBackend::detect();
     println!("   SIMD Backend: {}", backend.label());
+    println!("   ISA Counter:  {}", probe.isa_counter_name);
+    if let Some(hz) = probe.os_timer_freq_hz {
+        println!("   OS Timer:     {} ({} Hz)", probe.os_timer_name, hz);
+    } else {
+        println!("   OS Timer:     {}", probe.os_timer_name);
+    }
+    println!("   RAPL Status:  {}", probe.rapl_status);
     println!("===============================================================================\n");
     std::io::stdout().flush().unwrap();
 
@@ -292,41 +359,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let wall_p50_ns = percentile_f64(&wall_ns_per_op, 0.50);
     let wall_p95_ns = percentile_f64(&wall_ns_per_op, 0.95);
 
-    // Serialized hardware RDTSC cycle distribution on x86_64
-    #[cfg(target_arch = "x86_64")]
-    let rdtsc_stats: Option<(u64, u64, u64)> = {
-        let mut cycle_samples = Vec::with_capacity(MEASURED_SAMPLES);
+    // Serialized native ISA counter distribution (RDTSC on x86_64, CNTVCT_EL0 on aarch64)
+    let rapl_start = read_linux_rapl();
+    let rapl_wall_start = Instant::now();
+    let isa_stats: Option<(u64, u64, u64)> = if probe.isa_counter_available {
+        let mut tick_samples = Vec::with_capacity(MEASURED_SAMPLES);
         for _ in 0..MEASURED_SAMPLES {
-            let cyc = unsafe {
-                _mm_lfence();
-                let start = _rdtsc();
-                _mm_lfence();
+            let start = read_isa_counter();
+            for _ in 0..OPS_PER_WALL_SAMPLE {
                 execute_kernel(
                     backend,
                     black_box(&operand_a),
                     black_box(&operand_b),
                     black_box(&mut output_res),
                 );
-                _mm_lfence();
-                let end = _rdtsc();
-                _mm_lfence();
-                end.saturating_sub(start)
-            };
-            cycle_samples.push(cyc);
+            }
+            let end = read_isa_counter();
+            if let (Some(s), Some(e)) = (start, end) {
+                tick_samples.push(e.saturating_sub(s));
+            }
         }
-        cycle_samples.sort_unstable();
-        Some((
-            cycle_samples[0],
-            percentile_u64(&cycle_samples, 0.50),
-            percentile_u64(&cycle_samples, 0.95),
-        ))
-    };
-
-    #[cfg(not(target_arch = "x86_64"))]
-    let rdtsc_stats: Option<(u64, u64, u64)> = {
-        // Keep helper referenced so clippy stays clean on non-x86_64 targets
+        tick_samples.sort_unstable();
+        if tick_samples.is_empty() {
+            None
+        } else {
+            Some((
+                tick_samples[0],
+                percentile_u64(&tick_samples, 0.50),
+                percentile_u64(&tick_samples, 0.95),
+            ))
+        }
+    } else {
         let _ = percentile_u64(&[0], 0.5);
         None
+    };
+    let rapl_end = read_linux_rapl();
+    let rapl_elapsed_s = rapl_wall_start.elapsed().as_secs_f64();
+    let measured_rapl_watts = match (rapl_start, rapl_end) {
+        (Some(s), Some(e)) if rapl_elapsed_s > 0.0 => {
+            Some(rapl_delta_joules(s, e) / rapl_elapsed_s)
+        }
+        _ => None,
     };
 
     // Step 3: Bit-Exact Parity Check against Reference & Simulated Register
@@ -346,21 +419,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "  Host Wall Latency/Op:  min = {:.3} ns | median (p50) = {:.3} ns | p95 = {:.3} ns",
         wall_min_ns, wall_p50_ns, wall_p95_ns
     );
-    match rdtsc_stats {
+    match isa_stats {
         Some((min_c, p50_c, p95_c)) => {
-            let delta_cycles = p50_c as i64 - report.total_executed_cycles as i64;
+            let p50_per_op = (p50_c as f64) / (OPS_PER_WALL_SAMPLE as f64);
             println!(
-                "  Host RDTSC Cycles/Op:  min = {} | median (p50) = {} | p95 = {} cycles",
-                min_c, p50_c, p95_c
+                "  ISA Counter ({}): batch={} ops -> min = {} | p50 = {} ({:.2} ticks/op) | p95 = {}",
+                probe.isa_counter_name, OPS_PER_WALL_SAMPLE, min_c, p50_c, p50_per_op, p95_c
             );
-            println!(
-                "  Delta vs Simulation:   {:+} cycles (host p50 {} vs sim {} cycles; sim includes L1/L2 loads, RAW stalls & store)",
-                delta_cycles, p50_c, report.total_executed_cycles
-            );
+            if cfg!(target_arch = "x86_64") {
+                let delta_cycles = p50_per_op - (report.total_executed_cycles as f64);
+                println!(
+                    "  Delta vs Simulation:   {:+.2} cycles/op (host p50 {:.2} vs sim {} cycles)",
+                    delta_cycles, p50_per_op, report.total_executed_cycles
+                );
+            } else if let Some(freq_hz) = probe.isa_counter_freq_hz {
+                let counter_ns = (p50_per_op / (freq_hz as f64)) * 1.0e9;
+                println!(
+                    "  Counter Derived Time:  {:.3} ns/op (@ CNTFRQ = {} Hz)",
+                    counter_ns, freq_hz
+                );
+            }
         }
         None => {
             println!(
-                "  Host RDTSC Cycles/Op:  N/A (x86_64 RDTSC unavailable on {} host)",
+                "  ISA Counter:           Unavailable on {} host",
                 std::env::consts::ARCH
             );
         }
@@ -370,7 +452,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "  Time Delta vs Sim:     {:+.3} ns (host p50 {:.3} ns vs sim {:.3} ns)",
         delta_ns, wall_p50_ns, report.total_elapsed_time_ns
     );
-    println!("  Host RAPL Energy:      Unavailable (requires OS MSR/RAPL privileges)");
+    match measured_rapl_watts {
+        Some(w) => println!(
+            "  Host RAPL Package Pwr: {:.3} W (measured via sysfs powercap)",
+            w
+        ),
+        None => println!("  Host RAPL Energy:      {}", probe.rapl_status),
+    }
     println!("  Output Word [0]:       0x{:016X}", output_res[0]);
     println!("  Output Word [7]:       0x{:016X}", output_res[7]);
     println!(

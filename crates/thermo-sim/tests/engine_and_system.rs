@@ -820,3 +820,59 @@ fn test_project_library_json_escaping_round_trip_in_temp_dir() {
 
     let _ = std::fs::remove_dir_all(&tmp_root);
 }
+
+#[test]
+fn test_host_telemetry_probe_and_sim_to_real_calibration_suite() {
+    use thermo_sim::engine::host_telemetry::{
+        RaplSample, probe_host_telemetry, rapl_delta_joules, read_isa_counter, read_windows_qpc,
+        run_calibration_suite,
+    };
+
+    let probe = probe_host_telemetry();
+    assert!(!probe.isa_counter_name.is_empty());
+    assert!(!probe.os_timer_name.is_empty());
+    assert!(!probe.rapl_status.is_empty());
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    {
+        assert!(probe.isa_counter_available);
+        let t0 = read_isa_counter().expect("ISA counter should be readable on x86_64/aarch64");
+        let t1 = read_isa_counter().expect("ISA counter should be readable on x86_64/aarch64");
+        assert!(t1 >= t0);
+    }
+
+    #[cfg(windows)]
+    {
+        let q0 = read_windows_qpc().expect("Windows QPC should be readable");
+        let q1 = read_windows_qpc().expect("Windows QPC should be readable");
+        assert!(q1 >= q0);
+        assert!(!probe.rapl_available);
+    }
+
+    // Verify RAPL wraparound arithmetic
+    let wrap_j = rapl_delta_joules(
+        RaplSample {
+            energy_uj: 990_000,
+            max_range_uj: 1_000_000,
+        },
+        RaplSample {
+            energy_uj: 15_000,
+            max_range_uj: 1_000_000,
+        },
+    );
+    assert!((wrap_j - 0.025).abs() < 1e-9);
+
+    // Run real multi-point calibration suite and check statistical invariants
+    let report = run_calibration_suite(32).unwrap();
+    assert_eq!(report.points.len(), 6);
+    assert!(report.raw_rmse_ns.is_finite() && report.raw_rmse_ns >= 0.0);
+    assert!(report.calibrated_rmse_ns.is_finite() && report.calibrated_rmse_ns >= 0.0);
+    assert!(report.calibrated_rmse_ns <= report.raw_rmse_ns + 1e-9);
+    assert!(report.r_squared >= 0.0 && report.r_squared <= 1.0);
+
+    let json = report.to_json();
+    assert!(json.contains("\"raw_rmse_ns\""));
+    assert!(json.contains("\"calibrated_rmse_ns\""));
+    assert!(json.contains("\"ols_slope_alpha\""));
+    assert!(json.contains("\"points\""));
+}
