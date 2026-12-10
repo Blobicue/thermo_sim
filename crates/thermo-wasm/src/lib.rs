@@ -20,6 +20,10 @@ use thermo_sim::engine::multi_core_scheduler::{
 };
 use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
 use thermo_sim::json_util::escape_json_string;
+use thermo_sim::physical_layout::{
+    BuiltinLayoutDesign, LayoutReport, build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware,
+    export_layout_def, export_layout_svg,
+};
 use thermo_sim::sidechannel::{
     CountermeasureMode, SideChannelConfig, SideChannelCpaReport, parse_aes128_key_hex,
     run_three_way_cpa_comparison,
@@ -516,6 +520,185 @@ pub fn execute_compile_and_run_th_json(src: &str, enable_schedule: bool) -> Resu
         active_report.total_executed_cycles,
         regs_hex.join(","),
         l1_entries.join(",")
+    ))
+}
+
+/// Run 5nm 2D physical silicon placement (Wirelength-Only HPWL vs. Thermal-Aware A/B),
+/// Abacus row legalization, BEOL Elmore wire-RC STA & 16x16 2D silicon thermal solving,
+/// storing structured JSON (plus DEF 5.8 & SVG exports) in `LAST_RESULT`.
+/// Returns `0` on success, `1` on error.
+///
+/// # Safety
+/// `design_ptr` must point to `design_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_physical_layout_json(
+    design_ptr: *const u8,
+    design_len: usize,
+    ambient_k: f64,
+    thermal_weight: f64,
+    show_thermal_aware: i32,
+) -> i32 {
+    let bytes = if design_ptr.is_null() || design_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(design_ptr, design_len) }
+    };
+
+    let Ok(design_slug) = std::str::from_utf8(bytes) else {
+        store_result(
+            "{\"ok\":false,\"error\":\"Design name bytes are not valid UTF-8\"}".to_string(),
+        );
+        return 1;
+    };
+
+    match execute_physical_layout_json(
+        design_slug,
+        ambient_k,
+        thermal_weight,
+        show_thermal_aware != 0,
+    ) {
+        Ok(json) => {
+            store_result(json);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
+/// Pure-Rust 5nm 2D physical layout A/B JSON serializer (shared by WASM ABI and native tests).
+pub fn execute_physical_layout_json(
+    design_slug: &str,
+    ambient_k: f64,
+    thermal_weight: f64,
+    show_thermal_aware: bool,
+) -> Result<String, String> {
+    let design = BuiltinLayoutDesign::parse_slug(design_slug).ok_or_else(|| {
+        format!(
+            "Unknown layout design '{}'. Choose thermo_core, mesi_soc, or wddl_aes.",
+            design_slug
+        )
+    })?;
+    let netlist = build_builtin_layout_netlist(design, ambient_k.clamp(250.0, 350.0));
+    let cmp = compare_hpwl_vs_thermal_aware(&netlist, thermal_weight.clamp(0.05, 0.95));
+    let active: &LayoutReport = if show_thermal_aware {
+        &cmp.thermal_aware
+    } else {
+        &cmp.hpwl_only
+    };
+
+    let ser_summary = |r: &LayoutReport| -> String {
+        format!(
+            "{{\"objective\":\"{}\",\"total_hpwl_um\":{:.2},\"max_net_hpwl_um\":{:.2},\"total_wire_cap_ff\":{:.2},\"wire_energy_pj\":{:.4},\"gate_delay_ps\":{:.2},\"wire_elmore_ps\":{:.2},\"total_delay_ps\":{:.2},\"pre_fmax_ghz\":{:.2},\"post_fmax_ghz\":{:.2},\"wire_derate_pct\":{:.2},\"peak_temp_k\":{:.2},\"avg_temp_k\":{:.2},\"min_temp_k\":{:.2},\"gradient_k\":{:.2},\"overlaps\":{},\"oob\":{}}}",
+            escape_json_string(&r.objective_label),
+            r.total_hpwl_um,
+            r.max_net_hpwl_um,
+            r.total_wire_cap_ff,
+            r.total_wire_energy_pj_per_cycle,
+            r.pre_layout_gate_delay_ps,
+            r.critical_wire_elmore_ps,
+            r.post_layout_total_delay_ps,
+            r.pre_layout_fmax_ghz,
+            r.post_layout_fmax_ghz,
+            r.wire_delay_derating_pct,
+            r.peak_temp_k,
+            r.avg_temp_k,
+            r.min_temp_k,
+            r.thermal_gradient_k,
+            r.overlap_count,
+            r.out_of_bounds_count
+        )
+    };
+
+    let cells_json: Vec<String> = active
+        .cells
+        .iter()
+        .map(|c| {
+            format!(
+                "{{\"id\":{},\"name\":\"{}\",\"type\":\"{}\",\"domain\":\"{}\",\"color\":\"{}\",\"x\":{:.3},\"y\":{:.3},\"w\":{:.3},\"h\":{:.3},\"row\":{},\"power_mw\":{:.2},\"temp_k\":{:.2}}}",
+                c.id,
+                escape_json_string(&c.name),
+                escape_json_string(&c.cell_type),
+                escape_json_string(c.domain.label()),
+                c.domain.color_hex(),
+                c.x_um,
+                c.y_um,
+                c.width_um,
+                c.height_um,
+                c.row_index,
+                c.power_mw,
+                c.local_temp_k
+            )
+        })
+        .collect();
+
+    let nets_json: Vec<String> = active
+        .nets
+        .iter()
+        .map(|n| {
+            let sinks: Vec<String> = n.sink_cells.iter().map(|s| s.to_string()).collect();
+            format!(
+                "{{\"name\":\"{}\",\"drv\":{},\"sinks\":[{}],\"hpwl\":{:.2},\"layer\":\"{}\",\"elmore_ps\":{:.2},\"cap_ff\":{:.2}}}",
+                escape_json_string(&n.name),
+                n.driver_cell,
+                sinks.join(","),
+                n.hpwl_um,
+                n.metal_layer,
+                n.elmore_delay_ps,
+                n.wire_cap_ff
+            )
+        })
+        .collect();
+
+    let grid_rows: Vec<String> = active
+        .thermal_grid_k
+        .iter()
+        .map(|row| {
+            let vals: Vec<String> = row.iter().map(|t| format!("{:.2}", t)).collect();
+            format!("[{}]", vals.join(","))
+        })
+        .collect();
+
+    let def_text = export_layout_def(active);
+    let svg_text = export_layout_svg(active);
+
+    Ok(format!(
+        "{{\"ok\":true,\"mode\":\"layout\",\"design_slug\":\"{}\",\"design_name\":\"{}\",\"design_title\":\"{}\",\"active_view\":\"{}\",\"die_width_um\":{:.2},\"die_height_um\":{:.2},\"row_height_um\":{:.2},\"row_count\":{},\"placed_cell_count\":{},\"net_count\":{},\"die_utilization_pct\":{:.2},\"both_legal_zero_overlaps\":{},\"peak_temp_reduction_k\":{:.2},\"thermal_gradient_reduction_k\":{:.2},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.2},\"hpwl_only\":{},\"thermal_aware\":{},\"active\":{},\"thermal_grid_k\":[{}],\"cells\":[{}],\"nets\":[{}],\"def_text\":\"{}\",\"svg_text\":\"{}\"}}",
+        design.slug(),
+        escape_json_string(&active.design_name),
+        escape_json_string(design.title()),
+        if show_thermal_aware {
+            "thermal_aware"
+        } else {
+            "hpwl_only"
+        },
+        active.die_width_um,
+        active.die_height_um,
+        active.row_height_um,
+        active.row_count,
+        active.placed_cell_count,
+        active.net_count,
+        active.die_utilization_pct,
+        cmp.both_legal_zero_overlaps,
+        cmp.peak_temp_reduction_k,
+        cmp.thermal_gradient_reduction_k,
+        cmp.hpwl_delta_pct,
+        cmp.wire_energy_delta_pct,
+        cmp.post_layout_fmax_delta_ghz,
+        ser_summary(&cmp.hpwl_only),
+        ser_summary(&cmp.thermal_aware),
+        ser_summary(active),
+        grid_rows.join(","),
+        cells_json.join(","),
+        nets_json.join(","),
+        escape_json_string(&def_text),
+        escape_json_string(&svg_text)
     ))
 }
 
@@ -1070,5 +1253,30 @@ mod tests {
         assert!(json.contains("0xCB1CF8CE"));
         assert!(json.contains("0x4581472E"));
         assert!(json.contains("0x5881C4BB"));
+    }
+
+    #[test]
+    fn test_wasm_physical_layout_abi_thermo_core() {
+        let slug = "thermo_core";
+        let bytes = slug.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_physical_layout_json(ptr, bytes.len(), 300.15, 0.65, 1);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"layout\""));
+        assert!(json.contains("\"both_legal_zero_overlaps\":true"));
+        assert!(json.contains("VERSION 5.8 ;"));
     }
 }

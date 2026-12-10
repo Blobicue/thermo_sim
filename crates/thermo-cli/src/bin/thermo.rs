@@ -30,6 +30,9 @@ fn print_help() {
         "  compile    Compile high-level `.th` source to `.thermo` with Thermodynamic DAG scheduling"
     );
     println!(
+        "  layout     Run 5nm 2D physical silicon placement, BEOL Elmore Wire-RC & 16x16 thermal solver"
+    );
+    println!(
         "  sim        Run cycle-discrete ClockCycleEngine simulation & export CSV/JSON/VCD traces"
     );
     println!(
@@ -83,6 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "run" => thermo_cli::commands::run::run(&forwarded),
         "cluster" => thermo_cli::commands::cluster::run(&forwarded),
         "compile" => thermo_cli::commands::compile::run(&forwarded),
+        "layout" => thermo_cli::commands::layout::run(&forwarded),
         "sim" => thermo_cli::commands::sim::run(&forwarded),
         "host" => thermo_cli::commands::host::run(&forwarded),
         "calibrate" => {
