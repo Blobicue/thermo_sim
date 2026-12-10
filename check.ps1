@@ -84,20 +84,37 @@ if ($LASTEXITCODE -ne 0) {
 $env:THERMO_SIM_REQUIRE_LEAN = $prevReqLean
 Write-Host "  ok: Workspace test suite passed (default & --all-features)" -ForegroundColor Green
 
-# 5. Verilog RTL Toolchain Lint Gate (External tools if present; Rust RTL validator already ran in Gate 4)
+# 5. Verilog RTL Toolchain Lint, Co-Simulation & Yosys Gate Synthesis Gate
 Write-Host "  [5/5] Checking foundry Verilog RTL artifacts (artifacts/foundry/*.v)..." -ForegroundColor Gray
 $verilogFiles = Get-ChildItem -Path (Join-Path $PSScriptRoot "artifacts/foundry") -Filter "*.v" -ErrorAction SilentlyContinue
 $hasVerilator = $null -ne (Get-Command verilator -ErrorAction SilentlyContinue)
 $hasIverilog = $null -ne (Get-Command iverilog -ErrorAction SilentlyContinue)
+$hasVvp = $null -ne (Get-Command vvp -ErrorAction SilentlyContinue)
 $hasYosys = $null -ne (Get-Command yosys -ErrorAction SilentlyContinue)
 
 if ($hasVerilator -or $hasIverilog -or $hasYosys) {
     foreach ($vf in $verilogFiles) {
+        $base = [System.IO.Path]::GetFileNameWithoutExtension($vf.Name)
+        $tbPath = Join-Path $PSScriptRoot "artifacts/foundry/tb/${base}_tb.v"
         if ($hasIverilog) {
-            iverilog -t null -g2001 $vf.FullName
+            iverilog -t null -g2001 -Wall $vf.FullName
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "  FAIL: iverilog rejected $($vf.Name)" -ForegroundColor Red
                 exit 1
+            }
+            if ($hasVvp -and (Test-Path $tbPath)) {
+                $tmpVvp = Join-Path ([System.IO.Path]::GetTempPath()) "${base}.vvp"
+                iverilog -g2001 -Wall -o $tmpVvp $vf.FullName $tbPath
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Host "  FAIL: iverilog failed compiling testbench for $($vf.Name)" -ForegroundColor Red
+                    exit 1
+                }
+                $simOut = & vvp $tmpVvp | Out-String
+                Remove-Item $tmpVvp -ErrorAction SilentlyContinue
+                if (($LASTEXITCODE -ne 0) -or ($simOut -notmatch "COSIM_PASS:") -or ($simOut -match "COSIM_FAIL")) {
+                    Write-Host "  FAIL: vvp co-simulation failed for $($vf.Name): $simOut" -ForegroundColor Red
+                    exit 1
+                }
             }
         }
         if ($hasVerilator) {
@@ -108,14 +125,14 @@ if ($hasVerilator -or $hasIverilog -or $hasYosys) {
             }
         }
         if ($hasYosys) {
-            yosys -q -p "read_verilog $($vf.FullName); proc; check"
+            yosys -q -p "read_verilog $($vf.FullName); synth; stat"
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "  FAIL: yosys rejected $($vf.Name)" -ForegroundColor Red
                 exit 1
             }
         }
     }
-    Write-Host "  ok: External Verilog toolchain lint passed on $($verilogFiles.Count) file(s)" -ForegroundColor Green
+    Write-Host "  ok: External Verilog lint / co-sim / synthesis passed on $($verilogFiles.Count) file(s)" -ForegroundColor Green
 } elseif ($RequireVerilogTools) {
     Write-Host "  FAIL: -RequireVerilogTools specified, but none of verilator/iverilog/yosys are installed" -ForegroundColor Red
     exit 1
