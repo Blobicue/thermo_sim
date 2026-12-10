@@ -5,3 +5,4 @@ pub mod quantum;
 pub mod run;
 pub mod sim;
 pub mod tree;
+pub mod vcd_power;

@@ -5,6 +5,7 @@
 pub mod engine;
 pub mod json_util;
 pub mod trace_export;
+pub mod vcd_power;
 
 pub use engine::core_module::*;
 pub use engine::hardware_deployer::*;

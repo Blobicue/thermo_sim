@@ -13,28 +13,30 @@ thermo_sim/
 │   ├── thermo-physics/         # Zero-dep physical units, constants, errors, PDN,
 │   │                           # 2x4 CCD 2D lateral RC thermal mesh + vertical 3D V-Cache stack,
 │   │                           # transistor/CMOS/SRAM/cache/DRAM/NVMe/GPU/CXL models, PhysicsDag
-│   ├── thermo-sim/             # ISA (incl. 32-bit lane SIMD VEC_ADD32/ROTL32/ROTR32), `.thermo` asm,
-│   │                           # ClockCycleEngine (coupled PDN + 2x4 CCD thermal + closed-loop DVFS),
+│   ├── thermo-sim/             # ISA (incl. VEC_ADD32/SUB32/ROTL32/ROTR32, MOVI, LOAD/STORE_L1_IND),
+│   │                           # `.thermo` asm, ClockCycleEngine (coupled PDN + 2x4 CCD thermal + DVFS),
+│   │                           # vcd_power (zero-dep IEEE 1364 VCD toggle-activity -> thermal coupling),
 │   │                           # ProofCertificate (RFC 2104 HMAC-SHA256, real UTC timestamps),
 │   │                           # host_telemetry (RDTSC/CNTVCT_EL0/QPC/Linux RAPL + OLS CalibrationProfile),
 │   │                           # ProjectLibraryManager, NativeBinaryExporter,
 │   │                           # trace_export (CSV, Chrome Trace JSON, VCD), json_util
 │   ├── thermo-formal/          # Clifford+T optimizer, CHL isomorphism, CompCert-Thermo,
 │   │                           # TacticMorphogenesis (IEEE 1364-2001 Verilog RTL),
-│   │                           # thermo_core_rtl (64-entry 4-stage ThermoCore w/ WB->ID/EX bypass
-│   │                           # forwarding & Kogge-Stone 32-bit lane ALU + A/B co-sim),
+│   │                           # thermo_core_rtl (256x128 4-stage ThermoCore w/ WB->ID/EX bypass
+│   │                           # forwarding & Kogge-Stone 32-bit lane add/sub ALU + A/B & gate-level co-sim),
 │   │                           # rtl_cosim (self-checking *_tb.v + Yosys cell/DFF cross-check),
-│   │                           # yosys_sat (exhaustive SAT equivalence specs + 2^1536 involution miter),
+│   │                           # yosys_sat (8 exhaustive SAT proofs: Foundry ASICs + 2^1536 Toffoli + CPU ALU/fwd),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
 │   └── thermo-cli/             # Unified `thermo <subcommand>` CLI (`run`, `sim`, `host`, `calibrate`,
-│                               # `library`, `tree`, `foundry`, `quantum`) + standalone binaries
-├── examples/                   # 5 runnable `.thermo` workloads (ALU, branch loop, ARX mixer,
-│                               # RFC 8439 ChaCha20 quarter-round, FIPS 180-4 SHA-256 round 0)
+│                               # `vcd-power`, `library`, `tree`, `foundry`, `quantum`) + standalone binaries
+├── examples/                   # 7 runnable `.thermo` workloads (ALU, loop, ARX, ChaCha20 QR, SHA-256 R0,
+│                               # full 20-round RFC 8439 ChaCha20 block, full 64-round FIPS 180-4 SHA-256)
 ├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)
 ├── artifacts/
 │   ├── dag/                    # Epistemic manifest, baseline traces & interactive `trace_viewer.html`
-│   ├── pdk/                    # Self-contained 5nm CMOS Liberty PDK (`thermo_cmos5.lib`) for Yosys+ABC
+│   ├── pdk/                    # Self-contained 5nm CMOS Liberty PDK (`thermo_cmos5.lib`) + behavioral
+│   │                           # standard-cell simulation library (`thermo_cmos5_sim.v`) for gate-level sim
 │   └── foundry/                # Synthesizable Verilog-2001 RTL (`MANUF_ART_*.v`, `thermo_core.v`),
 │                               # `tb/*_tb.v`, `sat/*`, and `lean/*_proof.lean`
 ├── library/projects/           # Registered hardware projects (001, 002, 004; see docs/)
@@ -77,9 +79,13 @@ On Windows PowerShell, `./check.ps1` runs all local gates (formatting, clippy, L
 # Unified CLI entrypoint (`run`, `sim`, `host`, `calibrate`, `library`, `tree`, `foundry`, `quantum`)
 cargo run --bin thermo -- --help
 
-# Assemble, simulate & A/B co-simulate RFC 8439 ChaCha20 or FIPS 180-4 SHA-256 on ThermoCore RTL
-cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --cosim-compare --trace-csv trace.csv
-cargo run --bin thermo -- run examples/sha256_compression_round.thermo --thermal-stress 120 --ambient-k 358.2
+# Run full 64-round FIPS 180-4 SHA-256 ("abc") or 20-round RFC 8439 ChaCha20 on ThermoCore RTL
+cargo run --bin thermo -- run examples/sha256_full_abc.thermo --cosim-compare
+cargo run --bin thermo -- run examples/chacha20_full_block.thermo --cosim-compare
+
+# Close the RTL-to-physics loop: capture real VCD toggle activity & couple into 2x4 CCD thermal mesh
+cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --vcd-power --vcd-trace-csv vcd_thermal.csv
+cargo run --bin thermo -- vcd-power gate_sim.vcd --gate-level --freq-ghz 2.50 --vdd 0.75
 
 # Cycle-by-cycle simulation with coupled PDN droop, 2x4 CCD thermal mesh & CSV/JSON/VCD trace exports
 cargo run --bin thermo -- sim --trace-csv artifacts/dag/sample_trace.csv --trace-json artifacts/dag/sample_trace.json
@@ -123,13 +129,13 @@ All 6 legacy standalone binaries (`thermo_sim`, `run_on_host_cpu`, `thermo_libra
 | Subsystem | Status | Verification Method |
 | --- | --- | --- |
 | Semiconductor physics, Landauer/Boltzmann/oxide/RC/PDN/cooling refusal models (`thermo-physics`) | **Grounded** | 23 physics & component refusal/pass integration tests |
-| Cycle-discrete `ClockCycleEngine` with per-cycle PDN droop, 2×4 CCD + 3D V-Cache thermal mesh & closed-loop DVFS (`thermo-sim`) | **Grounded** | 33 system/engine tests (incl. RFC 8439 ChaCha20, FIPS 180-4 SHA-256, 2D diffusion, DVFS) + 200-program randomized property suite |
-| CSV, Chrome Trace JSON & IEEE 1364 VCD trace exporters + RFC 8259 `json_util` (`thermo-sim`) | **Grounded** | 8 unit tests + 500-string JSON fuzz round-trip + interactive 2×4 CCD `artifacts/dag/trace_viewer.html` |
+| Cycle-discrete `ClockCycleEngine` with per-cycle PDN droop, 2×4 CCD + 3D V-Cache thermal mesh & closed-loop DVFS (`thermo-sim`) | **Grounded** | 35 system/engine tests (incl. full 64-round SHA-256 `"abc"`, full 20-round ChaCha20 block, 2D diffusion, DVFS) + 200-program randomized property suite |
+| CSV, Chrome Trace JSON, IEEE 1364 VCD exporters, `vcd_power` toggle-activity engine & RFC 8259 `json_util` (`thermo-sim`) | **Grounded** | 10 unit tests + 500-string JSON fuzz round-trip + real RTL & post-synthesis 5nm gate-level VCD power coupling + `artifacts/dag/trace_viewer.html` |
 | Host CPU SIMD runner & persistable OLS `CalibrationProfile` (`host_telemetry`, `thermo host` / `thermo calibrate --save`) | **Grounded (Measured)** | Runtime-dispatched AVX-512/AVX2/NEON/scalar, native RDTSC / ARM64 `CNTVCT_EL0` / Windows QPC / Linux RAPL (fail-closed if unprivileged), save/load JSON profile & honest RMSE/residuals |
 | Native JIT memory execution (`hardware_deployer`) | **Fail-Closed Stub** | Returns explicit `Err(ThermoSimError::UnsupportedHardwareOperation)` (never fabricates results) |
 | Clifford+T optimizer, CHL isomorphism, independent JIT/Verilog/Memory verifiers (`thermo-formal`) | **Grounded** | Exhaustive truth-table, 300-circuit unitary & 250-AST CHL randomized property tests |
-| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness + per-target Foundry Lean obligations |
-| Verilog-2001 RTL synthesis, A/B Co-Simulation, Yosys SAT Proofs & 5nm ABC Static Timing Closure (`tactic_morphogenesis`, `thermo_core_rtl`, `rtl_cosim`, `yosys_sat`) | **Grounded, Co-Simulated, SAT-Proven & Timing-Closed** | 4 Foundry modules + 64-entry 4-stage pipelined `thermo_core` (with WB→ID/EX bypass forwarding & 5-level Kogge-Stone 32-bit lane ALU) linted by `iverilog`+`verilator`, A/B co-simulated (`ENABLE_FORWARDING=1` vs `0`) across all 5 `.thermo` workloads (incl. ChaCha20 & SHA-256), exhaustively SAT-proven (`equiv_induct` + $2^{1536}$ Toffoli self-inverse), and strictly timing-closed in CI with Yosys+ABC (`<= 238.1 ps` / 4.20 GHz Foundry; `<= 500.0 ps` / 2.00 GHz `thermo_core`) |
+| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness, **Kogge-Stone parallel-prefix associativity**, and **`ThermoCore` WB→ID / WB→EX double-hazard forwarding soundness** |
+| Verilog-2001 RTL synthesis, A/B & Post-Synthesis 5nm Gate-Level Co-Sim, 8 Yosys SAT Proofs & 5nm ABC Timing Closure (`tactic_morphogenesis`, `thermo_core_rtl`, `rtl_cosim`, `yosys_sat`) | **Grounded, Gate-Level Co-Simulated, SAT-Proven & Timing-Closed** | 4 Foundry modules + 256×128 4-stage pipelined `thermo_core` linted by `iverilog`+`verilator`, A/B co-simulated (`ENABLE_FORWARDING=1` vs `0`) across all 7 `.thermo` workloads (incl. full 64-round SHA-256 & 20-round ChaCha20), **8 exhaustive Yosys SAT proofs** (4 Foundry + $2^{1536}$ Toffoli + $2^{65}$ Kogge-Stone add/sub + $2^{38}$ Rot32 + Forwarding Priority), strictly timing-closed in 5nm ABC (`<= 238.1 ps` Foundry; `<= 500.0 ps` `thermo_core`), and **post-synthesis 5nm gate-level netlist co-simulated** with real gate-level VCD switching power in CI |
 | `hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`, `quantum_vqe`, Tier 5/6 horizons | **Experimental (`--features experimental`)** | Conceptual/analytical models gated off by default |
 
 ## License

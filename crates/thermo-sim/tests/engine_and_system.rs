@@ -1118,3 +1118,110 @@ fn test_calibration_profile_save_load_roundtrip_in_temp_dir() {
     let pred = loaded.predict_host_ns(10.0);
     assert!(pred.is_finite() && pred >= 0.0);
 }
+
+#[test]
+fn test_sha256_full_64_rounds_abc_exact_fips180_4_digest() {
+    use thermo_sim::engine::clock_stepper::ClockCycleEngine;
+    use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
+    use thermo_sim::types::units::{Hertz, Seconds};
+
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/sha256_full_abc.thermo"),
+    )
+    .expect("read sha256_full_abc.thermo");
+    let asm = parse_thermo_assembly(&src).expect("parse sha256_full_abc.thermo");
+    assert!(
+        asm.program.instructions.len() <= 256,
+        "SHA-256 program ({} instrs) must fit in 256-entry ThermoCore IMEM",
+        asm.program.instructions.len()
+    );
+
+    let mut engine = ClockCycleEngine::new();
+    asm.apply_seeds_to_engine(&mut engine).unwrap();
+    let report = engine.run_program(&asm.program).unwrap();
+    assert!(report.executed_instructions_count > 4000);
+
+    // Exact FIPS 180-4 SHA-256("abc") =
+    // ba7816bf 8f01cfea 414140de 5dae2223 b00361a3 96177a9c b410ff61 f20015ad
+    let expected: [u64; 8] = [
+        0xBA78_16BF,
+        0x8F01_CFEA,
+        0x4141_40DE,
+        0x5DAE_2223,
+        0xB003_61A3,
+        0x9617_7A9C,
+        0xB410_FF61,
+        0xF200_15AD,
+    ];
+    for (i, &exp) in expected.iter().enumerate() {
+        let (bits, _) = engine.processor.cores[0]
+            .memory
+            .l1
+            .read_line(80 + i, Seconds(1.0e-8), Hertz(4.2e9))
+            .unwrap();
+        let actual = bits512_to_u64(&bits);
+        assert_eq!(
+            actual, exp,
+            "SHA-256('abc') word H[{}] mismatch: got 0x{:08X}, expected 0x{:08X}",
+            i, actual, exp
+        );
+    }
+}
+
+#[test]
+fn test_chacha20_full_20_rounds_rfc8439_exact_block() {
+    use thermo_sim::engine::clock_stepper::ClockCycleEngine;
+    use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
+    use thermo_sim::types::units::{Hertz, Seconds};
+
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/chacha20_full_block.thermo"),
+    )
+    .expect("read chacha20_full_block.thermo");
+    let asm = parse_thermo_assembly(&src).expect("parse chacha20_full_block.thermo");
+    assert!(
+        asm.program.instructions.len() <= 256,
+        "ChaCha20 program ({} instrs) must fit in 256-entry ThermoCore IMEM",
+        asm.program.instructions.len()
+    );
+
+    let mut engine = ClockCycleEngine::new();
+    asm.apply_seeds_to_engine(&mut engine).unwrap();
+    let report = engine.run_program(&asm.program).unwrap();
+    assert!(report.executed_instructions_count > 1600);
+
+    // Exact RFC 8439 Section 2.3.2 ChaCha20 block output (16 little-endian 32-bit words)
+    let expected: [u64; 16] = [
+        0xE4E7_F110,
+        0x1559_3BD1,
+        0x1FDD_0F50,
+        0xC471_20A3,
+        0xC7F4_D1C7,
+        0x0368_C033,
+        0x9AAA_2204,
+        0x4E6C_D4C3,
+        0x4664_82D2,
+        0x09AA_9F07,
+        0x05D7_C214,
+        0xA202_8BD9,
+        0xD19C_12B5,
+        0xB94E_16DE,
+        0xE883_D0CB,
+        0x4E3C_50A2,
+    ];
+    for (i, &exp) in expected.iter().enumerate() {
+        let (bits, _) = engine.processor.cores[0]
+            .memory
+            .l1
+            .read_line(16 + i, Seconds(1.0e-8), Hertz(4.2e9))
+            .unwrap();
+        let actual = bits512_to_u64(&bits);
+        assert_eq!(
+            actual, exp,
+            "RFC 8439 ChaCha20 block word[{}] mismatch: got 0x{:08X}, expected 0x{:08X}",
+            i, actual, exp
+        );
+    }
+}

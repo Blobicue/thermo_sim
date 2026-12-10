@@ -321,6 +321,31 @@ impl ClockCycleEngine {
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     on_core_dynamic_energy += e_dyn.0;
                 }
+                ThermoOpcode::VecSub32 {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
+                    let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
+                    let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
+                    let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpsub32(
+                        &r1,
+                        &r2,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
+                    )?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    on_core_dynamic_energy += e_dyn.0;
+                }
+                ThermoOpcode::Movi { dest_reg, imm16 } => {
+                    let temp = self.processor.cores[0].temp;
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (res, e_dyn, _) = self.processor.cores[0]
+                        .alu
+                        .execute_movi(imm16, temp, f_clock)?;
+                    self.processor.cores[0].zmm_registers[dest_reg] = res;
+                    on_core_dynamic_energy += e_dyn.0;
+                }
                 ThermoOpcode::LoadL1 {
                     dest_reg,
                     cache_line_idx,
@@ -328,6 +353,24 @@ impl ClockCycleEngine {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
                         cache_line_idx,
+                        0,
+                        0,
+                        false,
+                        false,
+                        Seconds(1.0e-8),
+                        f_clock,
+                    )?;
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(data, Joules(1.0e-15));
+                    on_core_dynamic_energy += e_dyn.0 + 1.0e-15;
+                }
+                ThermoOpcode::LoadL1Ind { dest_reg, addr_reg } => {
+                    let idx = (crate::engine::thermo_asm::bits512_to_u64(
+                        &self.processor.cores[0].zmm_registers[addr_reg].bits,
+                    ) & 0x7F) as usize;
+                    let f_clock = self.processor.cores[0].f_clock;
+                    let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
+                        idx,
                         0,
                         0,
                         false,
@@ -386,6 +429,19 @@ impl ClockCycleEngine {
                         Joules(1.0e-15),
                     );
                     self.processor.broadcast_invalidation(0, cache_line_idx);
+                    on_core_dynamic_energy += 1.0e-15;
+                }
+                ThermoOpcode::StoreL1Ind { src_reg, addr_reg } => {
+                    let idx = (crate::engine::thermo_asm::bits512_to_u64(
+                        &self.processor.cores[0].zmm_registers[addr_reg].bits,
+                    ) & 0x7F) as usize;
+                    let data = self.processor.cores[0].zmm_registers[src_reg].bits;
+                    let _ =
+                        self.processor.cores[0]
+                            .memory
+                            .l1
+                            .write_line(idx, data, Joules(1.0e-15));
+                    self.processor.broadcast_invalidation(0, idx);
                     on_core_dynamic_energy += 1.0e-15;
                 }
                 ThermoOpcode::DramLoad {
@@ -758,6 +814,13 @@ impl ClockCycleEngine {
                 }
                 | ThermoOpcode::VecAdd32 {
                     src1_reg, src2_reg, ..
+                }
+                | ThermoOpcode::VecSub32 {
+                    src1_reg, src2_reg, ..
+                }
+                | ThermoOpcode::StoreL1Ind {
+                    src_reg: src1_reg,
+                    addr_reg: src2_reg,
                 } => {
                     let r1 = Some(*src1_reg);
                     let r2 = Some(*src2_reg);
@@ -776,7 +839,10 @@ impl ClockCycleEngine {
                 ThermoOpcode::VecRotl32 { src_reg, .. }
                 | ThermoOpcode::VecRotr32 { src_reg, .. }
                 | ThermoOpcode::VecSll { src_reg, .. }
-                | ThermoOpcode::VecSrl { src_reg, .. } => {
+                | ThermoOpcode::VecSrl { src_reg, .. }
+                | ThermoOpcode::LoadL1Ind {
+                    addr_reg: src_reg, ..
+                } => {
                     let r = Some(*src_reg);
                     if pipeline_write_window[0].is_some() && pipeline_write_window[0] == r {
                         2
@@ -846,12 +912,15 @@ impl ClockCycleEngine {
                 | ThermoOpcode::VecXor { dest_reg, .. }
                 | ThermoOpcode::VecOr { dest_reg, .. }
                 | ThermoOpcode::VecAdd32 { dest_reg, .. }
+                | ThermoOpcode::VecSub32 { dest_reg, .. }
+                | ThermoOpcode::Movi { dest_reg, .. }
                 | ThermoOpcode::VecRotl32 { dest_reg, .. }
                 | ThermoOpcode::VecRotr32 { dest_reg, .. }
                 | ThermoOpcode::VecSll { dest_reg, .. }
                 | ThermoOpcode::VecSrl { dest_reg, .. }
                 | ThermoOpcode::VecBlend { dest_reg, .. }
                 | ThermoOpcode::LoadL1 { dest_reg, .. }
+                | ThermoOpcode::LoadL1Ind { dest_reg, .. }
                 | ThermoOpcode::LoadL2 { dest_reg, .. }
                 | ThermoOpcode::LoadL3 { dest_reg, .. } => Some(*dest_reg),
                 _ => None,

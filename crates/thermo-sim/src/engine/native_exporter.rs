@@ -145,6 +145,34 @@ impl NativeBinaryExporter {
                         dest_reg
                     ));
                 }
+                ThermoOpcode::VecSub32 {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
+                    asm.push_str(&format!(
+                        "    vpsubd %zmm{}, %zmm{}, %zmm{}\n",
+                        src2_reg, src1_reg, dest_reg
+                    ));
+                }
+                ThermoOpcode::Movi { dest_reg, imm16 } => {
+                    asm.push_str(&format!(
+                        "    movl ${}, %eax; vmovd %eax, %xmm{}\n",
+                        imm16, dest_reg
+                    ));
+                }
+                ThermoOpcode::LoadL1Ind { dest_reg, addr_reg } => {
+                    asm.push_str(&format!(
+                        "    vmovq %xmm{}, %rax; andq $0x7F, %rax; shlq $6, %rax; vmovdqu64 (%rdi,%rax,1), %zmm{}\n",
+                        addr_reg, dest_reg
+                    ));
+                }
+                ThermoOpcode::StoreL1Ind { src_reg, addr_reg } => {
+                    asm.push_str(&format!(
+                        "    vmovq %xmm{}, %rax; andq $0x7F, %rax; shlq $6, %rax; vmovdqu64 %zmm{}, (%rdi,%rax,1)\n",
+                        addr_reg, src_reg
+                    ));
+                }
                 ThermoOpcode::LoadL1 {
                     dest_reg,
                     cache_line_idx,

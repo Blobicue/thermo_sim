@@ -69,6 +69,18 @@ pub enum ThermoOpcode {
         src_reg: usize,
         rot_bits: usize,
     },
+    /// 512-bit Packed 16x32-bit Wrapping Integer Subtraction (1 cycle)
+    VecSub32 {
+        dest_reg: usize,
+        src1_reg: usize,
+        src2_reg: usize,
+    },
+    /// Load zero-extended 16-bit immediate into low lane of register (1 cycle)
+    Movi { dest_reg: usize, imm16: u16 },
+    /// Read 512-bit line from L1 Cache at index given by `addr_reg & 0x7F` (4 cycles)
+    LoadL1Ind { dest_reg: usize, addr_reg: usize },
+    /// Write 512-bit register into L1 Cache at index given by `addr_reg & 0x7F` (4 cycles)
+    StoreL1Ind { src_reg: usize, addr_reg: usize },
     /// Read 512-bit line from L1 Cache into register (4 cycles)
     LoadL1 {
         dest_reg: usize,
@@ -180,10 +192,14 @@ impl ThermoInstruction {
             ThermoOpcode::VecAdd32 { .. } => 1,
             ThermoOpcode::VecRotl32 { .. } => 1,
             ThermoOpcode::VecRotr32 { .. } => 1,
+            ThermoOpcode::VecSub32 { .. } => 1,
+            ThermoOpcode::Movi { .. } => 1,
             ThermoOpcode::LoadL1 { .. } => 4,
+            ThermoOpcode::LoadL1Ind { .. } => 4,
             ThermoOpcode::LoadL2 { .. } => 16,
             ThermoOpcode::LoadL3 { .. } => 52,
             ThermoOpcode::StoreL1 { .. } => 4,
+            ThermoOpcode::StoreL1Ind { .. } => 4,
             ThermoOpcode::DramLoad { .. } => 106,
             ThermoOpcode::DramStore { .. } => 106,
             ThermoOpcode::NvmeRead { .. } => 105_000,
@@ -326,6 +342,26 @@ impl ThermoProgram {
                 } => format!(
                     "{{\"op\":\"VecRotr32\",\"dest\":{},\"src\":{},\"rot\":{}}}",
                     dest_reg, src_reg, rot_bits
+                ),
+                ThermoOpcode::VecSub32 {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => format!(
+                    "{{\"op\":\"VecSub32\",\"dest\":{},\"src1\":{},\"src2\":{}}}",
+                    dest_reg, src1_reg, src2_reg
+                ),
+                ThermoOpcode::Movi { dest_reg, imm16 } => format!(
+                    "{{\"op\":\"Movi\",\"dest\":{},\"imm16\":{}}}",
+                    dest_reg, imm16
+                ),
+                ThermoOpcode::LoadL1Ind { dest_reg, addr_reg } => format!(
+                    "{{\"op\":\"LoadL1Ind\",\"dest\":{},\"addr_reg\":{}}}",
+                    dest_reg, addr_reg
+                ),
+                ThermoOpcode::StoreL1Ind { src_reg, addr_reg } => format!(
+                    "{{\"op\":\"StoreL1Ind\",\"src\":{},\"addr_reg\":{}}}",
+                    src_reg, addr_reg
                 ),
                 ThermoOpcode::LoadL1 {
                     dest_reg,

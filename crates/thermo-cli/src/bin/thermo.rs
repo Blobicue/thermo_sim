@@ -38,6 +38,9 @@ fn print_help() {
         "  foundry    Synthesize IEEE 1364-2001 Verilog RTL, self-checking testbenches & Lean 4 proofs"
     );
     println!("  quantum    Run Clifford+T optimizer, TopoLadder circuits & independent verifiers");
+    println!(
+        "  vcd-power  Analyze IEEE 1364 VCD toggle activity & couple 5nm switching power into thermal mesh"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -79,6 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "tree" => thermo_cli::commands::tree::run(&forwarded),
         "foundry" => thermo_cli::commands::foundry::run(&forwarded),
         "quantum" => thermo_cli::commands::quantum::run(&forwarded),
+        "vcd-power" => thermo_cli::commands::vcd_power::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

@@ -1,27 +1,29 @@
-// Synthesizable Multi-Cycle 4-Stage Pipelined Processor: thermo_core (v0.4.0)
-// Architecture: IF -> ID -> EX -> WB | 8 Vector Regs | 64-Entry IMEM | 16-Line L1 SRAM
+// Synthesizable Multi-Cycle 4-Stage Pipelined Processor: thermo_core (v0.5.0)
+// Architecture: IF -> ID -> EX -> WB | 8 Vector Regs | Parameterized IMEM (256) & L1 SRAM (128)
 // Hardware Features: Parameterized WB->ID & WB->EX Bypass Forwarding (0 RAW Stalls),
-//                    32-bit Lane Kogge-Stone Parallel-Prefix Adder & Barrel Rotators,
-//                    Taken-Branch Pipeline Flush, Retirement Trace Ports
+//                    32-bit Lane Kogge-Stone Parallel-Prefix Add/Sub & Barrel Rotators,
+//                    MOVI, Register-Indirect L1 Load/Store, Taken-Branch Flush, Retirement Trace
 // Pure IEEE 1364-2001 Verilog (Verilator -Wall, Icarus Verilog -g2001 -Wall, Yosys+ABC clean)
 `timescale 1ns/1ps
 
 module thermo_core #(
-    parameter integer DATA_WIDTH = 64,
-    parameter integer ENABLE_FORWARDING = 1
+    parameter integer DATA_WIDTH        = 64,
+    parameter integer ENABLE_FORWARDING = 1,
+    parameter integer IMEM_DEPTH        = 256,
+    parameter integer L1_DEPTH          = 128
 ) (
     input  wire                  clk,
     input  wire                  rst_n,
     input  wire                  run_en,
 
-    // Instruction memory programming port (64 x 32-bit)
+    // Instruction memory programming port (up to 256 x 32-bit)
     input  wire                  imem_we,
-    input  wire [5:0]            imem_waddr,
+    input  wire [7:0]            imem_waddr,
     input  wire [31:0]           imem_wdata,
 
-    // L1 SRAM seed/programming port (16 x DATA_WIDTH)
+    // L1 SRAM seed/programming port (up to 128 x DATA_WIDTH)
     input  wire                  l1_init_we,
-    input  wire [3:0]            l1_init_addr,
+    input  wire [6:0]            l1_init_addr,
     input  wire [DATA_WIDTH-1:0] l1_init_wdata,
 
     // Register file seed/programming port (8 x DATA_WIDTH)
@@ -32,18 +34,18 @@ module thermo_core #(
     // Debug/verification readback ports
     input  wire [2:0]            dbg_reg_addr,
     output wire [DATA_WIDTH-1:0] dbg_reg_data,
-    input  wire [3:0]            dbg_l1_addr,
+    input  wire [6:0]            dbg_l1_addr,
     output wire [DATA_WIDTH-1:0] dbg_l1_data,
 
     // Per-retirement verification trace outputs
     output reg                   retire_valid,
-    output reg  [5:0]            retire_pc,
+    output reg  [7:0]            retire_pc,
     output reg  [3:0]            retire_op,
     output reg                   retire_we,
     output reg  [2:0]            retire_rd,
     output reg  [DATA_WIDTH-1:0] retire_val,
     output reg                   retire_store,
-    output reg  [3:0]            retire_l1_addr,
+    output reg  [6:0]            retire_l1_addr,
     output reg  [DATA_WIDTH-1:0] retire_l1_val,
 
     // Execution counters & halt flag
@@ -52,6 +54,9 @@ module thermo_core #(
     output reg  [31:0]           stall_count,
     output reg  [31:0]           retired_count
 );
+    localparam integer IMEM_ADDR_W = (IMEM_DEPTH <= 64) ? 6 : 8;
+    localparam integer L1_ADDR_W   = (L1_DEPTH <= 16) ? 4 : 7;
+
     localparam [3:0] OP_NOP        = 4'h0;
     localparam [3:0] OP_VEC_AND    = 4'h1;
     localparam [3:0] OP_VEC_XOR    = 4'h2;
@@ -65,77 +70,81 @@ module thermo_core #(
     localparam [3:0] OP_VEC_ADD32  = 4'hA;
     localparam [3:0] OP_VEC_ROTL32 = 4'hB;
     localparam [3:0] OP_VEC_ROTR32 = 4'hC;
+    localparam [3:0] OP_VEC_SUB32  = 4'hD;
+    localparam [3:0] OP_MOVI       = 4'hE;
     localparam [3:0] OP_HALT       = 4'hF;
 
     // Architectural memories & register file
-    reg [31:0]           imem   [0:63];
-    reg [DATA_WIDTH-1:0] l1_mem [0:15];
+    reg [31:0]           imem   [0:IMEM_DEPTH-1];
+    reg [DATA_WIDTH-1:0] l1_mem [0:L1_DEPTH-1];
     reg [DATA_WIDTH-1:0] regs   [0:7];
 
     assign dbg_reg_data = regs[dbg_reg_addr];
-    assign dbg_l1_data  = l1_mem[dbg_l1_addr];
+    assign dbg_l1_data  = l1_mem[dbg_l1_addr[L1_ADDR_W-1:0]];
 
-    // Fetch PC (6-bit for 64-entry IMEM)
-    reg [5:0] pc;
+    // Fetch PC (8-bit for up to 256-entry IMEM)
+    reg [7:0] pc;
 
     // IF/ID pipeline registers
     reg        if_id_valid;
-    reg [5:0]  if_id_pc;
+    reg [7:0]  if_id_pc;
     reg [31:0] if_id_instr;
 
     // ID stage decode wires
-    wire [3:0]  id_op  = if_id_instr[31:28];
-    wire [2:0]  id_rd  = if_id_instr[27:25];
-    wire [2:0]  id_rs1 = if_id_instr[24:22];
-    wire [2:0]  id_rs2 = if_id_instr[21:19];
-    wire [2:0]  id_rs3 = if_id_instr[18:16];
-    wire [5:0]  id_imm = if_id_instr[5:0];
-    /* verilator lint_off UNUSEDSIGNAL */
-    wire [9:0]  id_imm_reserved = if_id_instr[15:6];
-    /* verilator lint_on UNUSEDSIGNAL */
+    wire [3:0]  id_op     = if_id_instr[31:28];
+    wire [2:0]  id_rd     = if_id_instr[27:25];
+    wire [2:0]  id_rs1    = if_id_instr[24:22];
+    wire [2:0]  id_rs2    = if_id_instr[21:19];
+    wire [2:0]  id_rs3    = if_id_instr[18:16];
+    wire [15:0] id_imm    = if_id_instr[15:0];
+    wire        id_l1_ind = id_rs3[0];
 
     wire id_writes_reg = (id_op == OP_VEC_AND)    || (id_op == OP_VEC_XOR)    ||
                          (id_op == OP_VEC_OR)     || (id_op == OP_VEC_SLL)    ||
                          (id_op == OP_VEC_SRL)    || (id_op == OP_VEC_BLEND)  ||
-                         (id_op == OP_VEC_ADD32)  || (id_op == OP_VEC_ROTL32) ||
-                         (id_op == OP_VEC_ROTR32) || (id_op == OP_LOAD_L1);
+                         (id_op == OP_VEC_ADD32)  || (id_op == OP_VEC_SUB32)  ||
+                         (id_op == OP_VEC_ROTL32) || (id_op == OP_VEC_ROTR32) ||
+                         (id_op == OP_MOVI)       || (id_op == OP_LOAD_L1);
 
     wire id_uses_rs1 = (id_op == OP_VEC_AND)    || (id_op == OP_VEC_XOR)    ||
                        (id_op == OP_VEC_OR)     || (id_op == OP_VEC_SLL)    ||
                        (id_op == OP_VEC_SRL)    || (id_op == OP_VEC_BLEND)  ||
-                       (id_op == OP_VEC_ADD32)  || (id_op == OP_VEC_ROTL32) ||
-                       (id_op == OP_VEC_ROTR32) || (id_op == OP_STORE_L1)   ||
-                       (id_op == OP_JNZ);
+                       (id_op == OP_VEC_ADD32)  || (id_op == OP_VEC_SUB32)  ||
+                       (id_op == OP_VEC_ROTL32) || (id_op == OP_VEC_ROTR32) ||
+                       ((id_op == OP_LOAD_L1) && id_l1_ind)                 ||
+                       (id_op == OP_STORE_L1)   || (id_op == OP_JNZ);
 
-    wire id_uses_rs2 = (id_op == OP_VEC_AND)   || (id_op == OP_VEC_XOR) ||
-                       (id_op == OP_VEC_OR)    || (id_op == OP_VEC_BLEND) ||
-                       (id_op == OP_VEC_ADD32);
+    wire id_uses_rs2 = (id_op == OP_VEC_AND)    || (id_op == OP_VEC_XOR)    ||
+                       (id_op == OP_VEC_OR)     || (id_op == OP_VEC_BLEND)  ||
+                       (id_op == OP_VEC_ADD32)  || (id_op == OP_VEC_SUB32)  ||
+                       ((id_op == OP_STORE_L1) && id_l1_ind);
 
     wire id_uses_rs3 = (id_op == OP_VEC_BLEND);
 
     // ID/EX pipeline registers
     reg                  id_ex_valid;
-    reg [5:0]            id_ex_pc;
+    reg [7:0]            id_ex_pc;
     reg [3:0]            id_ex_op;
     reg                  id_ex_we;
+    reg                  id_ex_ind;
     reg [2:0]            id_ex_rd;
     reg [2:0]            id_ex_rs1;
     reg [2:0]            id_ex_rs2;
     reg [2:0]            id_ex_rs3;
-    reg [5:0]            id_ex_imm;
+    reg [15:0]           id_ex_imm;
     reg [DATA_WIDTH-1:0] id_ex_v1;
     reg [DATA_WIDTH-1:0] id_ex_v2;
     reg [DATA_WIDTH-1:0] id_ex_v3;
 
     // EX/WB pipeline registers
     reg                  ex_wb_valid;
-    reg [5:0]            ex_wb_pc;
+    reg [7:0]            ex_wb_pc;
     reg [3:0]            ex_wb_op;
     reg                  ex_wb_we;
     reg [2:0]            ex_wb_rd;
     reg [DATA_WIDTH-1:0] ex_wb_res;
     reg                  ex_wb_store;
-    reg [3:0]            ex_wb_l1_addr;
+    reg [6:0]            ex_wb_l1_addr;
     reg [DATA_WIDTH-1:0] ex_wb_l1_val;
     reg                  ex_wb_halt;
 
@@ -178,38 +187,44 @@ module thermo_core #(
     wire [5:0]            ex_shift_amt    = id_ex_imm[5:0];
     wire [4:0]            ex_rot_amt      = id_ex_imm[4:0];
     wire [4:0]            ex_rot_inv      = 5'd0 - ex_rot_amt;
-    wire [3:0]            ex_mem_idx      = id_ex_imm[3:0];
-    wire [DATA_WIDTH-1:0] ex_l1_rdata     = l1_mem[ex_mem_idx];
+    wire                  ex_sub_mode     = (id_ex_op == OP_VEC_SUB32);
+    wire [6:0]            ex_mem_idx      = id_ex_ind
+        ? ((id_ex_op == OP_STORE_L1) ? ex_fwd_v2[6:0] : ex_fwd_v1[6:0])
+        : id_ex_imm[6:0];
+    wire [DATA_WIDTH-1:0] ex_l1_rdata     = l1_mem[ex_mem_idx[L1_ADDR_W-1:0]];
     wire                  branch_taken_ex = id_ex_valid && (id_ex_op == OP_JNZ) && (|ex_fwd_v1);
     wire                  halt_in_ex      = id_ex_valid && (id_ex_op == OP_HALT);
     wire                  flush_front     = branch_taken_ex || halt_in_ex || ex_wb_halt;
 
-    // 32-bit lane SIMD Kogge-Stone parallel-prefix adders + barrel rotators (O(log 32) = 5 logic levels)
-    wire [DATA_WIDTH-1:0] ex_add32_res;
+    // 32-bit lane SIMD Kogge-Stone parallel-prefix add/sub + barrel rotators (O(log 32) = 5 logic levels)
+    wire [DATA_WIDTH-1:0] ex_addsub32_res;
     wire [DATA_WIDTH-1:0] ex_rotl32_res;
     wire [DATA_WIDTH-1:0] ex_rotr32_res;
 
     genvar lane;
     generate
         for (lane = 0; lane < (DATA_WIDTH / 32); lane = lane + 1) begin : gen_lane32
-            wire [31:0] lane_a = ex_fwd_v1[lane*32 + 31 : lane*32];
-            wire [31:0] lane_b = ex_fwd_v2[lane*32 + 31 : lane*32];
+            wire [31:0] lane_a     = ex_fwd_v1[lane*32 + 31 : lane*32];
+            wire [31:0] lane_b     = ex_fwd_v2[lane*32 + 31 : lane*32];
+            wire [31:0] lane_b_eff = ex_sub_mode ? ~lane_b : lane_b;
 
-            // 5-stage Kogge-Stone parallel-prefix adder (mod 2^32) for high-frequency 5nm timing closure
-            wire [31:0] ks_p0 = lane_a ^ lane_b;
-            wire [30:0] ks_g0 = lane_a[30:0] & lane_b[30:0];
+            // 5-stage Kogge-Stone parallel-prefix add/sub (mod 2^32, Yosys SAT-proven across all 2^65 inputs)
+            wire [31:0] ks_p0 = lane_a ^ lane_b_eff;
+            wire [30:0] ks_g0 = lane_a[30:0] & lane_b_eff[30:0];
             wire [30:0] ks_g1 = ks_g0 | (ks_p0[30:0] & {ks_g0[29:0], 1'b0});
-            wire [30:0] ks_p1 = ks_p0[30:0] & {ks_p0[29:0], 1'b0};
+            wire [30:0] ks_p1 = ks_p0[30:0] & {ks_p0[29:0], 1'b1};
             wire [30:0] ks_g2 = ks_g1 | (ks_p1 & {ks_g1[28:0], 2'b0});
-            wire [30:0] ks_p2 = ks_p1 & {ks_p1[28:0], 2'b0};
+            wire [30:0] ks_p2 = ks_p1 & {ks_p1[28:0], 2'b11};
             wire [30:0] ks_g3 = ks_g2 | (ks_p2 & {ks_g2[26:0], 4'b0});
-            wire [30:0] ks_p3 = ks_p2 & {ks_p2[26:0], 4'b0};
+            wire [30:0] ks_p3 = ks_p2 & {ks_p2[26:0], 4'hF};
             wire [30:0] ks_g4 = ks_g3 | (ks_p3 & {ks_g3[22:0], 8'b0});
-            wire [30:0] ks_p4 = ks_p3 & {ks_p3[22:0], 8'b0};
+            wire [30:0] ks_p4 = ks_p3 & {ks_p3[22:0], 8'hFF};
             wire [30:0] ks_g5 = ks_g4 | (ks_p4 & {ks_g4[14:0], 16'b0});
-            assign ex_add32_res[lane*32 + 31 : lane*32] = ks_p0 ^ {ks_g5, 1'b0};
+            wire [30:0] ks_p5 = ks_p4 & {ks_p4[14:0], 16'hFFFF};
+            wire [30:0] ks_carry_hi = ks_g5 | (ks_p5 & {31{ex_sub_mode}});
+            assign ex_addsub32_res[lane*32 + 31 : lane*32] = ks_p0 ^ {ks_carry_hi, ex_sub_mode};
 
-            // 32-bit lane left & right barrel rotators
+            // 32-bit lane left & right barrel rotators (Yosys SAT-proven across all 2^38 inputs)
             assign ex_rotl32_res[lane*32 + 31 : lane*32] =
                 (ex_rot_amt == 5'd0) ? lane_a : ((lane_a << ex_rot_amt) | (lane_a >> ex_rot_inv));
             assign ex_rotr32_res[lane*32 + 31 : lane*32] =
@@ -226,9 +241,11 @@ module thermo_core #(
             OP_VEC_SLL:    ex_alu_res = ex_fwd_v1 << ex_shift_amt;
             OP_VEC_SRL:    ex_alu_res = ex_fwd_v1 >> ex_shift_amt;
             OP_VEC_BLEND:  ex_alu_res = (ex_fwd_v1 & ex_fwd_v3) | (ex_fwd_v2 & ~ex_fwd_v3);
-            OP_VEC_ADD32:  ex_alu_res = ex_add32_res;
+            OP_VEC_ADD32,
+            OP_VEC_SUB32:  ex_alu_res = ex_addsub32_res;
             OP_VEC_ROTL32: ex_alu_res = ex_rotl32_res;
             OP_VEC_ROTR32: ex_alu_res = ex_rotr32_res;
+            OP_MOVI:       ex_alu_res = {{(DATA_WIDTH-16){1'b0}}, id_ex_imm};
             OP_LOAD_L1:    ex_alu_res = ex_l1_rdata;
             default:       ex_alu_res = {DATA_WIDTH{1'b0}};
         endcase
@@ -237,49 +254,50 @@ module thermo_core #(
     integer idx;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            pc             <= 6'd0;
+            pc             <= 8'd0;
             if_id_valid    <= 1'b0;
-            if_id_pc       <= 6'd0;
+            if_id_pc       <= 8'd0;
             if_id_instr    <= 32'd0;
             id_ex_valid    <= 1'b0;
-            id_ex_pc       <= 6'd0;
+            id_ex_pc       <= 8'd0;
             id_ex_op       <= OP_NOP;
             id_ex_we       <= 1'b0;
+            id_ex_ind      <= 1'b0;
             id_ex_rd       <= 3'd0;
             id_ex_rs1      <= 3'd0;
             id_ex_rs2      <= 3'd0;
             id_ex_rs3      <= 3'd0;
-            id_ex_imm      <= 6'd0;
+            id_ex_imm      <= 16'd0;
             id_ex_v1       <= {DATA_WIDTH{1'b0}};
             id_ex_v2       <= {DATA_WIDTH{1'b0}};
             id_ex_v3       <= {DATA_WIDTH{1'b0}};
             ex_wb_valid    <= 1'b0;
-            ex_wb_pc       <= 6'd0;
+            ex_wb_pc       <= 8'd0;
             ex_wb_op       <= OP_NOP;
             ex_wb_we       <= 1'b0;
             ex_wb_rd       <= 3'd0;
             ex_wb_res      <= {DATA_WIDTH{1'b0}};
             ex_wb_store    <= 1'b0;
-            ex_wb_l1_addr  <= 4'd0;
+            ex_wb_l1_addr  <= 7'd0;
             ex_wb_l1_val   <= {DATA_WIDTH{1'b0}};
             ex_wb_halt     <= 1'b0;
             retire_valid   <= 1'b0;
-            retire_pc      <= 6'd0;
+            retire_pc      <= 8'd0;
             retire_op      <= OP_NOP;
             retire_we      <= 1'b0;
             retire_rd      <= 3'd0;
             retire_val     <= {DATA_WIDTH{1'b0}};
             retire_store   <= 1'b0;
-            retire_l1_addr <= 4'd0;
+            retire_l1_addr <= 7'd0;
             retire_l1_val  <= {DATA_WIDTH{1'b0}};
             halted         <= 1'b0;
             cycle_count    <= 32'd0;
             stall_count    <= 32'd0;
             retired_count  <= 32'd0;
-            for (idx = 0; idx < 64; idx = idx + 1) begin
+            for (idx = 0; idx < IMEM_DEPTH; idx = idx + 1) begin
                 imem[idx] <= 32'd0;
             end
-            for (idx = 0; idx < 16; idx = idx + 1) begin
+            for (idx = 0; idx < L1_DEPTH; idx = idx + 1) begin
                 l1_mem[idx] <= {DATA_WIDTH{1'b0}};
             end
             for (idx = 0; idx < 8; idx = idx + 1) begin
@@ -294,10 +312,10 @@ module thermo_core #(
             if (!run_en) begin
                 // Programming/seeding mode prior to execution
                 if (imem_we) begin
-                    imem[imem_waddr] <= imem_wdata;
+                    imem[imem_waddr[IMEM_ADDR_W-1:0]] <= imem_wdata;
                 end
                 if (l1_init_we) begin
-                    l1_mem[l1_init_addr] <= l1_init_wdata;
+                    l1_mem[l1_init_addr[L1_ADDR_W-1:0]] <= l1_init_wdata;
                 end
                 if (reg_init_we) begin
                     regs[reg_init_addr] <= reg_init_wdata;
@@ -345,7 +363,7 @@ module thermo_core #(
                     ex_wb_l1_val  <= ex_fwd_v1;
                     ex_wb_halt    <= (id_ex_op == OP_HALT);
                     if (id_ex_op == OP_STORE_L1) begin
-                        l1_mem[ex_mem_idx] <= ex_fwd_v1;
+                        l1_mem[ex_mem_idx[L1_ADDR_W-1:0]] <= ex_fwd_v1;
                     end
                 end else begin
                     ex_wb_valid <= 1'b0;
@@ -363,6 +381,7 @@ module thermo_core #(
                     id_ex_pc    <= if_id_pc;
                     id_ex_op    <= id_op;
                     id_ex_we    <= id_writes_reg;
+                    id_ex_ind   <= id_l1_ind;
                     id_ex_rd    <= id_rd;
                     id_ex_rs1   <= id_rs1;
                     id_ex_rs2   <= id_rs2;
@@ -378,15 +397,15 @@ module thermo_core #(
 
                 // --- Stage 1: IF -> ID ---
                 if (branch_taken_ex) begin
-                    pc          <= id_ex_imm[5:0];
+                    pc          <= id_ex_imm[7:0];
                     if_id_valid <= 1'b0;
                 end else if (halt_in_ex || ex_wb_halt) begin
                     if_id_valid <= 1'b0;
                 end else if (!stall_id) begin
                     if_id_valid <= 1'b1;
                     if_id_pc    <= pc;
-                    if_id_instr <= imem[pc];
-                    pc          <= pc + 6'd1;
+                    if_id_instr <= imem[pc[IMEM_ADDR_W-1:0]];
+                    pc          <= pc + 8'd1;
                 end
             end
         end

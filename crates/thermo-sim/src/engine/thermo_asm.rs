@@ -13,8 +13,8 @@
 //! - Labels: `loop:` (on its own line or before an instruction)
 //! - Registers: `r0`..`r7` or `zmm0`..`zmm7` (case-insensitive)
 //! - Instructions: `NOP`, `VEC_AND`, `VEC_XOR`, `VEC_OR`, `VEC_SLL`, `VEC_SRL`, `VEC_FMA`,
-//!   `VEC_BLEND`, `VEC_ADD32`, `VEC_ROTL32`, `VEC_ROTR32`, `LOAD_L1`, `LOAD_L2`, `LOAD_L3`,
-//!   `STORE_L1`, `JNZ`, `HALT`
+//!   `VEC_BLEND`, `VEC_ADD32`, `VEC_SUB32`, `VEC_ROTL32`, `VEC_ROTR32`, `MOVI`, `LOAD_L1`,
+//!   `LOAD_L1_IND`, `LOAD_L2`, `LOAD_L3`, `STORE_L1`, `STORE_L1_IND`, `JNZ`, `HALT`
 
 use crate::engine::clock_stepper::ClockCycleEngine;
 use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
@@ -194,6 +194,18 @@ fn format_opcode(op: &ThermoOpcode) -> String {
             src_reg,
             rot_bits,
         } => format!("VEC_ROTR32 r{}, r{}, {}", dest_reg, src_reg, rot_bits),
+        ThermoOpcode::VecSub32 {
+            dest_reg,
+            src1_reg,
+            src2_reg,
+        } => format!("VEC_SUB32 r{}, r{}, r{}", dest_reg, src1_reg, src2_reg),
+        ThermoOpcode::Movi { dest_reg, imm16 } => format!("MOVI r{}, 0x{:04X}", dest_reg, imm16),
+        ThermoOpcode::LoadL1Ind { dest_reg, addr_reg } => {
+            format!("LOAD_L1_IND r{}, r{}", dest_reg, addr_reg)
+        }
+        ThermoOpcode::StoreL1Ind { src_reg, addr_reg } => {
+            format!("STORE_L1_IND r{}, r{}", src_reg, addr_reg)
+        }
         ThermoOpcode::LoadL1 {
             dest_reg,
             cache_line_idx,
@@ -342,11 +354,11 @@ pub fn parse_thermo_assembly(source: &str) -> Result<AssembledThermoProgram, The
                         });
                     }
                     let line_idx = parse_usize_literal(ops[0], line_no)?;
-                    if line_idx >= 16 {
+                    if line_idx >= 128 {
                         return Err(ThermoAsmError {
                             line: line_no,
                             message: format!(
-                                ".l1 index {} out of range (must be 0..=15)",
+                                ".l1 index {} out of range (must be 0..=127)",
                                 line_idx
                             ),
                         });
@@ -584,6 +596,62 @@ pub fn parse_thermo_assembly(source: &str) -> Result<AssembledThermoProgram, The
                     dest_reg: parse_register(ops[0], line_no)?,
                     src_reg: parse_register(ops[1], line_no)?,
                     rot_bits: parse_usize_literal(ops[2], line_no)?,
+                }
+            }
+            "VEC_SUB32" | "SUB32" => {
+                if ops.len() != 3 {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "VEC_SUB32 expects 3 operands: rd, rs1, rs2".to_string(),
+                    });
+                }
+                ThermoOpcode::VecSub32 {
+                    dest_reg: parse_register(ops[0], line_no)?,
+                    src1_reg: parse_register(ops[1], line_no)?,
+                    src2_reg: parse_register(ops[2], line_no)?,
+                }
+            }
+            "MOVI" => {
+                if ops.len() != 2 {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "MOVI expects 2 operands: rd, imm16".to_string(),
+                    });
+                }
+                let raw = parse_u64_literal(ops[1], line_no)?;
+                if raw > 0xFFFF {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: format!("MOVI immediate {} exceeds 16-bit range (0..=65535)", raw),
+                    });
+                }
+                ThermoOpcode::Movi {
+                    dest_reg: parse_register(ops[0], line_no)?,
+                    imm16: raw as u16,
+                }
+            }
+            "LOAD_L1_IND" | "LD_IND" => {
+                if ops.len() != 2 {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "LOAD_L1_IND expects 2 operands: rd, r_addr".to_string(),
+                    });
+                }
+                ThermoOpcode::LoadL1Ind {
+                    dest_reg: parse_register(ops[0], line_no)?,
+                    addr_reg: parse_register(ops[1], line_no)?,
+                }
+            }
+            "STORE_L1_IND" | "ST_IND" => {
+                if ops.len() != 2 {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "STORE_L1_IND expects 2 operands: rs, r_addr".to_string(),
+                    });
+                }
+                ThermoOpcode::StoreL1Ind {
+                    src_reg: parse_register(ops[0], line_no)?,
+                    addr_reg: parse_register(ops[1], line_no)?,
                 }
             }
             "LOAD_L1" => {

@@ -177,6 +177,8 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             use thermo_formal::formal::thermo_core_rtl::emit_thermo_core_verilog;
             use thermo_formal::formal::yosys_sat::{
                 emit_golden_spec_verilog, emit_reversible_alu_involution_miter,
+                emit_thermo_core_forwarding_sat_verilog, emit_thermo_core_kogge_stone_sat_verilog,
+                emit_thermo_core_rot32_sat_verilog,
             };
 
             fs::create_dir_all("artifacts/foundry/sat")?;
@@ -222,6 +224,27 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "[+] Exported 2^1536 Toffoli involution SAT miter to {}",
                 miter_path
             );
+
+            for (fname, content) in [
+                (
+                    "artifacts/foundry/sat/thermo_core_kogge_stone_addsub32.v",
+                    emit_thermo_core_kogge_stone_sat_verilog(),
+                ),
+                (
+                    "artifacts/foundry/sat/thermo_core_rot32.v",
+                    emit_thermo_core_rot32_sat_verilog(),
+                ),
+                (
+                    "artifacts/foundry/sat/thermo_core_forwarding_unit.v",
+                    emit_thermo_core_forwarding_sat_verilog(),
+                ),
+            ] {
+                fs::write(fname, content)?;
+                println!(
+                    "[+] Exported ThermoCore CPU Yosys SAT proof module to {}",
+                    fname
+                );
+            }
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");
