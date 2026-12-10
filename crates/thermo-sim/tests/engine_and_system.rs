@@ -848,6 +848,10 @@ fn test_host_telemetry_probe_and_sim_to_real_calibration_suite() {
         assert!(q1 >= q0);
         assert!(!probe.rapl_available);
     }
+    #[cfg(not(windows))]
+    {
+        assert!(read_windows_qpc().is_none());
+    }
 
     // Verify RAPL wraparound arithmetic
     let wrap_j = rapl_delta_joules(

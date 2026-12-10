@@ -115,10 +115,10 @@ jobs:
             cert="artifacts/foundry/${base}_genesis_cert.json"
             expected_dff="$(jq -r '.expected_dff_bits' "$cert")"
             echo "Synthesizing $rtl with Yosys (expected DFF bits = $expected_dff)..."
-            stat_out="$(yosys -q -p "read_verilog $rtl; synth; stat")"
-            echo "$stat_out"
-            actual_dff="$(echo "$stat_out" | awk '/DFF/ { sum += $2 } END { print sum + 0 }')"
-            total_cells="$(echo "$stat_out" | awk '/Number of cells:/ { print $4 }')"
+            yosys -q -p "read_verilog $rtl; synth; tee -q -o /tmp/yosys_stat.txt stat"
+            cat /tmp/yosys_stat.txt
+            actual_dff="$(awk '/DFF/ { sum += $2 } END { print sum + 0 }' /tmp/yosys_stat.txt)"
+            total_cells="$(awk '/Number of cells:/ { print $4 }' /tmp/yosys_stat.txt | tail -n 1)"
             echo "  -> Yosys synthesized: total_cells=$total_cells, dff_cells=$actual_dff (expected=$expected_dff)"
             if [ "$actual_dff" -ne "$expected_dff" ]; then
               echo "FAIL: Yosys DFF count ($actual_dff) != expected_dff_bits ($expected_dff) for $base"
