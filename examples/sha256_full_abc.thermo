@@ -1,0 +1,276 @@
+; FIPS 180-4 — Full 64-Round SHA-256 Hash of "abc"
+; Executes the complete SHA-256 message schedule expansion (rolling 16-word W[0..15] ring buffer)
+; and all 64 compression rounds using 32-bit lane SIMD (VEC_ADD32, VEC_SUB32, VEC_ROTR32, VEC_BLEND)
+; and register-indirect L1 SRAM addressing (LOAD_L1_IND, STORE_L1_IND).
+;
+; Memory Map (L1[0..103]):
+;   L1[0..63]  = FIPS 180-4 round constants K[0..63]
+;   L1[64..79] = Rolling 16-word message schedule W[0..15] (seeded with padded "abc" block)
+;   L1[80..87] = Initial hash H0..H7 -> overwritten with final 256-bit SHA-256 digest!
+;   L1[88..95] = Working state [a, b, c, d, e, f, g, h]
+;   L1[96]     = Current round index t (0..63)
+;   L1[97]     = Scratch temp1
+;   L1[98]     = Scratch temp2
+;   L1[99]     = Current W[t]
+;   L1[100]    = Scratch W_m16 + s0 + W_m7
+;
+; Expected exact FIPS 180-4 SHA-256("abc") digest in L1[80..87]:
+;   ba7816bf 8f01cfea 414140de 5dae2223 b00361a3 96177a9c b410ff61 f20015ad
+
+.name "FIPS 180-4 Full 64-Round SHA-256 (abc)"
+
+; FIPS 180-4 SHA-256 round constants K[0..63]
+.l1 0  0x428A2F98
+.l1 1  0x71374491
+.l1 2  0xB5C0FBCF
+.l1 3  0xE9B5DBA5
+.l1 4  0x3956C25B
+.l1 5  0x59F111F1
+.l1 6  0x923F82A4
+.l1 7  0xAB1C5ED5
+.l1 8  0xD807AA98
+.l1 9  0x12835B01
+.l1 10 0x243185BE
+.l1 11 0x550C7DC3
+.l1 12 0x72BE5D74
+.l1 13 0x80DEB1FE
+.l1 14 0x9BDC06A7
+.l1 15 0xC19BF174
+.l1 16 0xE49B69C1
+.l1 17 0xEFBE4786
+.l1 18 0x0FC19DC6
+.l1 19 0x240CA1CC
+.l1 20 0x2DE92C6F
+.l1 21 0x4A7484AA
+.l1 22 0x5CB0A9DC
+.l1 23 0x76F988DA
+.l1 24 0x983E5152
+.l1 25 0xA831C66D
+.l1 26 0xB00327C8
+.l1 27 0xBF597FC7
+.l1 28 0xC6E00BF3
+.l1 29 0xD5A79147
+.l1 30 0x06CA6351
+.l1 31 0x14292967
+.l1 32 0x27B70A85
+.l1 33 0x2E1B2138
+.l1 34 0x4D2C6DFC
+.l1 35 0x53380D13
+.l1 36 0x650A7354
+.l1 37 0x766A0ABB
+.l1 38 0x81C2C92E
+.l1 39 0x92722C85
+.l1 40 0xA2BFE8A1
+.l1 41 0xA81A664B
+.l1 42 0xC24B8B70
+.l1 43 0xC76C51A3
+.l1 44 0xD192E819
+.l1 45 0xD6990624
+.l1 46 0xF40E3585
+.l1 47 0x106AA070
+.l1 48 0x19A4C116
+.l1 49 0x1E376C08
+.l1 50 0x2748774C
+.l1 51 0x34B0BCB5
+.l1 52 0x391C0CB3
+.l1 53 0x4ED8AA4A
+.l1 54 0x5B9CCA4F
+.l1 55 0x682E6FF3
+.l1 56 0x748F82EE
+.l1 57 0x78A5636F
+.l1 58 0x84C87814
+.l1 59 0x8CC70208
+.l1 60 0x90BEFFFA
+.l1 61 0xA4506CEB
+.l1 62 0xBEF9A3F7
+.l1 63 0xC67178F2
+
+; Padded 512-bit message block for "abc" (length = 24 bits = 0x18)
+.l1 64 0x61626380
+.l1 65 0x00000000
+.l1 66 0x00000000
+.l1 67 0x00000000
+.l1 68 0x00000000
+.l1 69 0x00000000
+.l1 70 0x00000000
+.l1 71 0x00000000
+.l1 72 0x00000000
+.l1 73 0x00000000
+.l1 74 0x00000000
+.l1 75 0x00000000
+.l1 76 0x00000000
+.l1 77 0x00000000
+.l1 78 0x00000000
+.l1 79 0x00000018
+
+; Initial hash values H0..H7 in L1[80..87]
+.l1 80 0x6A09E667
+.l1 81 0xBB67AE85
+.l1 82 0x3C6EF372
+.l1 83 0xA54FF53A
+.l1 84 0x510E527F
+.l1 85 0x9B05688C
+.l1 86 0x1F83D9AB
+.l1 87 0x5BE0CD19
+
+; Working registers [a..h] initialized to H0..H7 in L1[88..95]
+.l1 88 0x6A09E667
+.l1 89 0xBB67AE85
+.l1 90 0x3C6EF372
+.l1 91 0xA54FF53A
+.l1 92 0x510E527F
+.l1 93 0x9B05688C
+.l1 94 0x1F83D9AB
+.l1 95 0x5BE0CD19
+
+; Round counter t = 0
+.l1 96 0x00000000
+
+round_loop:
+    ; Load t = L1[96]; if t >= 16 (t >> 4 != 0), expand rolling W[t & 15]
+    LOAD_L1      r0, 96
+    VEC_SRL      r1, r0, 4
+    JNZ          r1, expand_w
+
+    ; Rounds 0..15: fetch W[t] directly from L1[64 + t]
+    MOVI         r2, 64
+    VEC_ADD32    r2, r2, r0
+    LOAD_L1_IND  r3, r2
+    STORE_L1     r3, 99
+    MOVI         r7, 1
+    JNZ          r7, compress_round
+
+expand_w:
+    ; Rounds 16..63: rolling 16-word schedule update at slot = t & 15
+    ;   s0 = ROTR32(W[t-15], 7) ^ ROTR32(W[t-15], 18) ^ (W[t-15] >> 3)
+    ;   s1 = ROTR32(W[t-2], 17) ^ ROTR32(W[t-2], 19)  ^ (W[t-2] >> 10)
+    ;   W[t & 15] = W[t-16] + s0 + W[t-7] + s1  (mod 2^32)
+    MOVI         r6, 15
+    MOVI         r7, 64
+
+    ; r1 = W[t-16] = L1[64 + (t & 15)]
+    VEC_AND      r2, r0, r6
+    VEC_ADD32    r2, r2, r7
+    LOAD_L1_IND  r1, r2
+
+    ; r3 = W[t-15] = L1[64 + ((t + 1) & 15)] -> compute s0
+    MOVI         r4, 1
+    VEC_ADD32    r2, r0, r4
+    VEC_AND      r2, r2, r6
+    VEC_ADD32    r2, r2, r7
+    LOAD_L1_IND  r3, r2
+    VEC_ROTR32   r4, r3, 7
+    VEC_ROTR32   r5, r3, 18
+    VEC_SRL      r3, r3, 3
+    VEC_XOR      r4, r4, r5
+    VEC_XOR      r4, r4, r3
+    VEC_ADD32    r1, r1, r4
+
+    ; Add W[t-7] = L1[64 + ((t + 9) & 15)]
+    MOVI         r4, 9
+    VEC_ADD32    r2, r0, r4
+    VEC_AND      r2, r2, r6
+    VEC_ADD32    r2, r2, r7
+    LOAD_L1_IND  r3, r2
+    VEC_ADD32    r1, r1, r3
+    STORE_L1     r1, 100
+
+    ; r3 = W[t-2] = L1[64 + ((t + 14) & 15)] -> compute s1
+    MOVI         r4, 14
+    VEC_ADD32    r2, r0, r4
+    VEC_AND      r2, r2, r6
+    VEC_ADD32    r2, r2, r7
+    LOAD_L1_IND  r3, r2
+    VEC_ROTR32   r4, r3, 17
+    VEC_ROTR32   r5, r3, 19
+    VEC_SRL      r3, r3, 10
+    VEC_XOR      r4, r4, r5
+    VEC_XOR      r4, r4, r3
+
+    ; W_new = L1[100] + s1 -> store to L1[64 + (t & 15)] and L1[99]
+    LOAD_L1      r1, 100
+    VEC_ADD32    r1, r1, r4
+    VEC_AND      r2, r0, r6
+    VEC_ADD32    r2, r2, r7
+    STORE_L1_IND r1, r2
+    STORE_L1     r1, 99
+
+compress_round:
+    ; --- S1 = Sigma1(e) and Ch(e, f, g) ---
+    LOAD_L1      r0, 92
+    LOAD_L1      r1, 93
+    LOAD_L1      r2, 94
+    VEC_ROTR32   r3, r0, 6
+    VEC_ROTR32   r4, r0, 11
+    VEC_ROTR32   r5, r0, 25
+    VEC_XOR      r3, r3, r4
+    VEC_XOR      r3, r3, r5
+    VEC_BLEND    r4, r1, r2, r0
+
+    ; --- temp1 = h + S1 + Ch + K[t] + W[t] ---
+    LOAD_L1      r5, 95
+    LOAD_L1      r6, 96
+    LOAD_L1_IND  r6, r6
+    LOAD_L1      r7, 99
+    VEC_ADD32    r5, r5, r3
+    VEC_ADD32    r5, r5, r4
+    VEC_ADD32    r5, r5, r6
+    VEC_ADD32    r5, r5, r7
+    STORE_L1     r5, 97
+
+    ; --- S0 = Sigma0(a), Maj(a, b, c), temp2 = S0 + Maj ---
+    LOAD_L1      r0, 88
+    LOAD_L1      r1, 89
+    LOAD_L1      r2, 90
+    VEC_ROTR32   r3, r0, 2
+    VEC_ROTR32   r4, r0, 13
+    VEC_ROTR32   r6, r0, 22
+    VEC_XOR      r3, r3, r4
+    VEC_XOR      r3, r3, r6
+    VEC_XOR      r4, r0, r2
+    VEC_BLEND    r6, r1, r0, r4
+    VEC_ADD32    r6, r3, r6
+    STORE_L1     r6, 98
+
+    ; --- Shift working state: h=g, g=f, f=e, e=d+temp1, d=c, c=b, b=a, a=temp1+temp2 ---
+    LOAD_L1      r7, 94
+    STORE_L1     r7, 95
+    LOAD_L1      r7, 93
+    STORE_L1     r7, 94
+    LOAD_L1      r7, 92
+    STORE_L1     r7, 93
+    LOAD_L1      r7, 91
+    VEC_ADD32    r7, r7, r5
+    STORE_L1     r7, 92
+    STORE_L1     r2, 91
+    STORE_L1     r1, 90
+    STORE_L1     r0, 89
+    VEC_ADD32    r0, r5, r6
+    STORE_L1     r0, 88
+
+    ; --- Advance round counter t = t + 1; loop while t != 64 ---
+    LOAD_L1      r0, 96
+    MOVI         r1, 1
+    VEC_ADD32    r0, r0, r1
+    STORE_L1     r0, 96
+    MOVI         r2, 64
+    VEC_SUB32    r2, r2, r0
+    JNZ          r2, round_loop
+
+    ; --- Final digest accumulation: H[i] += working[i] for i = 0..7 ---
+    MOVI         r4, 80
+    MOVI         r5, 8
+    MOVI         r6, 1
+    MOVI         r7, 8
+
+final_add_loop:
+    LOAD_L1_IND  r0, r4
+    VEC_ADD32    r1, r4, r5
+    LOAD_L1_IND  r2, r1
+    VEC_ADD32    r0, r0, r2
+    STORE_L1_IND r0, r4
+    VEC_ADD32    r4, r4, r6
+    VEC_SUB32    r7, r7, r6
+    JNZ          r7, final_add_loop
+
+    HALT

@@ -395,4 +395,76 @@ impl VpAlu512 {
         out_zmm.write_bits(out_bits, energy_unit)?;
         Ok((out_zmm, energy_unit, power_unit))
     }
+
+    /// Execute 512-bit 16x32-bit Packed Wrapping Subtraction (VPSUBD / VEC_SUB32)
+    /// Evaluates 16 independent 32-bit two's-complement lanes (a + ~b + 1 mod 2^32).
+    pub fn execute_vpsub32(
+        &self,
+        zmm_a: &ZmmRegister512,
+        zmm_b: &ZmmRegister512,
+        v_dd: Volts,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        let mut total_energy = 0.0;
+        let pulse_width = Seconds(1.0 / f_clock.0);
+
+        for lane in 0..16 {
+            let base = lane * 32;
+            let mut a_word = 0u32;
+            let mut b_word = 0u32;
+            for b in 0..32 {
+                if zmm_a.bits[base + b] {
+                    a_word |= 1u32 << b;
+                }
+                if zmm_b.bits[base + b] {
+                    b_word |= 1u32 << b;
+                }
+            }
+            let diff = a_word.wrapping_sub(b_word);
+            let borrow_toggles = (a_word ^ b_word ^ diff).count_ones() as usize;
+            for b in 0..32 {
+                out_bits[base + b] = ((diff >> b) & 1) == 1;
+            }
+            let (_, e_nand) = self.nand2_array[base].evaluate(
+                zmm_a.bits[base],
+                !zmm_b.bits[base],
+                v_dd,
+                1,
+                pulse_width,
+            )?;
+            let (_, e_inv) =
+                self.inverter_array[base].evaluate(out_bits[base], v_dd, 1, pulse_width)?;
+            total_energy += (e_nand.0 + e_inv.0) * (32.0 + 1.5 * (borrow_toggles as f64));
+        }
+
+        let energy_unit = Joules(total_energy);
+        let power_unit = Watts(total_energy * f_clock.0);
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(zmm_a.temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+        Ok((out_zmm, energy_unit, power_unit))
+    }
+
+    /// Execute 16-bit Zero-Extended Immediate Load into lane 0 (`MOVI rd, imm16`)
+    pub fn execute_movi(
+        &self,
+        imm16: u16,
+        temp: crate::types::units::Kelvin,
+        f_clock: Hertz,
+    ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
+        let mut out_bits = [false; 512];
+        for (b, slot) in out_bits.iter_mut().take(16).enumerate() {
+            *slot = ((imm16 >> b) & 1) == 1;
+        }
+        let ones = imm16.count_ones().max(1) as f64;
+        let energy_unit = Joules(2.5e-14 * ones);
+        let power_unit = Watts(energy_unit.0 * f_clock.0);
+        self.verify_thermal_budget(power_unit)?;
+
+        let mut out_zmm = ZmmRegister512::new(temp);
+        out_zmm.write_bits(out_bits, energy_unit)?;
+        Ok((out_zmm, energy_unit, power_unit))
+    }
 }
