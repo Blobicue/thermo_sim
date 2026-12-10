@@ -1,0 +1,342 @@
+//! `thermo layout` — 2D Physical Silicon Placement, 5nm BEOL Elmore Wire-RC,
+//! Legalization & 16x16 2D Thermal Solver CLI
+//!
+//! Usage:
+//!   thermo layout [--design thermo_core|mesi_soc|wddl_aes]
+//!                 [--netlist <yosys_synth.v>]
+//!                 [--compare]
+//!                 [--thermal-weight <0.05..0.95>]
+//!                 [--ambient-k <K>]
+//!                 [--export-def <out.def>]
+//!                 [--export-svg <out.svg>]
+//!                 [--json]
+
+use std::error::Error;
+use std::fs;
+use std::path::PathBuf;
+use thermo_sim::json_util::escape_json_string;
+use thermo_sim::physical_layout::{
+    BuiltinLayoutDesign, LayoutComparisonReport, LayoutReport, PlacementObjective,
+    build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware, export_layout_def,
+    export_layout_svg, parse_yosys_gate_netlist, place_and_analyze_layout,
+};
+
+fn print_help() {
+    println!("thermo layout — 5nm 2D Physical Silicon Placement, BEOL Wire-RC & 2D Thermal Solver");
+    println!();
+    println!("USAGE:");
+    println!("  thermo layout [OPTIONS]");
+    println!();
+    println!("OPTIONS:");
+    println!(
+        "  --design <name>          Built-in 5nm design: thermo_core (default), mesi_soc, wddl_aes"
+    );
+    println!(
+        "  --netlist <file.v>       Parse a real Yosys-synthesized 5nm structural Verilog netlist"
+    );
+    println!(
+        "  --compare                Run head-to-head A/B: Wirelength-Only (HPWL) vs. Thermal-Aware"
+    );
+    println!(
+        "  --thermal-weight <w>     Thermal weight in [0.05..0.95] for Thermal-Aware mode (default 0.65)"
+    );
+    println!("  --ambient-k <K>          Ambient heat-sink temperature in Kelvin (default 300.15)");
+    println!(
+        "  --export-def <file.def>  Export legalized placement in IEEE/OpenROAD DEF 5.8 format"
+    );
+    println!(
+        "  --export-svg <file.svg>  Export standalone 2D silicon die & thermal heatmap SVG render"
+    );
+    println!("  --json                   Emit machine-readable JSON summary");
+    println!("  -h, --help               Show this help");
+}
+
+fn print_single_report(r: &LayoutReport) {
+    println!(
+        "  Design           : {} ({})",
+        r.design_name, r.source_label
+    );
+    println!("  Objective        : {}", r.objective_label);
+    println!(
+        "  Die & Rows       : {:.2} um x {:.2} um ({} rows @ {:.2} um) | Utilization: {:.1}%",
+        r.die_width_um, r.die_height_um, r.row_count, r.row_height_um, r.die_utilization_pct
+    );
+    println!(
+        "  Cells / Nets     : {} raw gates -> {} placed cells | {} signal nets",
+        r.raw_gate_count, r.placed_cell_count, r.net_count
+    );
+    println!(
+        "  Legalization DRC : {} overlaps | {} out-of-bounds [{}]",
+        r.overlap_count,
+        r.out_of_bounds_count,
+        if r.overlap_count == 0 && r.out_of_bounds_count == 0 {
+            "PASS"
+        } else {
+            "FAIL"
+        }
+    );
+    println!(
+        "  Wirelength (HPWL): {:.2} um total (max net {:.2} um) | C_wire = {:.2} fF | E_wire = {:.4} pJ/cyc",
+        r.total_hpwl_um, r.max_net_hpwl_um, r.total_wire_cap_ff, r.total_wire_energy_pj_per_cycle
+    );
+    println!(
+        "  Post-Layout STA  : Gate {:.2} ps + Elmore WireRC {:.2} ps = {:.2} ps | Fmax {:.2} -> {:.2} GHz (-{:.1}% wire derate)",
+        r.pre_layout_gate_delay_ps,
+        r.critical_wire_elmore_ps,
+        r.post_layout_total_delay_ps,
+        r.pre_layout_fmax_ghz,
+        r.post_layout_fmax_ghz,
+        r.wire_delay_derating_pct
+    );
+    println!(
+        "  2D Silicon Temp  : Peak {:.2} K ({:.2} C) | Avg {:.2} K | Gradient {:.2} K (Ambient {:.2} K)",
+        r.peak_temp_k,
+        r.peak_temp_k - 273.15,
+        r.avg_temp_k,
+        r.thermal_gradient_k,
+        r.ambient_temp_k
+    );
+}
+
+fn serialize_report_json(r: &LayoutReport) -> String {
+    format!(
+        "{{\"design_name\":\"{}\",\"objective\":\"{}\",\"die_width_um\":{:.3},\"die_height_um\":{:.3},\"row_count\":{},\"raw_gate_count\":{},\"placed_cell_count\":{},\"net_count\":{},\"die_utilization_pct\":{:.2},\"overlap_count\":{},\"out_of_bounds_count\":{},\"total_hpwl_um\":{:.3},\"total_wire_cap_ff\":{:.3},\"total_wire_energy_pj_per_cycle\":{:.5},\"pre_layout_gate_delay_ps\":{:.3},\"critical_wire_elmore_ps\":{:.3},\"post_layout_total_delay_ps\":{:.3},\"pre_layout_fmax_ghz\":{:.3},\"post_layout_fmax_ghz\":{:.3},\"wire_delay_derating_pct\":{:.2},\"peak_temp_k\":{:.3},\"avg_temp_k\":{:.3},\"thermal_gradient_k\":{:.3}}}",
+        escape_json_string(&r.design_name),
+        escape_json_string(&r.objective_label),
+        r.die_width_um,
+        r.die_height_um,
+        r.row_count,
+        r.raw_gate_count,
+        r.placed_cell_count,
+        r.net_count,
+        r.die_utilization_pct,
+        r.overlap_count,
+        r.out_of_bounds_count,
+        r.total_hpwl_um,
+        r.total_wire_cap_ff,
+        r.total_wire_energy_pj_per_cycle,
+        r.pre_layout_gate_delay_ps,
+        r.critical_wire_elmore_ps,
+        r.post_layout_total_delay_ps,
+        r.pre_layout_fmax_ghz,
+        r.post_layout_fmax_ghz,
+        r.wire_delay_derating_pct,
+        r.peak_temp_k,
+        r.avg_temp_k,
+        r.thermal_gradient_k
+    )
+}
+
+fn print_comparison(cmp: &LayoutComparisonReport) {
+    println!("================================================================================");
+    println!(" THERMO_SIM v1.0.0 — 5nm 2D PHYSICAL SILICON LAYOUT & WIRE-RC A/B REPORT");
+    println!("================================================================================");
+    println!("--- [A] Wirelength-Only (HPWL) Placement ---");
+    print_single_report(&cmp.hpwl_only);
+    println!();
+    println!("--- [B] Thermal-Aware (HPWL + 16x16 2D Silicon Grid) Placement ---");
+    print_single_report(&cmp.thermal_aware);
+    println!();
+    println!("--- Honest Head-to-Head Physical Trade-Off Delta (B vs A) ---");
+    println!(
+        "  Peak Hotspot Reduction     : {:+.2} K ({:.2} K -> {:.2} K)",
+        cmp.peak_temp_reduction_k, cmp.hpwl_only.peak_temp_k, cmp.thermal_aware.peak_temp_k
+    );
+    println!(
+        "  Thermal Gradient Reduction : {:+.2} K ({:.2} K -> {:.2} K)",
+        cmp.thermal_gradient_reduction_k,
+        cmp.hpwl_only.thermal_gradient_k,
+        cmp.thermal_aware.thermal_gradient_k
+    );
+    println!(
+        "  Manhattan HPWL Delta       : {:+.2}% ({:.2} -> {:.2} um)",
+        cmp.hpwl_delta_pct, cmp.hpwl_only.total_hpwl_um, cmp.thermal_aware.total_hpwl_um
+    );
+    println!(
+        "  BEOL Wire Energy Delta     : {:+.2}% ({:.4} -> {:.4} pJ/cyc)",
+        cmp.wire_energy_delta_pct,
+        cmp.hpwl_only.total_wire_energy_pj_per_cycle,
+        cmp.thermal_aware.total_wire_energy_pj_per_cycle
+    );
+    println!(
+        "  Post-Layout Fmax Delta     : {:+.2} GHz ({:.2} -> {:.2} GHz)",
+        cmp.post_layout_fmax_delta_ghz,
+        cmp.hpwl_only.post_layout_fmax_ghz,
+        cmp.thermal_aware.post_layout_fmax_ghz
+    );
+    println!(
+        "  Legalization Zero-Overlap  : {}",
+        if cmp.both_legal_zero_overlaps {
+            "PASS (0 overlaps, 0 out-of-bounds on both)"
+        } else {
+            "FAIL"
+        }
+    );
+    println!("================================================================================");
+}
+
+pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let mut design = BuiltinLayoutDesign::ThermoCorePipeline;
+    let mut netlist_path: Option<PathBuf> = None;
+    let mut compare = false;
+    let mut thermal_weight = 0.65f64;
+    let mut ambient_k = 300.15f64;
+    let mut export_def_path: Option<PathBuf> = None;
+    let mut export_svg_path: Option<PathBuf> = None;
+    let mut json_mode = false;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-h" | "--help" => {
+                print_help();
+                return Ok(());
+            }
+            "--design" => {
+                i += 1;
+                let s = args.get(i).ok_or("--design requires a value")?;
+                design = BuiltinLayoutDesign::parse_slug(s).ok_or_else(|| {
+                    format!(
+                        "Unknown design '{}'. Choose thermo_core, mesi_soc, or wddl_aes.",
+                        s
+                    )
+                })?;
+            }
+            "--netlist" => {
+                i += 1;
+                let s = args.get(i).ok_or("--netlist requires a path")?;
+                netlist_path = Some(PathBuf::from(s));
+            }
+            "--compare" => compare = true,
+            "--thermal-weight" => {
+                i += 1;
+                let s = args.get(i).ok_or("--thermal-weight requires a float")?;
+                thermal_weight = s.parse::<f64>()?.clamp(0.05, 0.95);
+            }
+            "--ambient-k" => {
+                i += 1;
+                let s = args.get(i).ok_or("--ambient-k requires a float")?;
+                ambient_k = s.parse::<f64>()?.clamp(250.0, 350.0);
+            }
+            "--export-def" => {
+                i += 1;
+                let s = args.get(i).ok_or("--export-def requires an output path")?;
+                export_def_path = Some(PathBuf::from(s));
+            }
+            "--export-svg" => {
+                i += 1;
+                let s = args.get(i).ok_or("--export-svg requires an output path")?;
+                export_svg_path = Some(PathBuf::from(s));
+            }
+            "--json" => json_mode = true,
+            other => {
+                return Err(
+                    format!("Unknown argument '{}'. Try `thermo layout --help`.", other).into(),
+                );
+            }
+        }
+        i += 1;
+    }
+
+    let netlist = if let Some(path) = &netlist_path {
+        let src = fs::read_to_string(path)?;
+        parse_yosys_gate_netlist(&src, ambient_k)
+            .map_err(|e| format!("{}: {}", path.display(), e))?
+    } else {
+        build_builtin_layout_netlist(design, ambient_k)
+    };
+
+    if compare {
+        let cmp = compare_hpwl_vs_thermal_aware(&netlist, thermal_weight);
+        if !cmp.both_legal_zero_overlaps {
+            return Err("Legalization DRC violation detected!".into());
+        }
+        if let Some(p) = &export_def_path {
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(p, export_layout_def(&cmp.thermal_aware))?;
+        }
+        if let Some(p) = &export_svg_path {
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(p, export_layout_svg(&cmp.thermal_aware))?;
+        }
+        if json_mode {
+            println!(
+                "{{\"ok\":true,\"mode\":\"layout_compare\",\"peak_temp_reduction_k\":{:.3},\"thermal_gradient_reduction_k\":{:.3},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.3},\"both_legal_zero_overlaps\":{},\"hpwl_only\":{},\"thermal_aware\":{}}}",
+                cmp.peak_temp_reduction_k,
+                cmp.thermal_gradient_reduction_k,
+                cmp.hpwl_delta_pct,
+                cmp.wire_energy_delta_pct,
+                cmp.post_layout_fmax_delta_ghz,
+                cmp.both_legal_zero_overlaps,
+                serialize_report_json(&cmp.hpwl_only),
+                serialize_report_json(&cmp.thermal_aware)
+            );
+        } else {
+            print_comparison(&cmp);
+            if let Some(p) = &export_def_path {
+                println!("  Exported DEF 5.8 : {}", p.display());
+            }
+            if let Some(p) = &export_svg_path {
+                println!("  Exported Die SVG : {}", p.display());
+            }
+        }
+    } else {
+        let report = place_and_analyze_layout(
+            &netlist,
+            PlacementObjective::ThermalAware { thermal_weight },
+        );
+        if report.overlap_count != 0 || report.out_of_bounds_count != 0 {
+            return Err("Legalization DRC violation detected!".into());
+        }
+        if let Some(p) = &export_def_path {
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(p, export_layout_def(&report))?;
+        }
+        if let Some(p) = &export_svg_path {
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(p, export_layout_svg(&report))?;
+        }
+        if json_mode {
+            println!(
+                "{{\"ok\":true,\"mode\":\"layout\",\"report\":{}}}",
+                serialize_report_json(&report)
+            );
+        } else {
+            println!(
+                "================================================================================"
+            );
+            println!(" THERMO_SIM v1.0.0 — 5nm 2D PHYSICAL SILICON LAYOUT REPORT");
+            println!(
+                "================================================================================"
+            );
+            print_single_report(&report);
+            if let Some(p) = &export_def_path {
+                println!("  Exported DEF 5.8 : {}", p.display());
+            }
+            if let Some(p) = &export_svg_path {
+                println!("  Exported Die SVG : {}", p.display());
+            }
+            println!(
+                "================================================================================"
+            );
+        }
+    }
+
+    Ok(())
+}

@@ -368,6 +368,7 @@
             <button id="modeMesiBtn" class="btn btn-tab" type="button">Hardware MESI SoC</button>
             <button id="modeScaBtn" class="btn btn-tab" type="button">5nm Side-Channel CPA</button>
             <button id="modeCompileBtn" class="btn btn-tab" type="button">High-Level Compiler (.th)</button>
+            <button id="modeLayoutBtn" class="btn btn-tab" type="button">5nm Physical Layout</button>
             <button id="modeSingleBtn" class="btn btn-tab" type="button">Single-Core Editor</button>
           </div>
         </div>
@@ -467,6 +468,38 @@
           <textarea id="thEditor" spellcheck="false" style="width:100%;min-height:285px;resize:vertical;background:var(--bg-input);color:#e2e8f0;border:1px solid var(--border-bright);border-radius:8px;padding:0.7rem 0.8rem;font-size:0.76rem;line-height:1.45;tab-size:4;"></textarea>
           <div class="check-row">
             <label><input id="enableThermoSchedChk" type="checkbox" checked> Enable Thermodynamic DAG Scheduler (Minimize RAW Stalls &amp; Bus Hamming Flips)</label>
+          </div>
+        </div>
+
+        <!-- 5nm Physical Silicon Layout Controls -->
+        <div id="layoutControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            Zero-dep 5nm 2D silicon placer: compares <strong>Wirelength-Only (HPWL)</strong> vs. <strong>Thermal-Aware</strong> placement with Abacus row legalization (0 overlaps, <code class="mono">FormalLean</code> proven), M1&ndash;M4 BEOL Elmore Wire-RC STA, and a 16&times;16 2D Gauss-Seidel silicon thermal solver.
+          </div>
+          <div>
+            <label class="field-label" for="layoutDesignSelect"><span>5nm Silicon Floorplan</span><span class="mono">thermo_cmos5.lib</span></label>
+            <select id="layoutDesignSelect">
+              <option value="thermo_core">ThermoCore 5nm 4-Stage Pipeline + Kogge-Stone ALU (41 blocks)</option>
+              <option value="mesi_soc">Dual-Core MESI Coherent 5nm SoC + Shared L2 (34 blocks)</option>
+              <option value="wddl_aes">WDDL Dual-Rail AES-128 S-Box 5nm Shield (35 blocks)</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="layoutViewSelect"><span>Inspected Die View</span><span class="mono">A/B live</span></label>
+              <select id="layoutViewSelect">
+                <option value="1">Thermal-Aware (Spreads Hotspots)</option>
+                <option value="0">Wirelength-Only (Min HPWL)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="layoutWeightSlider"><span>Thermal Weight</span><span id="layoutWeightVal" class="mono">0.65</span></label>
+              <input id="layoutWeightSlider" type="range" min="0.15" max="0.90" step="0.05" value="0.65">
+            </div>
+          </div>
+          <div class="check-row">
+            <label><input id="layoutShowHeatChk" type="checkbox" checked> 16&times;16 Thermal Underlay</label>
+            <label><input id="layoutShowNetsChk" type="checkbox" checked> M1&ndash;M4 Routing Flightlines</label>
           </div>
         </div>
 
@@ -599,6 +632,48 @@
               <div id="compileArchOutput" class="scroll-box mono" style="max-height:380px;"></div>
             </div>
           </section>
+        </section>
+
+        <!-- 5nm Physical Silicon Layout View (visible in Layout mode) -->
+        <section id="layoutView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">5nm 2D Silicon Layout A/B: Wirelength-Only (HPWL) vs. Thermal-Aware</span>
+              <span id="layoutLegalBadge" class="pill ready">LEGALIZATION DRC: 0 OVERLAPS (LEAN 4 PROVEN)</span>
+            </div>
+            <div id="layoutKpiGrid" class="ab-grid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--cyan)" id="layoutCanvasTitle">Interactive 5nm Silicon Die &amp; 16&times;16 Thermal Mesh</span>
+              <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
+                <span id="layoutDieMeta" class="panel-sub mono"></span>
+                <button id="downloadDefBtn" class="btn" type="button" style="padding:0.25rem 0.6rem;font-size:0.73rem;">Download DEF 5.8</button>
+                <button id="downloadSvgBtn" class="btn btn-primary" type="button" style="padding:0.25rem 0.6rem;font-size:0.73rem;">Download Die SVG</button>
+              </div>
+            </div>
+            <div style="background:var(--bg-input);border:1px solid var(--border-dim);border-radius:8px;padding:0.5rem;">
+              <svg id="layoutDieSvg" viewBox="0 0 720 460" style="width:100%;height:auto;display:block;"></svg>
+            </div>
+            <div style="display:flex;gap:0.85rem;flex-wrap:wrap;font-size:0.71rem;color:var(--text-secondary);" class="mono">
+              <span><span style="color:#fb7185">&#9632;</span> ALU/Datapath</span>
+              <span><span style="color:#fbbf24">&#9632;</span> Control/Bypass</span>
+              <span><span style="color:#a78bfa">&#9632;</span> Sequential/DFF</span>
+              <span><span style="color:#22d3ee">&#9632;</span> SRAM/Memory</span>
+              <span><span style="color:#34d399">&#9632;</span> MESI/Bus</span>
+              <span><span style="color:#38bdf8">&#9632;</span> WDDL/Crypto</span>
+              <span style="margin-left:auto;color:#64748b">Hover any cell for coordinates, power &amp; temp</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--amber)">Top BEOL M1&ndash;M4 Nets by Elmore Wire-RC Delay</span>
+              <span id="layoutNetMeta" class="panel-sub mono"></span>
+            </div>
+            <div id="layoutNetTable" class="scroll-box mono" style="max-height:220px;"></div>
+          </div>
         </section>
 
         <!-- Thermal & Waveform View (visible in Cluster & Single modes) -->
@@ -852,6 +927,19 @@
       }
     }
 
+    function runWasmPhysicalLayout(designSlug, ambientK, thermalWeight, showThermalAware) {
+      const bytes = encoder.encode(designSlug);
+      const ptr = wasm.wasm_alloc(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      try {
+        return callWasmJson(() =>
+          wasm.run_physical_layout_json(ptr, bytes.length, ambientK, thermalWeight, showThermalAware ? 1 : 0)
+        );
+      } finally {
+        wasm.wasm_free(ptr, bytes.length);
+      }
+    }
+
     function renderSlotList() {
       const container = document.getElementById("clusterSlotList");
       document.getElementById("slotCountLabel").textContent = String(clusterSlots.length);
@@ -924,6 +1012,11 @@
           const src = document.getElementById("thEditor").value;
           const enableSched = document.getElementById("enableThermoSchedChk").checked;
           res = runWasmCompileTh(src, enableSched);
+        } else if (currentMode === "layout") {
+          const slug = document.getElementById("layoutDesignSelect").value;
+          const weight = Number(document.getElementById("layoutWeightSlider").value);
+          const showTherm = document.getElementById("layoutViewSelect").value === "1";
+          res = runWasmPhysicalLayout(slug, ambientK, weight, showTherm);
         } else {
           const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
           const enableMig = document.getElementById("enableMigrationChk").checked;
@@ -942,7 +1035,9 @@
           ? `Analyzed ${lastResult.num_traces} 5nm AES-128 power traces across 3 architectures (3 x 4,096 hypotheses)`
           : (lastResult.mode === "compiler"
             ? `Compiled ${lastResult.instruction_count} .thermo instructions & A/B verified (${lastResult.unscheduled_cycles} -> ${lastResult.scheduled_cycles} cycles)`
-            : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`);
+            : (lastResult.mode === "layout"
+              ? `Placed & legalized ${lastResult.placed_cell_count} 5nm blocks across ${lastResult.row_count} rows + 16x16 thermal grid (A/B)`
+              : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`));
         document.getElementById("perfMeta").textContent = `${unitLabel} in ${dtMs} ms (in-browser Rust WASM)`;
         document.getElementById("downloadCsvBtn").disabled = !lastResult.csv_trace;
         document.getElementById("downloadJsonBtn").disabled = false;
@@ -951,6 +1046,7 @@
           document.getElementById("mesiView").style.display = "flex";
           document.getElementById("scaView").style.display = "none";
           document.getElementById("compileView").style.display = "none";
+          document.getElementById("layoutView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderMesiResults(lastResult);
           return;
@@ -959,6 +1055,7 @@
           document.getElementById("mesiView").style.display = "none";
           document.getElementById("scaView").style.display = "flex";
           document.getElementById("compileView").style.display = "none";
+          document.getElementById("layoutView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderSideChannelResults(lastResult);
           return;
@@ -967,14 +1064,25 @@
           document.getElementById("mesiView").style.display = "none";
           document.getElementById("scaView").style.display = "none";
           document.getElementById("compileView").style.display = "flex";
+          document.getElementById("layoutView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderCompileResults(lastResult);
+          return;
+        }
+        if (lastResult.mode === "layout") {
+          document.getElementById("mesiView").style.display = "none";
+          document.getElementById("scaView").style.display = "none";
+          document.getElementById("compileView").style.display = "none";
+          document.getElementById("layoutView").style.display = "flex";
+          document.getElementById("thermalView").style.display = "none";
+          renderLayoutResults(lastResult);
           return;
         }
 
         document.getElementById("mesiView").style.display = "none";
         document.getElementById("scaView").style.display = "none";
         document.getElementById("compileView").style.display = "none";
+        document.getElementById("layoutView").style.display = "none";
         document.getElementById("thermalView").style.display = "flex";
 
         const traceLen = lastResult.cycle_trace.length;
@@ -1471,6 +1579,130 @@
         (l1Html ? `<div style="color:var(--amber);margin-top:0.5rem;margin-bottom:0.25rem">Non-Zero L1 SRAM Lines:</div><pre>${l1Html}</pre>` : "");
     }
 
+    function renderLayoutDieCanvas(r) {
+      const svg = document.getElementById("layoutDieSvg");
+      const showHeat = document.getElementById("layoutShowHeatChk").checked;
+      const showNets = document.getElementById("layoutShowNetsChk").checked;
+      const W = 720, H = 460, pad = 18;
+      const drawW = W - 2 * pad, drawH = H - 2 * pad;
+      const scale = Math.min(drawW / r.die_width_um, drawH / r.die_height_um);
+      const dieW = r.die_width_um * scale, dieH = r.die_height_um * scale;
+      const ox = pad + (drawW - dieW) * 0.5, oy = pad + (drawH - dieH) * 0.5;
+
+      let html = "";
+      if (showHeat) {
+        const g = r.thermal_grid_k;
+        const dim = g.length;
+        const tw = dieW / dim, th = dieH / dim;
+        const minT = r.active.min_temp_k, maxT = Math.max(r.hpwl_only.peak_temp_k, r.thermal_aware.peak_temp_k);
+        for (let y = 0; y < dim; y++) {
+          for (let x = 0; x < dim; x++) {
+            const rx = ox + x * tw;
+            const ry = oy + dieH - (y + 1) * th;
+            html += `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${(tw + 0.6).toFixed(1)}" height="${(th + 0.6).toFixed(1)}" fill="${heatColor(g[y][x], minT, maxT)}"/>`;
+          }
+        }
+      }
+
+      // Die outline & row guides
+      html += `<rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${dieW.toFixed(1)}" height="${dieH.toFixed(1)}" fill="none" stroke="#38bdf8" stroke-width="1.6"/>`;
+      for (let row = 1; row < r.row_count; row++) {
+        const ry = oy + dieH - row * r.row_height_um * scale;
+        html += `<line x1="${ox.toFixed(1)}" y1="${ry.toFixed(1)}" x2="${(ox + dieW).toFixed(1)}" y2="${ry.toFixed(1)}" stroke="#1e293b" stroke-width="0.7" stroke-dasharray="3 3"/>`;
+      }
+
+      // Metal routing flightlines
+      if (showNets) {
+        r.nets.forEach((net) => {
+          const drv = r.cells[net.drv];
+          if (!drv) return;
+          const x1 = ox + (drv.x + 0.5 * drv.w) * scale;
+          const y1 = oy + dieH - (drv.y + 0.5 * drv.h) * scale;
+          const col = net.layer === "M1-M2" ? "#22d3ee" : "#fbbf24";
+          net.sinks.forEach((sid) => {
+            const sc = r.cells[sid];
+            if (!sc) return;
+            const x2 = ox + (sc.x + 0.5 * sc.w) * scale;
+            const y2 = oy + dieH - (sc.y + 0.5 * sc.h) * scale;
+            html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-opacity="0.34" stroke-width="1"/>`;
+          });
+        });
+      }
+
+      // Legalized cells
+      r.cells.forEach((c) => {
+        const rx = ox + c.x * scale;
+        const ry = oy + dieH - (c.y + c.h) * scale;
+        const rw = Math.max(2.5, c.w * scale);
+        const rh = Math.max(2.5, c.h * scale);
+        const tip = `${c.name} (${c.type} · ${c.domain})\nRow ${c.row} · (${c.x.toFixed(1)}, ${c.y.toFixed(1)}) um\nPower: ${c.power_mw.toFixed(1)} mW · Local Temp: ${c.temp_k.toFixed(2)} K`;
+        html += `<g><title>${tip}</title><rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="2.5" fill="${c.color}" fill-opacity="0.80" stroke="#050811" stroke-width="1.1"/>`;
+        if (rw >= 32 && rh >= 14) {
+          const lbl = c.name.length > 10 ? c.name.slice(0, 10) : c.name;
+          html += `<text x="${(rx + rw * 0.5).toFixed(1)}" y="${(ry + rh * 0.5 + 2.8).toFixed(1)}" fill="#050811" font-size="8" font-family="monospace" font-weight="bold" text-anchor="middle">${lbl}</text>`;
+        }
+        html += `</g>`;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    function renderLayoutResults(r) {
+      const badge = document.getElementById("layoutLegalBadge");
+      if (r.both_legal_zero_overlaps) {
+        badge.textContent = "LEGALIZATION DRC: 0 OVERLAPS (LEAN 4 PROVEN)";
+        badge.className = "pill ready";
+      } else {
+        badge.textContent = "LEGALIZATION DRC: VIOLATION";
+        badge.className = "pill err";
+      }
+
+      const h = r.hpwl_only, t = r.thermal_aware, a = r.active;
+      document.getElementById("layoutKpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Peak Hotspot Cooled</div>
+          <div class="kpi-val mono" style="color:${r.peak_temp_reduction_k > 0 ? "var(--emerald)" : "var(--rose)"}">${r.peak_temp_reduction_k >= 0 ? "-" : "+"}${Math.abs(r.peak_temp_reduction_k).toFixed(2)} K</div>
+          <div class="kpi-sub mono">HPWL ${h.peak_temp_k.toFixed(2)} K &rarr; Therm ${t.peak_temp_k.toFixed(2)} K</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Thermal Gradient Cut</div>
+          <div class="kpi-val mono" style="color:var(--cyan)">${r.thermal_gradient_reduction_k >= 0 ? "-" : "+"}${Math.abs(r.thermal_gradient_reduction_k).toFixed(2)} K</div>
+          <div class="kpi-sub mono">${h.gradient_k.toFixed(2)} K &rarr; ${t.gradient_k.toFixed(2)} K across die</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Wirelength (HPWL) Trade-off</div>
+          <div class="kpi-val mono" style="color:var(--amber)">${r.hpwl_delta_pct >= 0 ? "+" : ""}${r.hpwl_delta_pct.toFixed(1)}%</div>
+          <div class="kpi-sub mono">${h.total_hpwl_um.toFixed(0)} &rarr; ${t.total_hpwl_um.toFixed(0)} &mu;m (${a.total_wire_cap_ff.toFixed(1)} fF)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Post-Layout F<sub>max</sub> &amp; Wire-RC</div>
+          <div class="kpi-val mono" style="color:var(--violet)">${a.post_fmax_ghz.toFixed(2)} GHz</div>
+          <div class="kpi-sub mono">Gate ${a.gate_delay_ps.toFixed(1)} ps + Wire ${a.wire_elmore_ps.toFixed(1)} ps (-${a.wire_derate_pct.toFixed(1)}%)</div>
+        </div>
+      `;
+
+      document.getElementById("layoutCanvasTitle").textContent = `${r.design_title} — ${a.objective}`;
+      document.getElementById("layoutDieMeta").textContent =
+        `${r.die_width_um.toFixed(0)}x${r.die_height_um.toFixed(0)} um · ${r.row_count} rows · ${r.die_utilization_pct.toFixed(1)}% util · Peak ${a.peak_temp_k.toFixed(2)} K`;
+      renderLayoutDieCanvas(r);
+
+      const sortedNets = [...r.nets].sort((x, y) => y.elmore_ps - x.elmore_ps).slice(0, 16);
+      document.getElementById("layoutNetMeta").textContent =
+        `${r.net_count} routed nets · E_wire = ${a.wire_energy_pj.toFixed(4)} pJ/cycle`;
+      const hdr = `<div style="display:grid;grid-template-columns:160px 70px 95px 95px 100px 70px;gap:0.4rem;color:#94a3b8;padding-bottom:0.35rem;border-bottom:1px solid #1e293b;font-weight:700;"><span>Net Name</span><span>Layer</span><span>HPWL</span><span>C_wire</span><span>Elmore RC</span><span>Fanout</span></div>`;
+      const rows = sortedNets.map((n) => `
+        <div style="display:grid;grid-template-columns:160px 70px 95px 95px 100px 70px;gap:0.4rem;padding:0.24rem 0;border-bottom:1px solid rgba(30,41,59,0.45);">
+          <span style="color:#e2e8f0">${n.name}</span>
+          <span style="color:${n.layer === "M1-M2" ? "var(--cyan)" : "var(--amber)"};font-weight:700">${n.layer}</span>
+          <span>${n.hpwl.toFixed(2)} &mu;m</span>
+          <span>${n.cap_ff.toFixed(2)} fF</span>
+          <span style="color:var(--rose)">${n.elmore_ps.toFixed(2)} ps</span>
+          <span>${n.sinks.length}</span>
+        </div>
+      `).join("");
+      document.getElementById("layoutNetTable").innerHTML = hdr + rows;
+    }
+
     // UI Wiring
     function setMode(mode) {
       currentMode = mode;
@@ -1478,11 +1710,13 @@
       document.getElementById("modeMesiBtn").classList.toggle("active", mode === "mesi_soc");
       document.getElementById("modeScaBtn").classList.toggle("active", mode === "sidechannel");
       document.getElementById("modeCompileBtn").classList.toggle("active", mode === "compiler");
+      document.getElementById("modeLayoutBtn").classList.toggle("active", mode === "layout");
       document.getElementById("modeSingleBtn").classList.toggle("active", mode === "single");
       document.getElementById("clusterControls").style.display = mode === "cluster" ? "flex" : "none";
       document.getElementById("mesiControls").style.display = mode === "mesi_soc" ? "flex" : "none";
       document.getElementById("scaControls").style.display = mode === "sidechannel" ? "flex" : "none";
       document.getElementById("compileControls").style.display = mode === "compiler" ? "flex" : "none";
+      document.getElementById("layoutControls").style.display = mode === "layout" ? "flex" : "none";
       document.getElementById("singleControls").style.display = mode === "single" ? "flex" : "none";
       if (mode === "single") {
         document.getElementById("stressSlider").value = "0";
@@ -1499,7 +1733,29 @@
     document.getElementById("modeMesiBtn").addEventListener("click", () => setMode("mesi_soc"));
     document.getElementById("modeScaBtn").addEventListener("click", () => setMode("sidechannel"));
     document.getElementById("modeCompileBtn").addEventListener("click", () => setMode("compiler"));
+    document.getElementById("modeLayoutBtn").addEventListener("click", () => setMode("layout"));
     document.getElementById("modeSingleBtn").addEventListener("click", () => setMode("single"));
+
+    document.getElementById("layoutDesignSelect").addEventListener("change", runSimulation);
+    document.getElementById("layoutViewSelect").addEventListener("change", runSimulation);
+    document.getElementById("layoutWeightSlider").addEventListener("input", (e) => {
+      document.getElementById("layoutWeightVal").textContent = Number(e.target.value).toFixed(2);
+    });
+    document.getElementById("layoutWeightSlider").addEventListener("change", runSimulation);
+    document.getElementById("layoutShowHeatChk").addEventListener("change", () => {
+      if (lastResult && lastResult.mode === "layout") renderLayoutDieCanvas(lastResult);
+    });
+    document.getElementById("layoutShowNetsChk").addEventListener("change", () => {
+      if (lastResult && lastResult.mode === "layout") renderLayoutDieCanvas(lastResult);
+    });
+    document.getElementById("downloadDefBtn").addEventListener("click", () => {
+      if (!lastResult || lastResult.mode !== "layout" || !lastResult.def_text) return;
+      downloadText(`${lastResult.design_name}_${lastResult.active_view}.def`, lastResult.def_text, "text/plain;charset=utf-8");
+    });
+    document.getElementById("downloadSvgBtn").addEventListener("click", () => {
+      if (!lastResult || lastResult.mode !== "layout" || !lastResult.svg_text) return;
+      downloadText(`${lastResult.design_name}_${lastResult.active_view}.svg`, lastResult.svg_text, "image/svg+xml;charset=utf-8");
+    });
 
     document.getElementById("thExampleSelect").addEventListener("change", (e) => {
       document.getElementById("thEditor").value = window.THERMO_LANG_EXAMPLES[e.target.value];
