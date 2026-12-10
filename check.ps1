@@ -125,7 +125,12 @@ if ($hasVerilator -or $hasIverilog -or $hasYosys) {
             }
         }
         if ($hasYosys) {
-            yosys -q -p "read_verilog $($vf.FullName); synth; stat"
+            $libPath = Join-Path $PSScriptRoot "artifacts/pdk/thermo_cmos5.lib"
+            if (Test-Path $libPath) {
+                yosys -q -p "read_verilog $($vf.FullName); synth; dfflibmap -liberty $libPath; abc -liberty $libPath; stat -liberty $libPath"
+            } else {
+                yosys -q -p "read_verilog $($vf.FullName); synth; stat"
+            }
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "  FAIL: yosys rejected $($vf.Name)" -ForegroundColor Red
                 exit 1

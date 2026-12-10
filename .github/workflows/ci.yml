@@ -32,9 +32,12 @@ jobs:
         run: cargo test --workspace
       - name: Test workspace (all features)
         run: cargo test --workspace --all-features
-      - name: Smoke-test unified thermo CLI (sim + calibrate)
+      - name: Smoke-test unified thermo CLI (version, run examples, calibrate)
         run: |
           cargo run --bin thermo -- --version
+          cargo run --bin thermo -- run examples/bit_sliced_alu.thermo
+          cargo run --bin thermo -- run examples/branch_loop_counter.thermo
+          cargo run --bin thermo -- run examples/arx_bitwise_mixer.thermo
           cargo run --bin thermo -- calibrate --json
       - name: Verify tests do not mutate tracked files
         run: git diff --exit-code
@@ -76,20 +79,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y verilator iverilog yosys jq
-      - name: Lint foundry Verilog-2001 artifacts
+      - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + SAT specs)
         run: |
           set -e
-          for f in artifacts/foundry/*.v; do
-            echo "Linting $f with iverilog (-g2001)..."
+          for f in artifacts/foundry/*.v artifacts/foundry/sat/*_golden.v; do
+            echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
             verilator --lint-only -Wall -Wno-DECLFILENAME "$f"
           done
-      - name: Run bit-exact RTL co-simulation (iverilog + vvp) on checked-in testbenches
+      - name: Run bit-exact RTL co-simulation (iverilog + vvp) on Foundry testbenches
         run: |
           set -e
           mkdir -p /tmp/thermo_cosim
-          for rtl in artifacts/foundry/*.v; do
+          for rtl in artifacts/foundry/MANUF_ART_*.v; do
             base="$(basename "$rtl" .v)"
             tb="artifacts/foundry/tb/${base}_tb.v"
             echo "Co-simulating $rtl against $tb..."
@@ -103,25 +106,85 @@ jobs:
               exit 1
             fi
           done
-      - name: Run Rust-driven RTL co-simulation test suite (all 5 Foundry targets)
-        env:
-          THERMO_SIM_REQUIRE_VERILOG: "1"
-        run: cargo test -p thermo-formal --test foundry
-      - name: Yosys gate synthesis & flip-flop count cross-check
+      - name: Run multi-cycle ThermoCore RTL per-retirement co-simulation on all .thermo examples
         run: |
           set -e
-          for rtl in artifacts/foundry/*.v; do
+          for ex in examples/*.thermo; do
+            echo "Co-simulating $ex on 4-stage pipelined ThermoCore RTL..."
+            cargo run --bin thermo -- run "$ex" --cosim
+          done
+      - name: Run Rust-driven RTL co-simulation test suites (Foundry + ThermoCore)
+        env:
+          THERMO_SIM_REQUIRE_VERILOG: "1"
+        run: cargo test -p thermo-formal --test foundry --test thermo_core_and_sat
+      - name: Yosys SAT exhaustive equivalence proofs (all 2^512 - 2^1536 input states)
+        run: |
+          set -e
+          for rtl in artifacts/foundry/MANUF_ART_*.v; do
+            base="$(basename "$rtl" .v)"
+            mod="${base#MANUF_ART_}"
+            gold="artifacts/foundry/sat/${base}_golden.v"
+            echo "=== Yosys Formal Equivalence Proof: ${mod}_proven === ${mod}_golden ==="
+            yosys -q -p "
+              read_verilog $rtl;
+              prep -top ${mod}_proven;
+              design -stash gate;
+              read_verilog $gold;
+              prep -top ${mod}_golden;
+              design -stash gold;
+              design -copy-from gold -as gold ${mod}_golden;
+              design -copy-from gate -as gate ${mod}_proven;
+              equiv_make gold gate equiv;
+              prep -top equiv;
+              equiv_simple -undef;
+              equiv_induct -undef;
+              equiv_status -assert
+            "
+            echo "  [PASS] Proven equivalent across ALL input states for ${mod}_proven"
+          done
+          echo "=== Yosys Exhaustive 2^1536 SAT Proof: Reversible Toffoli ALU Self-Inverse ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/MANUF_ART_sub_landauer_reversible_alu_512.v artifacts/foundry/sat/miter_sub_landauer_involution.v;
+            prep -top miter_sub_landauer_reversible_alu_512_involution;
+            flatten;
+            async2sync;
+            sat -seq 3 -set-at 1 rst_n 0 -set-at 2 rst_n 1 -set-at 3 rst_n 1 -prove involution_holds 1 -verify
+          "
+          echo "  [PASS] Proven Toffoli(Toffoli(a,b,c)) === (a,b,c) across ALL 2^1536 states!"
+      - name: Yosys + ABC 5nm Liberty standard-cell synthesis, area & DFF cross-check
+        run: |
+          set -e
+          LIB="artifacts/pdk/thermo_cmos5.lib"
+          for rtl in artifacts/foundry/MANUF_ART_*.v; do
             base="$(basename "$rtl" .v)"
             cert="artifacts/foundry/${base}_genesis_cert.json"
             expected_dff="$(jq -r '.expected_dff_bits' "$cert")"
-            echo "Synthesizing $rtl with Yosys (expected DFF bits = $expected_dff)..."
-            yosys -q -p "read_verilog $rtl; synth; tee -q -o /tmp/yosys_stat.txt stat"
+            echo "Synthesizing & mapping $rtl with Yosys + ABC ($LIB)..."
+            yosys -p "
+              read_verilog $rtl;
+              synth;
+              dfflibmap -liberty $LIB;
+              abc -liberty $LIB;
+              opt_clean;
+              tee -q -o /tmp/yosys_stat.txt stat -liberty $LIB
+            " | grep -E "ABC:.*Delay|Chip area|Number of cells|DFF" || true
             cat /tmp/yosys_stat.txt
             actual_dff="$(awk '/DFF/ { sum += $2 } END { print sum + 0 }' /tmp/yosys_stat.txt)"
             total_cells="$(awk '/Number of cells:/ { print $4 }' /tmp/yosys_stat.txt | tail -n 1)"
-            echo "  -> Yosys synthesized: total_cells=$total_cells, dff_cells=$actual_dff (expected=$expected_dff)"
+            area="$(awk -F: '/Chip area for module/ { gsub(/^[ \t]+/, "", $2); print $2 }' /tmp/yosys_stat.txt | tail -n 1)"
+            echo "  -> Mapped 5nm stdcells: cells=$total_cells, DFFR_X1=$actual_dff (expected=$expected_dff), area=${area} um^2"
             if [ "$actual_dff" -ne "$expected_dff" ]; then
-              echo "FAIL: Yosys DFF count ($actual_dff) != expected_dff_bits ($expected_dff) for $base"
+              echo "FAIL: Mapped DFF count ($actual_dff) != expected_dff_bits ($expected_dff) for $base"
               exit 1
             fi
           done
+          echo "Synthesizing & mapping 4-stage pipelined ThermoCore (64-bit) with Yosys + ABC ($LIB)..."
+          yosys -q -p "
+            read_verilog artifacts/foundry/thermo_core.v;
+            synth -top thermo_core;
+            dfflibmap -liberty $LIB;
+            abc -liberty $LIB;
+            opt_clean;
+            tee -q -o /tmp/yosys_core_stat.txt stat -liberty $LIB
+          "
+          cat /tmp/yosys_core_stat.txt
