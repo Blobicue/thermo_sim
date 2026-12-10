@@ -2,6 +2,7 @@
 //!
 //! Builds on `thermo-physics` with zero external crates.io dependencies.
 
+pub mod compiler;
 pub mod engine;
 pub mod json_util;
 pub mod sidechannel;
