@@ -305,6 +305,8 @@ jobs:
             read_verilog artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v;
             prep -top miter_wddl_constant_weight;
             flatten;
+            memory_map;
+            opt;
             sat -prove all_invariants_hold 1 -prove inv_precharge_zero 1 -prove inv_eval_constant_hw8 1 -prove inv_eval_complementary 1 -prove inv_key_weight_indep 1 -verify
           "
           echo "  [PASS] Proven WDDL AES-128 S-Box constant switching weight = 8 & key non-interference across ALL 2^17 inputs!"
