@@ -1,0 +1,302 @@
+/*
+ * THERMO_SIM Self-Contained 5nm FinFET NLDM Standard-Cell Liberty Library (thermo_cmos5.lib)
+ *
+ * Calibrated for Yosys `dfflibmap -liberty` + `abc -liberty` + `stat -liberty` offline/reproducible
+ * synthesis in CI. Uses standard 2x2 NLDM lookup tables (slew x load).
+ * Units: time = 1ps, capacitance = 1fF, area = um^2 (5nm FinFET scale).
+ */
+library(thermo_cmos5) {
+  delay_model : table_lookup;
+  time_unit : "1ps";
+  voltage_unit : "1V";
+  current_unit : "1mA";
+  pulling_resistance_unit : "1kohm";
+  capacitive_load_unit(1, ff);
+  nom_process : 1.0;
+  nom_temperature : 27.0;
+  nom_voltage : 0.75;
+
+  default_fanout_load : 1.0;
+  default_inout_pin_cap : 0.8;
+  default_input_pin_cap : 0.8;
+  default_output_pin_cap : 0.0;
+  default_max_transition : 80.0;
+
+  lu_table_template(delay_template_2x2) {
+    variable_1 : input_net_transition;
+    variable_2 : total_output_net_capacitance;
+    index_1 ("2.0, 20.0");
+    index_2 ("1.0, 10.0");
+  }
+
+  cell(BUF_X1) {
+    area : 0.045;
+    pin(A) { direction : input; capacitance : 0.65; }
+    pin(Y) {
+      direction : output;
+      function : "A";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        cell_rise(delay_template_2x2) { values("4.2, 8.5", "6.4, 11.2"); }
+        cell_fall(delay_template_2x2) { values("4.0, 8.0", "6.1, 10.6"); }
+        rise_transition(delay_template_2x2) { values("3.0, 7.5", "5.2, 10.0"); }
+        fall_transition(delay_template_2x2) { values("2.8, 7.0", "5.0, 9.5"); }
+      }
+    }
+  }
+
+  cell(INV_X1) {
+    area : 0.030;
+    pin(A) { direction : input; capacitance : 0.60; }
+    pin(Y) {
+      direction : output;
+      function : "A'";
+      timing() {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        cell_rise(delay_template_2x2) { values("2.8, 6.2", "4.6, 8.8"); }
+        cell_fall(delay_template_2x2) { values("2.6, 5.8", "4.3, 8.2"); }
+        rise_transition(delay_template_2x2) { values("2.4, 6.4", "4.2, 8.5"); }
+        fall_transition(delay_template_2x2) { values("2.2, 5.9", "4.0, 8.0"); }
+      }
+    }
+  }
+
+  cell(NAND2_X1) {
+    area : 0.045;
+    pin(A) { direction : input; capacitance : 0.70; }
+    pin(B) { direction : input; capacitance : 0.70; }
+    pin(Y) {
+      direction : output;
+      function : "(A * B)'";
+      timing() {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        cell_rise(delay_template_2x2) { values("3.9, 8.2", "6.0, 10.8"); }
+        cell_fall(delay_template_2x2) { values("3.7, 7.8", "5.8, 10.2"); }
+        rise_transition(delay_template_2x2) { values("3.0, 7.2", "5.0, 9.8"); }
+        fall_transition(delay_template_2x2) { values("2.8, 6.8", "4.8, 9.2"); }
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : negative_unate;
+        cell_rise(delay_template_2x2) { values("4.1, 8.4", "6.2, 11.0"); }
+        cell_fall(delay_template_2x2) { values("3.9, 8.0", "6.0, 10.5"); }
+        rise_transition(delay_template_2x2) { values("3.1, 7.4", "5.2, 10.0"); }
+        fall_transition(delay_template_2x2) { values("2.9, 7.0", "5.0, 9.4"); }
+      }
+    }
+  }
+
+  cell(NOR2_X1) {
+    area : 0.045;
+    pin(A) { direction : input; capacitance : 0.75; }
+    pin(B) { direction : input; capacitance : 0.75; }
+    pin(Y) {
+      direction : output;
+      function : "(A + B)'";
+      timing() {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        cell_rise(delay_template_2x2) { values("4.4, 9.0", "6.8, 12.0"); }
+        cell_fall(delay_template_2x2) { values("3.8, 7.9", "5.9, 10.4"); }
+        rise_transition(delay_template_2x2) { values("3.4, 8.0", "5.6, 10.8"); }
+        fall_transition(delay_template_2x2) { values("2.9, 7.0", "4.9, 9.5"); }
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : negative_unate;
+        cell_rise(delay_template_2x2) { values("4.6, 9.2", "7.0, 12.2"); }
+        cell_fall(delay_template_2x2) { values("4.0, 8.1", "6.1, 10.6"); }
+        rise_transition(delay_template_2x2) { values("3.5, 8.2", "5.8, 11.0"); }
+        fall_transition(delay_template_2x2) { values("3.0, 7.2", "5.0, 9.7"); }
+      }
+    }
+  }
+
+  cell(AND2_X1) {
+    area : 0.060;
+    pin(A) { direction : input; capacitance : 0.72; }
+    pin(B) { direction : input; capacitance : 0.72; }
+    pin(Y) {
+      direction : output;
+      function : "(A * B)";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        cell_rise(delay_template_2x2) { values("5.8, 10.5", "8.2, 13.4"); }
+        cell_fall(delay_template_2x2) { values("5.5, 10.0", "7.8, 12.8"); }
+        rise_transition(delay_template_2x2) { values("3.6, 8.2", "5.8, 10.8"); }
+        fall_transition(delay_template_2x2) { values("3.4, 7.8", "5.5, 10.2"); }
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : positive_unate;
+        cell_rise(delay_template_2x2) { values("6.0, 10.8", "8.4, 13.7"); }
+        cell_fall(delay_template_2x2) { values("5.7, 10.2", "8.0, 13.0"); }
+        rise_transition(delay_template_2x2) { values("3.7, 8.4", "6.0, 11.0"); }
+        fall_transition(delay_template_2x2) { values("3.5, 8.0", "5.7, 10.4"); }
+      }
+    }
+  }
+
+  cell(OR2_X1) {
+    area : 0.060;
+    pin(A) { direction : input; capacitance : 0.75; }
+    pin(B) { direction : input; capacitance : 0.75; }
+    pin(Y) {
+      direction : output;
+      function : "(A + B)";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        cell_rise(delay_template_2x2) { values("6.2, 11.2", "8.6, 14.0"); }
+        cell_fall(delay_template_2x2) { values("5.8, 10.5", "8.1, 13.2"); }
+        rise_transition(delay_template_2x2) { values("3.8, 8.6", "6.0, 11.2"); }
+        fall_transition(delay_template_2x2) { values("3.5, 8.0", "5.7, 10.5"); }
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : positive_unate;
+        cell_rise(delay_template_2x2) { values("6.4, 11.5", "8.8, 14.3"); }
+        cell_fall(delay_template_2x2) { values("6.0, 10.8", "8.3, 13.5"); }
+        rise_transition(delay_template_2x2) { values("3.9, 8.8", "6.2, 11.4"); }
+        fall_transition(delay_template_2x2) { values("3.6, 8.2", "5.9, 10.7"); }
+      }
+    }
+  }
+
+  cell(XOR2_X1) {
+    area : 0.090;
+    pin(A) { direction : input; capacitance : 0.95; }
+    pin(B) { direction : input; capacitance : 0.95; }
+    pin(Y) {
+      direction : output;
+      function : "(A ^ B)";
+      timing() {
+        related_pin : "A";
+        timing_sense : non_unate;
+        cell_rise(delay_template_2x2) { values("8.2, 13.5", "11.0, 16.8"); }
+        cell_fall(delay_template_2x2) { values("8.0, 13.1", "10.6, 16.2"); }
+        rise_transition(delay_template_2x2) { values("4.2, 9.2", "6.8, 12.2"); }
+        fall_transition(delay_template_2x2) { values("4.0, 8.8", "6.5, 11.8"); }
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : non_unate;
+        cell_rise(delay_template_2x2) { values("8.4, 13.8", "11.2, 17.0"); }
+        cell_fall(delay_template_2x2) { values("8.2, 13.4", "10.8, 16.5"); }
+        rise_transition(delay_template_2x2) { values("4.3, 9.4", "7.0, 12.4"); }
+        fall_transition(delay_template_2x2) { values("4.1, 9.0", "6.7, 12.0"); }
+      }
+    }
+  }
+
+  cell(XNOR2_X1) {
+    area : 0.090;
+    pin(A) { direction : input; capacitance : 0.95; }
+    pin(B) { direction : input; capacitance : 0.95; }
+    pin(Y) {
+      direction : output;
+      function : "(A ^ B)'";
+      timing() {
+        related_pin : "A";
+        timing_sense : non_unate;
+        cell_rise(delay_template_2x2) { values("8.4, 13.8", "11.2, 17.0"); }
+        cell_fall(delay_template_2x2) { values("8.2, 13.4", "10.8, 16.5"); }
+        rise_transition(delay_template_2x2) { values("4.3, 9.4", "7.0, 12.4"); }
+        fall_transition(delay_template_2x2) { values("4.1, 9.0", "6.7, 12.0"); }
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : non_unate;
+        cell_rise(delay_template_2x2) { values("8.6, 14.0", "11.4, 17.3"); }
+        cell_fall(delay_template_2x2) { values("8.4, 13.6", "11.0, 16.8"); }
+        rise_transition(delay_template_2x2) { values("4.4, 9.6", "7.2, 12.6"); }
+        fall_transition(delay_template_2x2) { values("4.2, 9.2", "6.9, 12.2"); }
+      }
+    }
+  }
+
+  cell(MUX2_X1) {
+    area : 0.105;
+    pin(A) { direction : input; capacitance : 0.85; }
+    pin(B) { direction : input; capacitance : 0.85; }
+    pin(S) { direction : input; capacitance : 0.90; }
+    pin(Y) {
+      direction : output;
+      function : "(A * S') + (B * S)";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        cell_rise(delay_template_2x2) { values("7.5, 12.6", "10.2, 15.8"); }
+        cell_fall(delay_template_2x2) { values("7.2, 12.2", "9.8, 15.2"); }
+        rise_transition(delay_template_2x2) { values("4.0, 8.8", "6.4, 11.6"); }
+        fall_transition(delay_template_2x2) { values("3.8, 8.4", "6.1, 11.2"); }
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : positive_unate;
+        cell_rise(delay_template_2x2) { values("7.5, 12.6", "10.2, 15.8"); }
+        cell_fall(delay_template_2x2) { values("7.2, 12.2", "9.8, 15.2"); }
+        rise_transition(delay_template_2x2) { values("4.0, 8.8", "6.4, 11.6"); }
+        fall_transition(delay_template_2x2) { values("3.8, 8.4", "6.1, 11.2"); }
+      }
+      timing() {
+        related_pin : "S";
+        timing_sense : non_unate;
+        cell_rise(delay_template_2x2) { values("8.1, 13.4", "10.8, 16.5"); }
+        cell_fall(delay_template_2x2) { values("7.9, 13.0", "10.5, 16.0"); }
+        rise_transition(delay_template_2x2) { values("4.2, 9.0", "6.6, 12.0"); }
+        fall_transition(delay_template_2x2) { values("4.0, 8.6", "6.4, 11.6"); }
+      }
+    }
+  }
+
+  cell(DFF_X1) {
+    area : 0.180;
+    ff(IQ, IQN) {
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+    pin(CLK) { direction : input; clock : true; capacitance : 1.10; }
+    pin(D)   { direction : input; capacitance : 0.75; }
+    pin(Q) {
+      direction : output;
+      function : "IQ";
+      timing() {
+        related_pin : "CLK";
+        timing_type : rising_edge;
+        cell_rise(delay_template_2x2) { values("11.5, 17.0", "14.2, 20.4"); }
+        cell_fall(delay_template_2x2) { values("11.0, 16.2", "13.8, 19.6"); }
+        rise_transition(delay_template_2x2) { values("4.2, 9.2", "6.6, 12.0"); }
+        fall_transition(delay_template_2x2) { values("4.0, 8.8", "6.4, 11.6"); }
+      }
+    }
+  }
+
+  cell(DFFR_X1) {
+    area : 0.210;
+    ff(IQ, IQN) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "!RST_N";
+    }
+    pin(CLK)   { direction : input; clock : true; capacitance : 1.15; }
+    pin(RST_N) { direction : input; capacitance : 0.90; }
+    pin(D)     { direction : input; capacitance : 0.75; }
+    pin(Q) {
+      direction : output;
+      function : "IQ";
+      timing() {
+        related_pin : "CLK";
+        timing_type : rising_edge;
+        cell_rise(delay_template_2x2) { values("12.2, 18.0", "15.0, 21.5"); }
+        cell_fall(delay_template_2x2) { values("11.8, 17.2", "14.5, 20.6"); }
+        rise_transition(delay_template_2x2) { values("4.4, 9.5", "6.8, 12.4"); }
+        fall_transition(delay_template_2x2) { values("4.2, 9.0", "6.5, 11.8"); }
+      }
+    }
+  }
+}

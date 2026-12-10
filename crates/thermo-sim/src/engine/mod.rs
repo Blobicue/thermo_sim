@@ -14,5 +14,6 @@ pub mod proof_certificate;
 pub mod reversible_jit;
 pub mod silicon_morphogenesis;
 pub mod telemetry_autotuner;
+pub mod thermo_asm;
 pub mod thermo_complexity;
 pub mod thermo_jit;

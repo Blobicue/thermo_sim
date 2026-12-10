@@ -1,6 +1,7 @@
 //! Unified `thermo` CLI Entrypoint
 //!
 //! Consolidates all `thermo_sim` workflows behind a single ergonomic interface:
+//!   thermo run <file.thermo> [--cosim] [--emit-rtl <dir>] [--trace-csv/json/vcd <file>]
 //!   thermo sim [--trace-csv <file>] [--trace-json <file>] [--trace-vcd <file>]
 //!   thermo host
 //!   thermo calibrate [--json]
@@ -20,6 +21,9 @@ fn print_help() {
     println!();
     println!("SUBCOMMANDS:");
     println!(
+        "  run        Assemble, simulate, and optionally RTL co-simulate a `.thermo` program file"
+    );
+    println!(
         "  sim        Run cycle-discrete ClockCycleEngine simulation & export CSV/JSON/VCD traces"
     );
     println!(
@@ -37,6 +41,7 @@ fn print_help() {
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
+    println!("  thermo run examples/bit_sliced_alu.thermo --cosim --trace-csv trace.csv");
     println!(
         "  thermo sim --trace-csv artifacts/dag/sample_trace.csv --trace-json artifacts/dag/sample_trace.json"
     );
@@ -57,6 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     match subcmd {
+        "run" => thermo_cli::commands::run::run(&forwarded),
         "sim" => thermo_cli::commands::sim::run(&forwarded),
         "host" => thermo_cli::commands::host::run(&forwarded),
         "calibrate" => {

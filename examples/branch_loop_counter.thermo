@@ -1,0 +1,15 @@
+; Example 2: Branching Shift-Counter Loop
+; Exercises conditional branch (JNZ), pipeline flush on taken branch, and iterative XOR accumulation.
+.name "Branch Loop Shift Counter"
+.l1 0 0x0123_4567_89AB_CDEF
+.reg r1 0x0000_0000_0000_000F
+.reg r2 0xA5A5_5A5A_1357_2468
+
+LOAD_L1  r0, 0
+loop:
+VEC_XOR  r2, r2, r0
+VEC_SLL  r0, r0, 1
+VEC_SRL  r1, r1, 1
+JNZ      r1, loop
+STORE_L1 r2, 4
+HALT

@@ -172,8 +172,59 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "========================================================================================================"
             );
         }
+        "export-sat" => {
+            use thermo_formal::formal::tactic_morphogenesis::RtlDatapathSpec;
+            use thermo_formal::formal::thermo_core_rtl::emit_thermo_core_verilog;
+            use thermo_formal::formal::yosys_sat::{
+                emit_golden_spec_verilog, emit_reversible_alu_involution_miter,
+            };
+
+            fs::create_dir_all("artifacts/foundry/sat")?;
+            fs::write(
+                "artifacts/foundry/thermo_core.v",
+                emit_thermo_core_verilog(64),
+            )?;
+            println!("[+] Exported multi-cycle processor RTL to artifacts/foundry/thermo_core.v");
+
+            for (base, mod_name, spec) in [
+                (
+                    "MANUF_ART_aether_stream_predictor_512",
+                    "aether_stream_predictor_512",
+                    RtlDatapathSpec::StreamPredictor,
+                ),
+                (
+                    "MANUF_ART_sub_landauer_reversible_alu_512",
+                    "sub_landauer_reversible_alu_512",
+                    RtlDatapathSpec::ReversibleAlu,
+                ),
+                (
+                    "MANUF_ART_cluster_cxl_mesh_crossbar_16s",
+                    "cluster_cxl_mesh_crossbar_16s",
+                    RtlDatapathSpec::CxlReduction,
+                ),
+                (
+                    "MANUF_ART_nic_100gbe_packet_classifier",
+                    "nic_100gbe_packet_classifier",
+                    RtlDatapathSpec::PacketClassifier,
+                ),
+            ] {
+                let p = format!("artifacts/foundry/sat/{}_golden.v", base);
+                fs::write(&p, emit_golden_spec_verilog(mod_name, 8, spec))?;
+                println!("[+] Exported Yosys SAT golden spec to {}", p);
+            }
+
+            let miter_path = "artifacts/foundry/sat/miter_sub_landauer_involution.v";
+            fs::write(
+                miter_path,
+                emit_reversible_alu_involution_miter("sub_landauer_reversible_alu_512", 8),
+            )?;
+            println!(
+                "[+] Exported 2^1536 Toffoli involution SAT miter to {}",
+                miter_path
+            );
+        }
         _ => {
-            println!("Usage: thermo_foundry [build <preset> | inspect <cert_file>]");
+            println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");
             println!(
                 "Available Presets: streaming-predictor, sub-landauer-alu, cluster-cxl-mesh, packet-classifier"
             );

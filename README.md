@@ -12,23 +12,28 @@ thermo_sim/
 ├── crates/
 │   ├── thermo-physics/         # Zero-dep physical units, constants, errors, PDN, cooling,
 │   │                           # transistor/CMOS/SRAM/cache/DRAM/NVMe/GPU/CXL models, PhysicsDag
-│   ├── thermo-sim/             # ISA, ClockCycleEngine (coupled PDN + cooling per cycle),
+│   ├── thermo-sim/             # ISA, `.thermo` text assembler (`thermo_asm`),
+│   │                           # ClockCycleEngine (coupled PDN + cooling per cycle),
 │   │                           # ProofCertificate (RFC 2104 HMAC-SHA256, real UTC timestamps),
 │   │                           # host_telemetry (RDTSC/CNTVCT_EL0/QPC/Linux RAPL + OLS calibration),
 │   │                           # ProjectLibraryManager, NativeBinaryExporter,
 │   │                           # trace_export (CSV, Chrome Trace JSON, VCD), json_util
 │   ├── thermo-formal/          # Clifford+T optimizer, CHL isomorphism, CompCert-Thermo,
 │   │                           # TacticMorphogenesis (IEEE 1364-2001 Verilog RTL),
+│   │                           # thermo_core_rtl (4-stage pipelined ThermoCore + per-retirement co-sim),
 │   │                           # rtl_cosim (self-checking *_tb.v + Yosys cell/DFF cross-check),
+│   │                           # yosys_sat (exhaustive SAT equivalence specs + 2^1536 involution miter),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
-│   └── thermo-cli/             # Unified `thermo <subcommand>` CLI + standalone binaries:
-│                               # thermo_sim, run_on_host_cpu, thermo_library,
-│                               # thermo_tree, thermo_foundry, thermo_quantum
+│   └── thermo-cli/             # Unified `thermo <subcommand>` CLI (`run`, `sim`, `host`, `calibrate`,
+│                               # `library`, `tree`, `foundry`, `quantum`) + standalone binaries
+├── examples/                   # Runnable `.thermo` assembly workloads (ALU, branch loop, ARX mixer)
 ├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)
 ├── artifacts/
 │   ├── dag/                    # Epistemic manifest, baseline traces & interactive `trace_viewer.html`
-│   └── foundry/                # Synthesizable Verilog-2001 RTL, `tb/*_tb.v` & `lean/*_proof.lean`
+│   ├── pdk/                    # Self-contained 5nm CMOS Liberty PDK (`thermo_cmos5.lib`) for Yosys+ABC
+│   └── foundry/                # Synthesizable Verilog-2001 RTL (`MANUF_ART_*.v`, `thermo_core.v`),
+│                               # `tb/*_tb.v`, `sat/*`, and `lean/*_proof.lean`
 ├── library/projects/           # Registered hardware projects (001, 002, 004; see docs/)
 ├── docs/                       # Roadmap, verification paradigm, work ratio, subagent guide
 ├── check.ps1                   # Local verification harness mirroring CI
@@ -66,8 +71,11 @@ On Windows PowerShell, `./check.ps1` runs all local gates (formatting, clippy, L
 ### CLI Binaries (Unified `thermo` & Standalone Binaries)
 
 ```bash
-# Unified CLI entrypoint (`sim`, `host`, `calibrate`, `library`, `tree`, `foundry`, `quantum`)
+# Unified CLI entrypoint (`run`, `sim`, `host`, `calibrate`, `library`, `tree`, `foundry`, `quantum`)
 cargo run --bin thermo -- --help
+
+# Assemble, simulate, and optionally co-simulate a `.thermo` program on 4-stage pipelined ThermoCore RTL
+cargo run --bin thermo -- run examples/bit_sliced_alu.thermo --cosim --trace-csv trace.csv
 
 # Cycle-by-cycle simulation with coupled PDN droop, cooling, and CSV/JSON/VCD trace exports
 cargo run --bin thermo -- sim --trace-csv artifacts/dag/sample_trace.csv --trace-json artifacts/dag/sample_trace.json
@@ -116,7 +124,7 @@ All 6 legacy standalone binaries (`thermo_sim`, `run_on_host_cpu`, `thermo_libra
 | Native JIT memory execution (`hardware_deployer`) | **Fail-Closed Stub** | Returns explicit `Err(ThermoSimError::UnsupportedHardwareOperation)` (never fabricates results) |
 | Clifford+T optimizer, CHL isomorphism, independent JIT/Verilog/Memory verifiers (`thermo-formal`) | **Grounded** | Exhaustive truth-table, 300-circuit unitary & 250-AST CHL randomized property tests |
 | Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness + per-target Foundry Lean obligations |
-| Verilog-2001 RTL synthesis, Co-Simulation & Yosys Gate Cross-Check (`tactic_morphogenesis`, `rtl_cosim`, `artifacts/foundry/`) | **Grounded & Co-Simulated** | Parameterized IEEE 1364-2001 RTL linted by `iverilog` + `verilator`, bit-exact cycle co-simulated via `iverilog`+`vvp` against Rust golden testbenches, and Yosys-synthesized with DFF count verification in CI |
+| Verilog-2001 RTL synthesis, Co-Simulation, Yosys SAT Proofs & 5nm ABC Mapping (`tactic_morphogenesis`, `thermo_core_rtl`, `rtl_cosim`, `yosys_sat`) | **Grounded, Co-Simulated & SAT-Proven** | 4 Foundry modules + 4-stage pipelined `thermo_core` linted by `iverilog`+`verilator`, bit-exact co-simulated via `iverilog`+`vvp` (including per-retirement `.thermo` workloads), exhaustively SAT-proven (`equiv_induct` + $2^{1536}$ Toffoli self-inverse `sat -prove`), and mapped to 5nm standard cells (`artifacts/pdk/thermo_cmos5.lib`) via Yosys+ABC in CI |
 | `hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`, `quantum_vqe`, Tier 5/6 horizons | **Experimental (`--features experimental`)** | Conceptual/analytical models gated off by default |
 
 ## License
