@@ -82,6 +82,9 @@ pub enum ThermoSimError {
         missing_prerequisite_node: String,
         reason: String,
     },
+
+    /// Requested host-hardware operation (e.g. raw RWX JIT or privileged RAPL MSR read) is unsupported
+    UnsupportedHardwareOperation { operation: String, reason: String },
 }
 
 impl std::fmt::Display for ThermoSimError {
@@ -219,6 +222,13 @@ impl std::fmt::Display for ThermoSimError {
                     f,
                     "DAG CONTRACT REFUSAL [Node: {}]: Missing prerequisite node '{}' — {}",
                     target_node, missing_prerequisite_node, reason
+                )
+            }
+            ThermoSimError::UnsupportedHardwareOperation { operation, reason } => {
+                write!(
+                    f,
+                    "HARDWARE REFUSAL [Unsupported Operation: {}]: {}",
+                    operation, reason
                 )
             }
         }

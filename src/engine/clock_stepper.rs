@@ -5,6 +5,9 @@
 
 use crate::engine::isa::*;
 use crate::engine::multi_core::*;
+use crate::physics::constants::{BOLTZMANN_K, ROOM_TEMP_KELVIN};
+use crate::physics::cooling::CoolingSystemModel;
+use crate::physics::pdn::PowerDeliveryNetwork;
 use crate::types::errors::ThermoSimError;
 use crate::types::units::*;
 
@@ -14,9 +17,15 @@ pub struct CycleExecutionTelemetry {
     pub elapsed_time_ps: f64,
     pub current_pc: usize,
     pub active_instruction: String,
+    pub is_stalled: bool,
+    pub cycle_energy_joules: f64,
     pub total_energy_joules: f64,
     pub current_power_watts: f64,
+    pub vdd_effective_volts: f64,
+    pub oxide_field_v_per_cm: f64,
+    pub landauer_margin_joules: f64,
     pub core_temperature_k: f64,
+    pub coolant_temperature_k: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -26,13 +35,20 @@ pub struct ExecutionReport {
     pub total_elapsed_time_ns: f64,
     pub total_energy_joules: f64,
     pub average_power_watts: f64,
+    pub peak_power_watts: f64,
     pub peak_temperature_k: f64,
+    pub min_vdd_supply_volts: f64,
+    pub max_oxide_field_v_per_cm: f64,
+    pub landauer_entropy_margin_joules: f64,
     pub executed_instructions_count: usize,
+    pub cycle_trace: Vec<CycleExecutionTelemetry>,
 }
 
 #[derive(Debug, Clone)]
 pub struct ClockCycleEngine {
     pub processor: MultiCoreProcessor7800X3D,
+    pub pdn: PowerDeliveryNetwork,
+    pub cooling: CoolingSystemModel,
     pub dram: crate::components::dram::Ddr5MemoryController,
     pub nvme: crate::components::nvme_ssd::NvmePcie5Storage,
     pub gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator,
@@ -50,6 +66,8 @@ pub struct ClockCycleEngine {
     pub pc: usize,
     pub stall_cycles_remaining: u64,
     pub current_instruction: Option<ThermoInstruction>,
+    pub active_instruction_label: String,
+    pub pending_offcore_energy_per_cycle: f64,
     pub pipeline_write_window: [Option<usize>; 3], // RAW hazard window: [EX, MEM, WB]
     pub branch_predictor_2bit: std::collections::HashMap<usize, u8>,
 }
@@ -58,6 +76,8 @@ impl Default for ClockCycleEngine {
     fn default() -> Self {
         Self {
             processor: MultiCoreProcessor7800X3D::new(),
+            pdn: PowerDeliveryNetwork::default(),
+            cooling: CoolingSystemModel::new_aio_360(),
             dram: crate::components::dram::Ddr5MemoryController::new(),
             nvme: crate::components::nvme_ssd::NvmePcie5Storage::new(),
             gpu: crate::components::gpu_tensor::GpuTensorCoreAccelerator::new(),
@@ -76,6 +96,8 @@ impl Default for ClockCycleEngine {
             pc: 0,
             stall_cycles_remaining: 0,
             current_instruction: None,
+            active_instruction_label: "Idle".to_string(),
+            pending_offcore_energy_per_cycle: 0.0,
             pipeline_write_window: [None, None, None],
             branch_predictor_2bit: std::collections::HashMap::new(),
         }
@@ -105,12 +127,20 @@ impl ClockCycleEngine {
             cycle_static_power += core.calculate_core_static_leakage_power().0;
         }
 
-        let mut cycle_dynamic_energy = 0.0;
+        let mut on_core_dynamic_energy = 0.0;
+        let mut off_core_dynamic_energy = 0.0;
+        let is_stalled = self.stall_cycles_remaining > 0;
 
         // If pipeline is currently stalled (e.g. waiting for L1/L2/L3 cache miss completion)
-        if self.stall_cycles_remaining > 0 {
+        if is_stalled {
             self.stall_cycles_remaining -= 1;
+            off_core_dynamic_energy += self.pending_offcore_energy_per_cycle;
+            if self.stall_cycles_remaining == 0 {
+                self.pending_offcore_energy_per_cycle = 0.0;
+            }
         } else if let Some(instr) = self.current_instruction.clone() {
+            self.active_instruction_label = format!("{:?}", instr.opcode);
+            self.pending_offcore_energy_per_cycle = 0.0;
             // Execute instruction state transition logic
             match instr.opcode {
                 ThermoOpcode::VecAnd {
@@ -127,7 +157,7 @@ impl ClockCycleEngine {
                         self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
-                    cycle_dynamic_energy += e_dyn.0;
+                    on_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::VecXor {
                     dest_reg,
@@ -143,7 +173,7 @@ impl ClockCycleEngine {
                         self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
-                    cycle_dynamic_energy += e_dyn.0;
+                    on_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::VecOr {
                     dest_reg,
@@ -159,7 +189,7 @@ impl ClockCycleEngine {
                         self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
-                    cycle_dynamic_energy += e_dyn.0;
+                    on_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::VecSll {
                     dest_reg,
@@ -174,7 +204,7 @@ impl ClockCycleEngine {
                         self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
-                    cycle_dynamic_energy += e_dyn.0;
+                    on_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::VecSrl {
                     dest_reg,
@@ -189,7 +219,7 @@ impl ClockCycleEngine {
                         self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
-                    cycle_dynamic_energy += e_dyn.0;
+                    on_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::VecFma {
                     dest_reg,
@@ -208,7 +238,7 @@ impl ClockCycleEngine {
                         self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
-                    cycle_dynamic_energy += e_dyn.0;
+                    on_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::VecBlend {
                     dest_reg,
@@ -227,7 +257,7 @@ impl ClockCycleEngine {
                         self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
-                    cycle_dynamic_energy += e_dyn.0;
+                    on_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::LoadL1 {
                     dest_reg,
@@ -245,7 +275,7 @@ impl ClockCycleEngine {
                     )?;
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(data, Joules(1.0e-15));
-                    cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
+                    on_core_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
                 ThermoOpcode::LoadL2 {
                     dest_reg,
@@ -263,7 +293,7 @@ impl ClockCycleEngine {
                     )?;
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(data, Joules(1.0e-15));
-                    cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
+                    on_core_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
                 ThermoOpcode::LoadL3 {
                     dest_reg,
@@ -281,7 +311,7 @@ impl ClockCycleEngine {
                     )?;
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(data, Joules(1.0e-15));
-                    cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
+                    on_core_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
                 ThermoOpcode::StoreL1 {
                     src_reg,
@@ -294,7 +324,7 @@ impl ClockCycleEngine {
                         Joules(1.0e-15),
                     );
                     self.processor.broadcast_invalidation(0, cache_line_idx);
-                    cycle_dynamic_energy += 1.0e-15;
+                    on_core_dynamic_energy += 1.0e-15;
                 }
                 ThermoOpcode::DramLoad {
                     dest_reg,
@@ -306,14 +336,14 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(dram_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::DramStore { src_reg, dram_addr } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let _src_bits = self.processor.cores[0].zmm_registers[src_reg].bits;
                     let (cycles, e_dyn) = self.dram.access_memory(dram_addr, true, f_clock)?;
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::NvmeRead { dest_reg, lba } => {
                     let f_clock = self.processor.cores[0].f_clock;
@@ -322,14 +352,14 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(nvme_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::NvmeWrite { src_reg, lba } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let _src_bits = self.processor.cores[0].zmm_registers[src_reg].bits;
                     let (cycles, e_dyn) = self.nvme.write_page(lba, f_clock)?;
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::GpuMmaFP16 {
                     dest_reg,
@@ -356,7 +386,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(gpu_res_bits, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::PchDmiTransfer {
                     dest_reg,
@@ -368,7 +398,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(pch_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::UsbHostTransfer {
                     dest_reg,
@@ -380,7 +410,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(usb_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::NicPacketDma {
                     dest_reg,
@@ -393,7 +423,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(nic_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
-                    cycle_dynamic_energy += e_dyn.0;
+                    off_core_dynamic_energy += e_dyn.0;
                 }
                 ThermoOpcode::GraphRagQuery {
                     dest_reg,
@@ -410,7 +440,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(rag_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 41; // 42 total cycles
-                    cycle_dynamic_energy += 1.2e-9;
+                    off_core_dynamic_energy += 1.2e-9;
                 }
                 ThermoOpcode::SemanticQuery {
                     dest_reg,
@@ -428,7 +458,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(sem_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 23; // 24 total cycles
-                    cycle_dynamic_energy += 8.5e-10;
+                    off_core_dynamic_energy += 8.5e-10;
                 }
                 ThermoOpcode::CxlMemoryPoolTransfer {
                     dest_reg,
@@ -442,7 +472,7 @@ impl ClockCycleEngine {
                     if latency > 1 {
                         self.stall_cycles_remaining += latency - 1;
                     }
-                    cycle_dynamic_energy += energy;
+                    off_core_dynamic_energy += energy;
                 }
                 ThermoOpcode::NumaRemoteAccess {
                     dest_reg,
@@ -456,7 +486,7 @@ impl ClockCycleEngine {
                     if latency > 1 {
                         self.stall_cycles_remaining += latency - 1;
                     }
-                    cycle_dynamic_energy += energy;
+                    off_core_dynamic_energy += energy;
                 }
                 ThermoOpcode::ReversibleVecTransform {
                     dest_reg,
@@ -474,7 +504,7 @@ impl ClockCycleEngine {
                     );
                     let _ =
                         self.processor.cores[0].zmm_registers[dest_reg].write_bits(b_src1, e_diss);
-                    cycle_dynamic_energy += e_diss.0;
+                    on_core_dynamic_energy += e_diss.0;
                 }
                 ThermoOpcode::DynamicSiliconRemap {
                     physical_slate_src, ..
@@ -485,7 +515,7 @@ impl ClockCycleEngine {
                         320.0,
                     );
                     if remapped {
-                        cycle_dynamic_energy += 1.5e-12;
+                        on_core_dynamic_energy += 1.5e-12;
                     }
                 }
                 ThermoOpcode::ClusterReductionBarrier { cluster_mask, .. } => {
@@ -495,7 +525,7 @@ impl ClockCycleEngine {
                     if latency > 1 {
                         self.stall_cycles_remaining += latency - 1;
                     }
-                    cycle_dynamic_energy += energy;
+                    off_core_dynamic_energy += energy;
                 }
                 ThermoOpcode::MorphogenesisSynthesize {
                     workload_id,
@@ -510,7 +540,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_verilog_ptr]
                         .write_bits(synth_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 63; // 64 total cycles
-                    cycle_dynamic_energy += 2.5e-9;
+                    off_core_dynamic_energy += 2.5e-9;
                 }
                 ThermoOpcode::ComputeThermoEntropyCost {
                     problem_class,
@@ -529,7 +559,7 @@ impl ClockCycleEngine {
                     let _ = self.processor.cores[0].zmm_registers[dest_reg]
                         .write_bits(cost_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 17; // 18 total cycles
-                    cycle_dynamic_energy += metrics.total_dissipated_energy_joules.min(1.0e-8);
+                    off_core_dynamic_energy += metrics.total_dissipated_energy_joules.min(1.0e-8);
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
                     let _ = self.processor.cores[0].zmm_registers[reg]
@@ -545,19 +575,54 @@ impl ClockCycleEngine {
 
         self.dram.tick_time(tau_cycle.0 * 1.0e9);
 
-        let cycle_energy = cycle_dynamic_energy + (cycle_static_power * tau_cycle.0);
+        let cpu_package_energy = on_core_dynamic_energy + (cycle_static_power * tau_cycle.0);
+        let cpu_package_power = cpu_package_energy / tau_cycle.0;
+        let cycle_energy = cpu_package_energy + off_core_dynamic_energy;
         let cycle_power = cycle_energy / tau_cycle.0;
 
         self.processor.aggregate_energy_joules += cycle_energy;
+
+        // Couple CPU Power Delivery Network (PDN) to the CPU core VRM rail (off-core DRAM/NVMe/GPU/CXL use separate rails)
+        let nominal_vdd = self.processor.cores[0].v_dd;
+        self.pdn.nominal_v_dd = nominal_vdd;
+        let target_cpu_current = 5.0 + (cpu_package_power / nominal_vdd.0.max(0.1));
+        let rc_alpha = (tau_cycle.0 / 20.0e-9).min(1.0);
+        let filtered_current = self.pdn.last_current_draw
+            + (target_cpu_current - self.pdn.last_current_draw) * rc_alpha;
+        let vdd_effective = self
+            .pdn
+            .evaluate_voltage_droop(filtered_current, tau_cycle)?;
+
+        // Couple Liquid Cooling Thermal Mass & Spatial Die Heatmap to CPU package heat dissipation
+        let peak_die_temp = self.cooling.step_thermal_mass(
+            Watts(cpu_package_power.min(500.0)),
+            Kelvin(ROOM_TEMP_KELVIN),
+            tau_cycle,
+        );
+        self.processor.cores[0].temp = peak_die_temp;
+
+        // Compute real gate-oxide electric field (E_ox = V_eff / t_ox in V/cm)
+        let tox_cm = self.processor.cores[0].alu.inverter_array[0].nmos.tox.0 * 100.0;
+        let oxide_field_v_per_cm = vdd_effective.0 / tox_cm;
+
+        // Compute real Landauer margin above 512-bit erasure floor: k_B * T * ln(2) * 512
+        let landauer_floor_j = 512.0 * BOLTZMANN_K * peak_die_temp.0 * std::f64::consts::LN_2;
+        let landauer_margin_joules = (cycle_energy - landauer_floor_j).max(0.0);
 
         Ok(CycleExecutionTelemetry {
             current_cycle: self.current_cycle,
             elapsed_time_ps: self.current_time.0 * 1.0e12,
             current_pc: self.pc,
-            active_instruction: format!("{:?}", self.current_instruction),
+            active_instruction: self.active_instruction_label.clone(),
+            is_stalled,
+            cycle_energy_joules: cycle_energy,
             total_energy_joules: self.processor.aggregate_energy_joules,
             current_power_watts: cycle_power,
-            core_temperature_k: self.processor.cores[0].temp.0,
+            vdd_effective_volts: vdd_effective.0,
+            oxide_field_v_per_cm,
+            landauer_margin_joules,
+            core_temperature_k: peak_die_temp.0,
+            coolant_temperature_k: self.cooling.coolant_temp.0,
         })
     }
 
@@ -568,6 +633,12 @@ impl ClockCycleEngine {
     ) -> Result<ExecutionReport, ThermoSimError> {
         self.pc = 0;
         let mut executed_instr_count = 0;
+        let mut peak_power_watts = 0.0_f64;
+        let mut peak_temperature_k = self.processor.cores[0].temp.0;
+        let mut min_vdd_supply_volts = self.processor.cores[0].v_dd.0;
+        let mut max_oxide_field_v_per_cm = 0.0_f64;
+        let mut min_landauer_margin_joules = f64::INFINITY;
+        let mut cycle_trace: Vec<CycleExecutionTelemetry> = Vec::new();
         // 3-Stage Pipeline Write Window: [EX stage (1 cycle ago), MEM stage (2 cycles ago), WB stage (3 cycles ago)]
         let mut pipeline_write_window: [Option<usize>; 3] = [None, None, None];
 
@@ -672,11 +743,26 @@ impl ClockCycleEngine {
             pipeline_write_window[0] = next_dest;
 
             self.current_instruction = Some(instr.clone());
+            self.active_instruction_label = format!("{:?}", instr.opcode);
             self.stall_cycles_remaining = latency.saturating_sub(1);
 
             // Step forward clock cycles during instruction latency & cache miss stalls
-            for _ in 0..latency {
-                self.step_one_cycle()?;
+            for step_idx in 0..latency {
+                let telem = self.step_one_cycle()?;
+                peak_power_watts = peak_power_watts.max(telem.current_power_watts);
+                peak_temperature_k = peak_temperature_k.max(telem.core_temperature_k);
+                min_vdd_supply_volts = min_vdd_supply_volts.min(telem.vdd_effective_volts);
+                max_oxide_field_v_per_cm = max_oxide_field_v_per_cm.max(telem.oxide_field_v_per_cm);
+                min_landauer_margin_joules =
+                    min_landauer_margin_joules.min(telem.landauer_margin_joules);
+
+                let should_record = cycle_trace.len() < 2048
+                    || step_idx == 0
+                    || step_idx + 1 == latency
+                    || telem.current_cycle.is_multiple_of(10_000);
+                if should_record {
+                    cycle_trace.push(telem);
+                }
             }
 
             executed_instr_count += 1;
@@ -705,6 +791,11 @@ impl ClockCycleEngine {
         } else {
             0.0
         };
+        let landauer_margin = if min_landauer_margin_joules.is_finite() {
+            min_landauer_margin_joules
+        } else {
+            0.0
+        };
 
         Ok(ExecutionReport {
             program_name: program.name.clone(),
@@ -712,8 +803,13 @@ impl ClockCycleEngine {
             total_elapsed_time_ns: self.current_time.0 * 1.0e9,
             total_energy_joules: self.processor.aggregate_energy_joules,
             average_power_watts: avg_power,
-            peak_temperature_k: self.processor.cores[0].temp.0,
+            peak_power_watts,
+            peak_temperature_k,
+            min_vdd_supply_volts,
+            max_oxide_field_v_per_cm,
+            landauer_entropy_margin_joules: landauer_margin,
             executed_instructions_count: executed_instr_count,
+            cycle_trace,
         })
     }
 }

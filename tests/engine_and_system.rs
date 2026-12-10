@@ -133,8 +133,20 @@ fn test_proof_certificate_generation() {
     let json = ProofCertificateGenerator::export_to_json(&cert);
 
     assert!(cert.is_physically_proven);
+    assert!(!report.cycle_trace.is_empty());
+    assert!(report.min_vdd_supply_volts > 0.95 && report.min_vdd_supply_volts <= 1.10);
+    assert!(report.max_oxide_field_v_per_cm > 0.0 && report.max_oxide_field_v_per_cm < 1.0e7);
+    assert_eq!(cert.min_vdd_supply_volts, report.min_vdd_supply_volts);
+    assert_eq!(
+        cert.max_oxide_field_v_per_cm,
+        report.max_oxide_field_v_per_cm
+    );
+    assert_eq!(cert.peak_power_watts, report.peak_power_watts);
+    assert_ne!(cert.timestamp_utc, "2026-08-13T18:28:00Z");
+    assert!(cert.timestamp_utc.ends_with('Z'));
     assert!(json.contains("THERMO_SIM_PROOF_BY_SIMULATION_V2"));
     assert!(json.contains("HMAC-SHA256:"));
+    assert!(json.contains("signing_key_source"));
 }
 
 #[test]
@@ -192,8 +204,14 @@ fn test_interconnect_and_jit_loader() {
     assert!(energy.0 > 0.0);
 
     let dummy_bytes = vec![0x90, 0x90, 0xC3];
-    let jit_cycles = AutomatedHardwareDeployer::execute_jit_in_memory(&dummy_bytes).unwrap();
-    assert_eq!(jit_cycles, 42);
+    let jit_res = AutomatedHardwareDeployer::execute_jit_in_memory(&dummy_bytes);
+    assert!(
+        matches!(
+            jit_res,
+            Err(ThermoSimError::UnsupportedHardwareOperation { .. })
+        ),
+        "Raw RWX JIT execution must fail closed with UnsupportedHardwareOperation"
+    );
 }
 
 #[test]

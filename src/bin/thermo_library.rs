@@ -114,16 +114,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let verification = AutomatedHardwareDeployer::execute_and_verify_hardware(&pkg)?;
             println!("  [OK] First-Principles Refusals: 0");
             println!(
+                "  [OK] Host Architecture:        {}",
+                verification.host_arch
+            );
+            println!(
                 "  [OK] Simulated Cycles:         {}",
                 verification.simulated_cycles
             );
+            match verification.hardware_rdtsc_cycles {
+                Some(c) => println!("  [OK] Measured RDTSC Cycles:    {}", c),
+                None => println!("  [INFO] RDTSC Unavailable:      non-x86_64 host"),
+            }
             println!(
-                "  [OK] Hardware RDTSC Cycles:    {}",
-                verification.hardware_rdtsc_cycles
+                "  [OK] Measured Wall Time:       {:.1} ns",
+                verification.measured_host_wall_ns
             );
             println!(
-                "  [OK] Telemetry Match:          {:.2}% ({})",
-                verification.telemetry_match_percentage, verification.verification_status
+                "  [OK] Status:                   {}",
+                verification.verification_status
             );
         }
         "create" => {

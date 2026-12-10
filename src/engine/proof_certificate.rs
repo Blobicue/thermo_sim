@@ -21,13 +21,58 @@ pub struct ProofCertificate {
     pub max_oxide_field_v_per_cm: f64,
     pub min_vdd_supply_volts: f64,
     pub landauer_entropy_margin_joules: f64,
+    pub signing_key_source: String,
     pub physics_dag_compliance_signature: String,
     pub telemetry_sha256_hash: String,
 }
 
 pub struct ProofCertificateGenerator;
 
-pub const HMAC_SECRET_KEY: &str = "THERMO_SIM_HMAC_SECRET_KEY_2026_V3";
+/// Fallback key used only when `THERMO_SIM_HMAC_KEY` is unset in local development/test runs.
+pub const DEV_FALLBACK_HMAC_KEY: &str = "THERMO_SIM_DEV_EPHEMERAL_KEY";
+
+/// Resolve signing key from `THERMO_SIM_HMAC_KEY` environment variable, or return a clearly labeled dev fallback.
+pub fn resolve_signing_key() -> (Vec<u8>, String) {
+    if let Ok(key) = std::env::var("THERMO_SIM_HMAC_KEY")
+        && !key.trim().is_empty()
+    {
+        return (key.into_bytes(), "ENV:THERMO_SIM_HMAC_KEY".to_string());
+    }
+    (
+        DEV_FALLBACK_HMAC_KEY.as_bytes().to_vec(),
+        "DEV_FALLBACK".to_string(),
+    )
+}
+
+/// Format current system wall-clock time as an ISO-8601 UTC string (`YYYY-MM-DDTHH:MM:SSZ`) without external crates.
+pub fn current_utc_iso8601() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let hour = rem / 3_600;
+    let minute = (rem % 3_600) / 60;
+    let second = rem % 60;
+
+    // Howard Hinnant's civil-from-days algorithm (UTC proleptic Gregorian calendar)
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+
+    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
 
 impl ProofCertificateGenerator {
     /// Generate a physical Proof-by-Simulation Certificate from program execution report and Physics DAG
@@ -41,42 +86,45 @@ impl ProofCertificateGenerator {
         let is_dag_valid = dag.validate_node_transitive(&compiler_target).is_ok()
             && dag.validate_no_dangling_nodes(&compiler_target).is_ok();
 
-        let max_oxide_field = 7.08e6;
-        let min_vdd_supply = 1.085;
-        let landauer_margin = 3.4e-18;
+        let timestamp_utc = current_utc_iso8601();
+        let (signing_key, signing_key_source) = resolve_signing_key();
 
         let raw_telemetry = format!(
-            "PROGRAM={}|PROVEN={}|CYCLES={}|TIME_NS={:.6}|ENERGY_J={:.6e}|AVG_P_W={:.6}|PEAK_T_K={:.6}|MAX_EOX={:.6e}|MIN_VDD={:.6}|LANDAUER_MARGIN={:.6e}",
+            "PROGRAM={}|TS={}|KEY_SRC={}|PROVEN={}|CYCLES={}|TIME_NS={:.6}|ENERGY_J={:.6e}|AVG_P_W={:.6}|PEAK_P_W={:.6}|PEAK_T_K={:.6}|MAX_EOX={:.6e}|MIN_VDD={:.6}|LANDAUER_MARGIN={:.6e}",
             program.name,
+            timestamp_utc,
+            signing_key_source,
             is_dag_valid,
             report.total_executed_cycles,
             report.total_elapsed_time_ns,
             report.total_energy_joules,
             report.average_power_watts,
+            report.peak_power_watts,
             report.peak_temperature_k,
-            max_oxide_field,
-            min_vdd_supply,
-            landauer_margin
+            report.max_oxide_field_v_per_cm,
+            report.min_vdd_supply_volts,
+            report.landauer_entropy_margin_joules
         );
 
         let hash_val = sha256_digest(raw_telemetry.as_bytes());
         let hmac_sig = format!(
             "HMAC-SHA256:{}",
-            hmac_sha256(HMAC_SECRET_KEY.as_bytes(), raw_telemetry.as_bytes())
+            hmac_sha256(&signing_key, raw_telemetry.as_bytes())
         );
 
         ProofCertificate {
             program_name: program.name.clone(),
-            timestamp_utc: "2026-08-13T18:28:00Z".to_string(),
+            timestamp_utc,
             is_physically_proven: is_dag_valid,
             total_executed_cycles: report.total_executed_cycles,
             total_elapsed_time_ns: report.total_elapsed_time_ns,
             total_energy_joules: report.total_energy_joules,
-            peak_power_watts: report.average_power_watts * 1.25,
+            peak_power_watts: report.peak_power_watts,
             peak_temperature_kelvin: report.peak_temperature_k,
-            max_oxide_field_v_per_cm: max_oxide_field,
-            min_vdd_supply_volts: min_vdd_supply,
-            landauer_entropy_margin_joules: landauer_margin,
+            max_oxide_field_v_per_cm: report.max_oxide_field_v_per_cm,
+            min_vdd_supply_volts: report.min_vdd_supply_volts,
+            landauer_entropy_margin_joules: report.landauer_entropy_margin_joules,
+            signing_key_source,
             physics_dag_compliance_signature: hmac_sig,
             telemetry_sha256_hash: hash_val,
         }
@@ -89,6 +137,7 @@ impl ProofCertificateGenerator {
   "proof_type": "THERMO_SIM_PROOF_BY_SIMULATION_V2",
   "program_name": "{}",
   "timestamp_utc": "{}",
+  "signing_key_source": "{}",
   "is_physically_proven": {},
   "physics_dag_signature": "{}",
   "telemetry": {{
@@ -103,8 +152,9 @@ impl ProofCertificateGenerator {
   }},
   "cryptographic_sha256_hash": "{}"
 }}"#,
-            cert.program_name,
+            cert.program_name.replace('"', "\\\""),
             cert.timestamp_utc,
+            cert.signing_key_source,
             cert.is_physically_proven,
             cert.physics_dag_compliance_signature,
             cert.total_executed_cycles,

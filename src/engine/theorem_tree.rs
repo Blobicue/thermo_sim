@@ -1435,14 +1435,37 @@ impl TheoremTree {
                 .join(", ")
         );
 
+        let mut verified_lean_theorems: HashSet<&str> = HashSet::new();
+        for node in self.nodes.values() {
+            if node.status == TheoremStatus::UnlockedProven && node.lean_receipt_hash.is_some() {
+                for thm in &node.formal_lean_theorems {
+                    verified_lean_theorems.insert(thm.as_str());
+                }
+            }
+        }
+        let non_horizon_total = self
+            .nodes
+            .values()
+            .filter(|n| n.status != TheoremStatus::EmergentHorizon)
+            .count();
+        let audit_status = if non_horizon_total > 0 && proven_count >= non_horizon_total {
+            "ALL_PROVEN".to_string()
+        } else {
+            format!("PARTIAL ({}/{} PROVEN)", proven_count, non_horizon_total)
+        };
+        let timestamp_utc = crate::engine::proof_certificate::current_utc_iso8601();
+
         format!(
-            "{{\n  \"schema_version\": \"1.0.0\",\n  \"engine\": \"ThermoSim Epistemic Engine (Lean 4.33.0)\",\n  \"timestamp\": \"2026-08-14T20:30:00Z\",\n  \"metadata\": {{\n    \"total_nodes\": {},\n    \"proven_nodes\": {},\n    \"frontier_ready_nodes\": {},\n    \"locked_nodes\": {},\n    \"emergent_horizon_nodes\": {},\n    \"active_capabilities_count\": {},\n    \"lean_theorems_verified_count\": 30,\n    \"dual_audit_status\": \"100% HOLD\"\n  }},\n  \"modules\": [\n    {{\n      \"id\": \"AxiomaticBedrock\",\n      \"name\": \"Axiomatic Physical Bedrock\",\n      \"description\": \"Foundational physical determinism, Landauer entropy limits, and atomic clocking.\",\n      \"tier\": 0,\n      \"color\": \"#64748b\"\n    }},\n    {{\n      \"id\": \"VectorHardware\",\n      \"name\": \"Vector Microarchitecture & Hardware Control\",\n      \"description\": \"Loss-gradient JIT compilation, MSR/RAPL continuous calibration, and NUMA/CXL partitions.\",\n      \"tier\": 1,\n      \"color\": \"#0284c7\"\n    }},\n    {{\n      \"id\": \"ReversibleLogic\",\n      \"name\": \"Reversible Logic & Cluster Coherence\",\n      \"description\": \"Sub-Landauer zero-entropy involutions, predictive silicon self-healing, and CXL coherence.\",\n      \"tier\": 2,\n      \"color\": \"#0d9488\"\n    }},\n    {{\n      \"id\": \"FormalLeanSynthesis\",\n      \"name\": \"Formal Lean 4 & CHL Synthesis\",\n      \"description\": \"Curry-Howard-Landauer isomorphism, CompCert-Thermo compilation, and tactic morphogenesis.\",\n      \"tier\": 3,\n      \"color\": \"#6366f1\"\n    }},\n    {{\n      \"id\": \"TopologicalQuantumFabric\",\n      \"name\": \"Topological Quantum & Capstone Horizons\",\n      \"description\": \"Fibonacci anyon braiding, TopoLadder DSL, VQE molecular catalysis, and PQC attestation.\",\n      \"tier\": 4,\n      \"color\": \"#e11d48\"\n    }}\n  ],\n  \"nodes\": [\n{}\n  ],\n  \"active_capabilities\": {}\n}}",
+            "{{\n  \"schema_version\": \"1.0.0\",\n  \"engine\": \"ThermoSim Epistemic Engine (Lean 4)\",\n  \"timestamp\": \"{}\",\n  \"metadata\": {{\n    \"total_nodes\": {},\n    \"proven_nodes\": {},\n    \"frontier_ready_nodes\": {},\n    \"locked_nodes\": {},\n    \"emergent_horizon_nodes\": {},\n    \"active_capabilities_count\": {},\n    \"lean_theorems_verified_count\": {},\n    \"dual_audit_status\": \"{}\"\n  }},\n  \"modules\": [\n    {{\n      \"id\": \"AxiomaticBedrock\",\n      \"name\": \"Axiomatic Physical Bedrock\",\n      \"description\": \"Foundational physical determinism, Landauer entropy limits, and atomic clocking.\",\n      \"tier\": 0,\n      \"color\": \"#64748b\"\n    }},\n    {{\n      \"id\": \"VectorHardware\",\n      \"name\": \"Vector Microarchitecture & Hardware Control\",\n      \"description\": \"Loss-gradient JIT compilation, MSR/RAPL continuous calibration, and NUMA/CXL partitions.\",\n      \"tier\": 1,\n      \"color\": \"#0284c7\"\n    }},\n    {{\n      \"id\": \"ReversibleLogic\",\n      \"name\": \"Reversible Logic & Cluster Coherence\",\n      \"description\": \"Sub-Landauer zero-entropy involutions, predictive silicon self-healing, and CXL coherence.\",\n      \"tier\": 2,\n      \"color\": \"#0d9488\"\n    }},\n    {{\n      \"id\": \"FormalLeanSynthesis\",\n      \"name\": \"Formal Lean 4 & CHL Synthesis\",\n      \"description\": \"Curry-Howard-Landauer isomorphism, CompCert-Thermo compilation, and tactic morphogenesis.\",\n      \"tier\": 3,\n      \"color\": \"#6366f1\"\n    }},\n    {{\n      \"id\": \"TopologicalQuantumFabric\",\n      \"name\": \"Topological Quantum & Capstone Horizons\",\n      \"description\": \"Fibonacci anyon braiding, TopoLadder DSL, VQE molecular catalysis, and PQC attestation.\",\n      \"tier\": 4,\n      \"color\": \"#e11d48\"\n    }}\n  ],\n  \"nodes\": [\n{}\n  ],\n  \"active_capabilities\": {}\n}}",
+            timestamp_utc,
             self.nodes.len(),
             proven_count,
             frontier_count,
             locked_count,
             horizon_count,
             self.active_capabilities.len(),
+            verified_lean_theorems.len(),
+            audit_status,
             nodes_json,
             caps_json
         )

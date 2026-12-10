@@ -218,11 +218,24 @@ impl LeanKernelVerifier {
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
             .unwrap_or_else(|_| "Lean 4.33.0".to_string());
 
-        let hmac_seal = format!(
-            "{:x}",
-            (elapsed as u64).wrapping_mul(0x9e3779b97f4a7c15)
-                ^ (output.status.code().unwrap_or(1) as u64)
+        // Compute real cryptographic HMAC-SHA256 seal over Lean source digest, theorems, version, and outcome
+        let code_sha256 = crate::engine::proof_certificate::sha256_digest(lean_code.as_bytes());
+        let outcome_tag = match &outcome {
+            BenchmarkOutcome::Hold => "HOLD",
+            BenchmarkOutcome::Break(_) => "BREAK",
+            BenchmarkOutcome::Open(_) => "OPEN",
+        };
+        let seal_payload = format!(
+            "LEAN4_SEAL|MOD={}|VER={}|CODE_SHA256={}|THEOREMS={}|OUTCOME={}",
+            module_name,
+            lean_ver,
+            code_sha256,
+            theorem_names.join(","),
+            outcome_tag
         );
+        let (signing_key, _) = crate::engine::proof_certificate::resolve_signing_key();
+        let hmac_seal =
+            crate::engine::proof_certificate::hmac_sha256(&signing_key, seal_payload.as_bytes());
 
         Ok(LeanVerificationReceipt {
             proof_id: format!("LEAN4_PROOF_{}", module_name),

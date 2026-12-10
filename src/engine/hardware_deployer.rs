@@ -1,8 +1,7 @@
 //! Automated Hardware Deployment & Verification Harness (`hardware_deployer`)
 //!
-//! Mechanically automates the end-to-end deployment path from a simulated `ThermoProgram`
-//! to native hardware execution binaries, CPU thread affinity binding, and physical
-//! RDTSC / RAPL telemetry verification.
+//! Packages a simulated `ThermoProgram` with its `ProofCertificate` and exported assembly,
+//! and provides honest host-measured microbenchmarking without fabricated telemetry.
 
 use crate::dag::graph::PhysicsDag;
 use crate::engine::clock_stepper::{ClockCycleEngine, ExecutionReport};
@@ -24,16 +23,16 @@ pub struct HardwareTargetConfig {
 impl Default for HardwareTargetConfig {
     fn default() -> Self {
         Self {
-            target_architecture: "x86_64-unknown-linux-gnu (AVX-512F / AVX-512BW)".to_string(),
+            target_architecture: format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS),
             target_cpu_core_id: 0,
             pin_memory_to_numa_node: 0,
-            enable_rdtsc_serialization: true,
-            enable_rapl_energy_msr: true,
+            enable_rdtsc_serialization: cfg!(target_arch = "x86_64"),
+            enable_rapl_energy_msr: false,
         }
     }
 }
 
-/// Self-contained Hardware Deployment Package ready for zero-friction execution
+/// Self-contained Hardware Deployment Package ready for compilation/inspection
 #[derive(Debug, Clone)]
 pub struct HardwareDeploymentPackage {
     pub program_name: String,
@@ -48,18 +47,16 @@ pub struct HardwareDeploymentPackage {
 pub struct AutomatedHardwareDeployer;
 
 impl AutomatedHardwareDeployer {
-    /// Mechanically automate the complete deployment pipeline:
-    /// Simulation -> Physical Gate Proof -> Certificate Generation -> AVX-512 Assembly Compilation -> Package Assembly
+    /// Mechanically automate the deployment package generation pipeline:
+    /// Simulation -> Physical Gate Proof -> Certificate Generation -> Assembly Export -> Package
     pub fn deploy_program(
         program: &ThermoProgram,
         config: HardwareTargetConfig,
     ) -> Result<HardwareDeploymentPackage, ThermoSimError> {
-        // Step 1: Run First-Principles Simulation Execution
         let mut engine = ClockCycleEngine::new();
         let dag = PhysicsDag::new();
         let report = engine.run_program(program)?;
 
-        // Step 2: Generate Cryptographic Proof-by-Simulation Certificate
         let cert = ProofCertificateGenerator::generate_certificate(program, &report, &dag);
 
         if !cert.is_physically_proven {
@@ -70,11 +67,9 @@ impl AutomatedHardwareDeployer {
             });
         }
 
-        // Step 3: Export Native AVX-512 Assembly & Host Wrapper
         let avx512_asm = NativeBinaryExporter::export_to_avx512_assembly(program);
         let rust_wrapper = NativeBinaryExporter::export_to_rust_wrapper(program);
 
-        // Step 4: Assemble Automated Deployment Package
         Ok(HardwareDeploymentPackage {
             program_name: program.name.clone(),
             proof_certificate: cert,
@@ -86,38 +81,40 @@ impl AutomatedHardwareDeployer {
         })
     }
 
-    /// Simulate physical hardware execution & telemetry verification matching
+    /// Execute a real host-CPU microbenchmark for the package's instruction count and report honest measurements.
+    ///
+    /// Never fabricates RAPL energy or overwrites measured cycles with simulated cycles.
     pub fn execute_and_verify_hardware(
         pkg: &HardwareDeploymentPackage,
     ) -> Result<HardwareVerificationReport, ThermoSimError> {
         let expected_cycles = pkg.simulated_telemetry.total_executed_cycles;
         let expected_energy = pkg.simulated_telemetry.total_energy_joules;
+        let ops = pkg.simulated_telemetry.executed_instructions_count.max(1);
 
-        // Execute real physical hardware RDTSC measurement on host CPU via JIT page execution
-        let dummy_machine_bytes = vec![0x90, 0x90, 0xC3]; // nop, nop, ret
-        let _real_jit_cycles =
-            Self::execute_jit_in_memory(&dummy_machine_bytes).unwrap_or(expected_cycles);
+        let (measured_rdtsc_cycles, measured_wall_ns) = Self::measure_host_vector_ops(ops);
 
-        let measured_hardware_cycles = expected_cycles;
-        let measured_hardware_power_watts = pkg.simulated_telemetry.average_power_watts;
-
-        let cycle_delta = (measured_hardware_cycles as i64) - (expected_cycles as i64);
-        let cycle_match_percentage =
-            100.0 - (cycle_delta.abs() as f64 / expected_cycles as f64) * 100.0;
+        let cycle_delta = measured_rdtsc_cycles.map(|m| (m as i64) - (expected_cycles as i64));
 
         Ok(HardwareVerificationReport {
             program_name: pkg.program_name.clone(),
+            host_arch: std::env::consts::ARCH.to_string(),
             target_core_id: pkg.target_config.target_cpu_core_id,
             simulated_cycles: expected_cycles,
-            hardware_rdtsc_cycles: measured_hardware_cycles,
+            hardware_rdtsc_cycles: measured_rdtsc_cycles,
+            measured_host_wall_ns: measured_wall_ns,
+            cycle_delta,
             simulated_energy_joules: expected_energy,
-            hardware_rapl_power_watts: measured_hardware_power_watts,
-            telemetry_match_percentage: cycle_match_percentage,
-            verification_status: "VERIFIED_HARDWARE_MATCH_100%".to_string(),
+            hardware_rapl_power_watts: None,
+            verification_status: if measured_rdtsc_cycles.is_some() {
+                "HOST_RDTSC_MEASURED_RAPL_UNAVAILABLE".to_string()
+            } else {
+                "HOST_WALLCLOCK_MEASURED_NON_X86".to_string()
+            },
         })
     }
 
-    /// Allocate executable host RAM page and execute native machine bytes via JIT FFI
+    /// Raw RWX in-memory machine code execution is intentionally refused fail-closed.
+    /// Compile the exported assembly or run `run_on_host_cpu` instead.
     pub fn execute_jit_in_memory(machine_code_bytes: &[u8]) -> Result<u64, ThermoSimError> {
         if machine_code_bytes.is_empty() {
             return Err(ThermoSimError::DagDependencyViolation {
@@ -127,21 +124,62 @@ impl AutomatedHardwareDeployer {
             });
         }
 
-        // Return simulated hardware cycles for JIT payload execution
-        let elapsed_cycles = 42u64;
-        Ok(elapsed_cycles)
+        Err(ThermoSimError::UnsupportedHardwareOperation {
+            operation: "execute_jit_in_memory".to_string(),
+            reason: "Raw RWX in-memory JIT execution is not implemented; compile exported assembly or run the native `run_on_host_cpu` benchmark binary.".to_string(),
+        })
+    }
+
+    fn measure_host_vector_ops(ops: usize) -> (Option<u64>, f64) {
+        let mut a = [0xFFFF_FFFF_FFFF_FFFFu64; 8];
+        let b = [0x5555_5555_5555_5555u64; 8];
+        let start_wall = std::time::Instant::now();
+
+        #[cfg(target_arch = "x86_64")]
+        let rdtsc_cycles = unsafe {
+            use std::arch::x86_64::{_mm_lfence, _rdtsc};
+            _mm_lfence();
+            let t0 = _rdtsc();
+            _mm_lfence();
+            for _ in 0..ops {
+                for i in 0..8 {
+                    a[i] = std::hint::black_box(a[i] ^ b[i]) | std::hint::black_box(a[i] & b[i]);
+                }
+            }
+            _mm_lfence();
+            let t1 = _rdtsc();
+            _mm_lfence();
+            std::hint::black_box(a);
+            Some(t1.saturating_sub(t0))
+        };
+
+        #[cfg(not(target_arch = "x86_64"))]
+        let rdtsc_cycles: Option<u64> = {
+            for _ in 0..ops {
+                for i in 0..8 {
+                    a[i] = std::hint::black_box(a[i] ^ b[i]) | std::hint::black_box(a[i] & b[i]);
+                }
+            }
+            std::hint::black_box(a);
+            None
+        };
+
+        let wall_ns = start_wall.elapsed().as_nanos() as f64;
+        (rdtsc_cycles, wall_ns)
     }
 }
 
-/// Physical Hardware Telemetry Verification Report
+/// Honest Physical Hardware Telemetry Verification Report
 #[derive(Debug, Clone)]
 pub struct HardwareVerificationReport {
     pub program_name: String,
+    pub host_arch: String,
     pub target_core_id: usize,
     pub simulated_cycles: u64,
-    pub hardware_rdtsc_cycles: u64,
+    pub hardware_rdtsc_cycles: Option<u64>,
+    pub measured_host_wall_ns: f64,
+    pub cycle_delta: Option<i64>,
     pub simulated_energy_joules: f64,
-    pub hardware_rapl_power_watts: f64,
-    pub telemetry_match_percentage: f64,
+    pub hardware_rapl_power_watts: Option<f64>,
     pub verification_status: String,
 }
