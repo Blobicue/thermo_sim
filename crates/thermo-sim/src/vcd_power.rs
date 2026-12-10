@@ -231,9 +231,7 @@ impl VcdSignalState {
             b'x' | b'X' | b'z' | b'Z' => 2u8,
             _ => 0u8,
         };
-        for slot in &mut next {
-            *slot = fill;
-        }
+        next.fill(fill);
         let len = bytes.len();
         for (i, &ch) in bytes.iter().enumerate() {
             let bit_idx = len - 1 - i;
@@ -271,7 +269,7 @@ pub fn analyze_vcd_power(
     // Pass 1: Parse header ($var ... $enddefinitions)
     let mut lines = vcd_text.lines().peekable();
     let mut in_defs = true;
-    while let Some(raw) = lines.next() {
+    for raw in lines.by_ref() {
         let line = raw.trim();
         if line.is_empty() {
             continue;
@@ -396,9 +394,10 @@ pub fn analyze_vcd_power(
     cooling.coolant_temp = Kelvin(config.ambient_temp_k);
     cooling.ihs_spreader_temp = Kelvin(config.ambient_temp_k);
     cooling.die_heatmap.vcache_temperature = Kelvin(config.ambient_temp_k);
-    for t in &mut cooling.die_heatmap.core_temperatures {
-        *t = Kelvin(config.ambient_temp_k);
-    }
+    cooling
+        .die_heatmap
+        .core_temperatures
+        .fill(Kelvin(config.ambient_temp_k));
     let mut pdn = PowerDeliveryNetwork::new(Volts(config.vdd_volts));
     pdn.last_current_draw = 0.0;
 
