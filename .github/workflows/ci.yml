@@ -32,7 +32,7 @@ jobs:
         run: cargo test --workspace
       - name: Test workspace (all features)
         run: cargo test --workspace --all-features
-      - name: Smoke-test unified thermo CLI (version, run all 5 examples, calibrate save/load, DVFS)
+      - name: Smoke-test unified thermo CLI (version, all 7 examples incl. full SHA-256 & ChaCha20, calibrate, DVFS)
         run: |
           cargo run --bin thermo -- --version
           cargo run --bin thermo -- run examples/bit_sliced_alu.thermo
@@ -40,6 +40,8 @@ jobs:
           cargo run --bin thermo -- run examples/arx_bitwise_mixer.thermo
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo
           cargo run --bin thermo -- run examples/sha256_compression_round.thermo
+          cargo run --bin thermo -- run examples/chacha20_full_block.thermo
+          cargo run --bin thermo -- run examples/sha256_full_abc.thermo
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
           cargo run --bin thermo -- calibrate --json
@@ -83,7 +85,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y verilator iverilog yosys jq
-      - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + SAT specs)
+      - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + SAT specs + 5nm sim library)
         run: |
           set -e
           for f in artifacts/foundry/*.v artifacts/foundry/sat/*_golden.v; do
@@ -91,6 +93,17 @@ jobs:
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
             verilator --lint-only -Wall -Wno-DECLFILENAME "$f"
+          done
+          echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
+          iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
+          for spec in \
+            "artifacts/foundry/sat/thermo_core_kogge_stone_addsub32.v:kogge_stone_addsub32_proven" \
+            "artifacts/foundry/sat/thermo_core_rot32.v:rot32_proven" \
+            "artifacts/foundry/sat/thermo_core_forwarding_unit.v:forwarding_unit_proven"; do
+            f="${spec%%:*}"
+            top="${spec##*:}"
+            iverilog -t null -g2001 -Wall "$f"
+            verilator --lint-only -Wall -Wno-DECLFILENAME --top-module "$top" "$f"
           done
       - name: Run bit-exact RTL co-simulation (iverilog + vvp) on Foundry testbenches
         run: |
@@ -110,13 +123,16 @@ jobs:
               exit 1
             fi
           done
-      - name: Run multi-cycle ThermoCore RTL A/B forwarding co-simulation on all 5 .thermo examples
+      - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim & VCD toggle-power on all 7 .thermo examples
         run: |
           set -e
           for ex in examples/*.thermo; do
-            echo "=== A/B Co-Simulating $ex (ENABLE_FORWARDING=1 vs 0) on 64-entry ThermoCore RTL ==="
+            echo "=== A/B Co-Simulating $ex (ENABLE_FORWARDING=1 vs 0) on 256x128 ThermoCore RTL ==="
             cargo run --bin thermo -- run "$ex" --cosim-compare
           done
+          echo "=== RTL VCD Toggle-Activity Power Coupling (ChaCha20 & SHA-256) ==="
+          cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --vcd-power
+          cargo run --bin thermo -- run examples/sha256_compression_round.thermo --vcd-power
       - name: Run Rust-driven RTL co-simulation test suites (Foundry + ThermoCore)
         env:
           THERMO_SIM_REQUIRE_VERILOG: "1"
@@ -157,6 +173,29 @@ jobs:
             sat -seq 3 -set-init-zero -set-at 1 rst_n 0 -set-at 2 rst_n 1 -set-at 3 rst_n 1 -prove involution_holds 1 -verify
           "
           echo "  [PASS] Proven Toffoli(Toffoli(a,b,c)) === (a,b,c) across ALL 2^1536 states!"
+          echo "=== Yosys Exhaustive CPU Datapath SAT Proofs (Kogge-Stone 2^65, Rot32 2^38, Forwarding Priority) ==="
+          for cpu_sat in \
+            "artifacts/foundry/sat/thermo_core_kogge_stone_addsub32.v:kogge_stone_addsub32_golden:kogge_stone_addsub32_proven" \
+            "artifacts/foundry/sat/thermo_core_rot32.v:rot32_golden:rot32_proven" \
+            "artifacts/foundry/sat/thermo_core_forwarding_unit.v:forwarding_unit_golden:forwarding_unit_proven"; do
+            IFS=':' read -r f gold_mod gate_mod <<< "$cpu_sat"
+            echo "  Proving $gate_mod === $gold_mod exhaustively via Yosys SAT..."
+            yosys -q -p "
+              read_verilog $f;
+              prep -top $gold_mod;
+              design -stash gold;
+              read_verilog $f;
+              prep -top $gate_mod;
+              design -stash gate;
+              design -copy-from gold -as gold $gold_mod;
+              design -copy-from gate -as gate $gate_mod;
+              equiv_make gold gate equiv;
+              prep -top equiv;
+              equiv_simple;
+              equiv_status -assert
+            "
+            echo "  [PASS] Proven $gate_mod === $gold_mod across ALL input states!"
+          done
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -213,17 +252,40 @@ jobs:
             check_timing "$base" /tmp/yosys_run.log /tmp/yosys_stat.txt 238.1
           done
 
-          echo "=== A/B 5nm Static Timing Closure & Area: ThermoCore (ENABLE_FORWARDING=1 vs 0) ==="
+          echo "=== A/B 5nm Static Timing Closure & Area: ThermoCore (ENABLE_FORWARDING=1 vs 0, IMEM=64 L1=16 slice) ==="
           for fwd in 1 0; do
             echo "Synthesizing & closing 2.00 GHz (500.0 ps) timing on thermo_core (ENABLE_FORWARDING=$fwd)..."
+            synth_write=""
+            if [ "$fwd" -eq 1 ]; then
+              synth_write="write_verilog -noattr /tmp/thermo_core_5nm_synth.v;"
+            fi
             yosys -p "
               read_verilog artifacts/foundry/thermo_core.v;
-              chparam -set ENABLE_FORWARDING $fwd thermo_core;
+              chparam -set ENABLE_FORWARDING $fwd -set IMEM_DEPTH 64 -set L1_DEPTH 16 thermo_core;
               synth -top thermo_core;
               dfflibmap -liberty $LIB;
               abc -D 500 -liberty $LIB -script /tmp/abc_500.scr;
               opt_clean;
+              ${synth_write}
               tee -q -o /tmp/yosys_core_${fwd}_stat.txt stat -liberty $LIB
             " > /tmp/yosys_core_${fwd}.log 2>&1 || { tail -n 60 /tmp/yosys_core_${fwd}.log; exit 1; }
             check_timing "thermo_core(ENABLE_FORWARDING=$fwd)" /tmp/yosys_core_${fwd}.log /tmp/yosys_core_${fwd}_stat.txt 500.0
           done
+
+          echo "=== Post-Synthesis 5nm Gate-Level Netlist Co-Simulation & Gate-Level VCD Power (ChaCha20) ==="
+          cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo \
+            --emit-gate-tb /tmp/tb_gate_chacha20.v \
+            --dump-vcd /tmp/gate_chacha20.vcd
+          iverilog -g2001 -o /tmp/gate_chacha20.vvp \
+            artifacts/pdk/thermo_cmos5_sim.v \
+            /tmp/thermo_core_5nm_synth.v \
+            /tmp/tb_gate_chacha20.v
+          gate_out="$(vvp /tmp/gate_chacha20.vvp)"
+          echo "$gate_out"
+          echo "$gate_out" | grep -q "THERMOCORE_COSIM_PASS:"
+          if echo "$gate_out" | grep -q "THERMOCORE_COSIM_FAIL"; then
+            echo "FAIL: Post-synthesis 5nm gate-level netlist co-simulation failed!"
+            exit 1
+          fi
+          cargo run --bin thermo -- vcd-power /tmp/gate_chacha20.vcd \
+            --gate-level --freq-ghz 2.50 --vdd 0.75 --liberty "$LIB"
