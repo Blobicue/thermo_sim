@@ -83,7 +83,10 @@ module thermo_core #(
     wire [2:0]  id_rs1 = if_id_instr[24:22];
     wire [2:0]  id_rs2 = if_id_instr[21:19];
     wire [2:0]  id_rs3 = if_id_instr[18:16];
-    wire [15:0] id_imm = if_id_instr[15:0];
+    wire [5:0]  id_imm = if_id_instr[5:0];
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [9:0]  id_imm_reserved = if_id_instr[15:6];
+    /* verilator lint_on UNUSEDSIGNAL */
 
     wire id_writes_reg = (id_op == OP_VEC_AND) || (id_op == OP_VEC_XOR) ||
                          (id_op == OP_VEC_OR)  || (id_op == OP_VEC_SLL) ||
@@ -106,7 +109,7 @@ module thermo_core #(
     reg [3:0]            id_ex_op;
     reg                  id_ex_we;
     reg [2:0]            id_ex_rd;
-    reg [15:0]           id_ex_imm;
+    reg [5:0]            id_ex_imm;
     reg [DATA_WIDTH-1:0] id_ex_v1;
     reg [DATA_WIDTH-1:0] id_ex_v2;
     reg [DATA_WIDTH-1:0] id_ex_v3;
@@ -137,11 +140,12 @@ module thermo_core #(
     wire stall_id = if_id_valid && (hazard_ex || hazard_wb);
 
     // EX stage combinational execution
-    wire [5:0] ex_shift_amt = id_ex_imm[5:0];
-    wire [3:0] ex_mem_idx   = id_ex_imm[3:0];
-    wire       branch_taken_ex = id_ex_valid && (id_ex_op == OP_JNZ) && (|id_ex_v1);
-    wire       halt_in_ex      = id_ex_valid && (id_ex_op == OP_HALT);
-    wire       flush_front     = branch_taken_ex || halt_in_ex || ex_wb_halt;
+    wire [5:0]            ex_shift_amt    = id_ex_imm[5:0];
+    wire [3:0]            ex_mem_idx      = id_ex_imm[3:0];
+    wire [DATA_WIDTH-1:0] ex_l1_rdata     = l1_mem[ex_mem_idx];
+    wire                  branch_taken_ex = id_ex_valid && (id_ex_op == OP_JNZ) && (|id_ex_v1);
+    wire                  halt_in_ex      = id_ex_valid && (id_ex_op == OP_HALT);
+    wire                  flush_front     = branch_taken_ex || halt_in_ex || ex_wb_halt;
 
     reg [DATA_WIDTH-1:0] ex_alu_res;
     always @(*) begin
@@ -152,7 +156,7 @@ module thermo_core #(
             OP_VEC_SLL:   ex_alu_res = id_ex_v1 << ex_shift_amt;
             OP_VEC_SRL:   ex_alu_res = id_ex_v1 >> ex_shift_amt;
             OP_VEC_BLEND: ex_alu_res = (id_ex_v1 & id_ex_v3) | (id_ex_v2 & ~id_ex_v3);
-            OP_LOAD_L1:   ex_alu_res = l1_mem[ex_mem_idx];
+            OP_LOAD_L1:   ex_alu_res = ex_l1_rdata;
             default:      ex_alu_res = {DATA_WIDTH{1'b0}};
         endcase
     end
@@ -169,7 +173,7 @@ module thermo_core #(
             id_ex_op       <= OP_NOP;
             id_ex_we       <= 1'b0;
             id_ex_rd       <= 3'd0;
-            id_ex_imm      <= 16'd0;
+            id_ex_imm      <= 6'd0;
             id_ex_v1       <= {DATA_WIDTH{1'b0}};
             id_ex_v2       <= {DATA_WIDTH{1'b0}};
             id_ex_v3       <= {DATA_WIDTH{1'b0}};
