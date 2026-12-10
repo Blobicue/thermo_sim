@@ -1,7 +1,7 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 > **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, and live 8-Core Thermal-Aware Migration directly in your browser with interactive 2×4 CCD + 3D V-Cache die heatmaps!
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, and live **Hardware MESI Snooping Coherence SoC** directly in your browser!
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -29,8 +29,10 @@ thermo_sim/
 │   │                           # TacticMorphogenesis (IEEE 1364-2001 Verilog RTL),
 │   │                           # thermo_core_rtl (256x128 4-stage ThermoCore w/ WB->ID/EX bypass
 │   │                           # forwarding & Kogge-Stone 32-bit lane add/sub ALU + A/B & gate-level co-sim),
+│   │                           # thermo_cluster_soc_rtl (Dual-Core Coherent SoC + Hardware MESI Snooping
+│   │                           # Coherence Controller + Shared L2 SRAM + inductive SAT SWMR miter),
 │   │                           # rtl_cosim (self-checking *_tb.v + Yosys cell/DFF cross-check),
-│   │                           # yosys_sat (8 exhaustive SAT proofs: Foundry ASICs + 2^1536 Toffoli + CPU ALU/fwd),
+│   │                           # yosys_sat (9 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
 │   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`run`, `cluster`, `sim`, `host`,
@@ -93,6 +95,10 @@ cargo run --bin thermo -- run examples/chacha20_full_block.thermo --cosim-compar
 # Schedule concurrent workloads on the 8-core 2x4 CCD with A/B StaticPinned vs. ThermalAware migration
 cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --thermal-stress 150 --compare --trace-csv cluster_trace.csv
 
+# Co-simulate Dual-Core MESI Coherent SoC RTL (Shared-Memory Producer-Consumer spin-lock + concurrent SHA-256 & ChaCha20)
+cargo run --bin thermo -- cluster --cosim-mesi-demo --cosim-vcd-power
+cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --cosim
+
 # Build the 100% zero-dependency WebAssembly playground module (`target/wasm32-unknown-unknown/release/thermo_wasm.wasm`)
 rustup target add wasm32-unknown-unknown
 cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
@@ -149,8 +155,8 @@ All 6 legacy standalone binaries (`thermo_sim`, `run_on_host_cpu`, `thermo_libra
 | Host CPU SIMD runner & persistable OLS `CalibrationProfile` (`host_telemetry`, `thermo host` / `thermo calibrate --save`) | **Grounded (Measured)** | Runtime-dispatched AVX-512/AVX2/NEON/scalar, native RDTSC / ARM64 `CNTVCT_EL0` / Windows QPC / Linux RAPL (fail-closed if unprivileged), save/load JSON profile & honest RMSE/residuals |
 | Native JIT memory execution (`hardware_deployer`) | **Fail-Closed Stub** | Returns explicit `Err(ThermoSimError::UnsupportedHardwareOperation)` (never fabricates results) |
 | Clifford+T optimizer, CHL isomorphism, independent JIT/Verilog/Memory verifiers (`thermo-formal`) | **Grounded** | Exhaustive truth-table, 300-circuit unitary & 250-AST CHL randomized property tests |
-| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness, **Kogge-Stone parallel-prefix associativity**, and **`ThermoCore` WB→ID / WB→EX double-hazard forwarding soundness** |
-| Verilog-2001 RTL synthesis, A/B & Post-Synthesis 5nm Gate-Level Co-Sim, 8 Yosys SAT Proofs & 5nm ABC Timing Closure (`tactic_morphogenesis`, `thermo_core_rtl`, `rtl_cosim`, `yosys_sat`) | **Grounded, Gate-Level Co-Simulated, SAT-Proven & Timing-Closed** | 4 Foundry modules + 256×128 4-stage pipelined `thermo_core` linted by `iverilog`+`verilator`, A/B co-simulated (`ENABLE_FORWARDING=1` vs `0`) across all 7 `.thermo` workloads (incl. full 64-round SHA-256 & 20-round ChaCha20), **8 exhaustive Yosys SAT proofs** (4 Foundry + $2^{1536}$ Toffoli + $2^{65}$ Kogge-Stone add/sub + $2^{38}$ Rot32 + Forwarding Priority), strictly timing-closed in 5nm ABC (`<= 238.1 ps` Foundry; `<= 500.0 ps` `thermo_core`), and **post-synthesis 5nm gate-level netlist co-simulated** with real gate-level VCD switching power in CI |
+| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness, Kogge-Stone parallel-prefix associativity, `ThermoCore` WB→ID / WB→EX double-hazard forwarding soundness, and **Hardware MESI Coherence SWMR, Data Coherence, Multi-Step Trace Safety & M→S Producer-Consumer Handoff** |
+| Verilog-2001 RTL synthesis, Single- & Dual-Core MESI SoC Co-Sim, 9 Yosys SAT Proofs & 5nm ABC Timing Closure (`tactic_morphogenesis`, `thermo_core_rtl`, `thermo_cluster_soc_rtl`, `rtl_cosim`, `yosys_sat`) | **Grounded, Co-Simulated, SAT-Proven & Timing-Closed** | 4 Foundry modules + 256×128 4-stage `thermo_core` + **Dual-Core `thermo_cluster_soc` with `mesi_coherence_ctrl` & Shared L2 SRAM** linted by `iverilog`+`verilator`, A/B co-simulated across all 7 single-core workloads + Dual-Core concurrent SHA-256/ChaCha20 + Shared-Memory MESI spin-lock Producer-Consumer, **9 exhaustive Yosys SAT proofs** (incl. inductive MESI SWMR, Grant Mutex, BusRdX Write-Invalidate & M→S Intervention), strictly timing-closed in 5nm ABC (`<= 238.1 ps` Foundry & `mesi_coherence_ctrl`; `<= 500.0 ps` `thermo_core` & `thermo_cluster_soc`), and post-synthesis 5nm gate-level co-sim with VCD switching power in CI |
 | `hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`, `quantum_vqe`, Tier 5/6 horizons | **Experimental (`--features experimental`)** | Conceptual/analytical models gated off by default |
 
 ## License

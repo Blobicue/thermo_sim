@@ -68,9 +68,22 @@ jobs:
               const st2 = w.run_cluster_json(p2, clusterBytes.length, 300.15, 150.0, 1, 1);
               w.wasm_free(p2, clusterBytes.length);
               const r2 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity);
+              // 3. Hardware MESI Dual-Core SoC Producer-Consumer spin-lock & M->S interventions
+              const mp0 = fs.readFileSync("examples/mesi_producer_core0.thermo", "utf8");
+              const mp1 = fs.readFileSync("examples/mesi_consumer_core1.thermo", "utf8");
+              const mesiBytes = enc.encode(mp0 + "\n---THERMO_TASK---\n" + mp1);
+              const p3 = w.wasm_alloc(mesiBytes.length);
+              new Uint8Array(w.memory.buffer, p3, mesiBytes.length).set(mesiBytes);
+              const st3 = w.run_mesi_soc_json(p3, mesiBytes.length);
+              w.wasm_free(p3, mesiBytes.length);
+              const r3 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              const l100 = r3.coherent_lines.find(x => x.line === 100);
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations);
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
+              }
+              if (st3 !== 0 || !r3.ok || r3.swmr_violations !== 0 || r3.mesi_invalidations < 1 || r3.mesi_interventions < 5 || !l100 || l100.c1_hex !== "0xFD3EF201") {
+                throw new Error("WASM MESI SoC check failed");
               }
             });
           '
@@ -128,15 +141,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y verilator iverilog yosys jq
-      - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + SAT specs + 5nm sim library)
+      - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/*.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
             verilator --lint-only -Wall -Wno-DECLFILENAME "$f"
           done
+          echo "Linting Dual-Core MESI SoC (thermo_cluster_soc.v + mesi_coherence_ctrl.v) & SAT miter..."
+          iverilog -t null -g2001 -Wall artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/thermo_cluster_soc.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module thermo_cluster_soc artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/thermo_cluster_soc.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/thermo_mesi_coherence_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_mesi_coherence_swmr artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/thermo_mesi_coherence_sat.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -166,13 +184,24 @@ jobs:
               exit 1
             fi
           done
-      - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim & VCD toggle-power on all 7 .thermo examples
+      - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
         run: |
           set -e
-          for ex in examples/*.thermo; do
+          for ex in \
+            examples/bit_sliced_alu.thermo \
+            examples/branch_loop_counter.thermo \
+            examples/arx_bitwise_mixer.thermo \
+            examples/chacha20_quarter_round.thermo \
+            examples/sha256_compression_round.thermo \
+            examples/chacha20_full_block.thermo \
+            examples/sha256_full_abc.thermo; do
             echo "=== A/B Co-Simulating $ex (ENABLE_FORWARDING=1 vs 0) on 256x128 ThermoCore RTL ==="
             cargo run --bin thermo -- run "$ex" --cosim-compare
           done
+          echo "=== Dual-Core MESI SoC Shared-Memory Spin-Lock Co-Simulation + VCD Power ==="
+          cargo run --bin thermo -- cluster --cosim-mesi-demo --cosim-vcd-power
+          echo "=== Dual-Core MESI SoC Concurrent SHA-256 + ChaCha20 RTL Co-Simulation ==="
+          cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --cosim
           echo "=== RTL VCD Toggle-Activity Power Coupling (ChaCha20 & SHA-256) ==="
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --vcd-power
           cargo run --bin thermo -- run examples/sha256_compression_round.thermo --vcd-power
@@ -239,6 +268,14 @@ jobs:
             "
             echo "  [PASS] Proven $gate_mod === $gold_mod across ALL input states!"
           done
+          echo "=== Yosys Exhaustive SAT Inductive Safety Proof: Hardware MESI Snooping Coherence FSM ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/thermo_mesi_coherence_sat.v;
+            prep -top miter_mesi_coherence_swmr;
+            flatten;
+            sat -prove all_invariants_hold 1 -prove inv_swmr_preserved 1 -prove inv_grant_mutex 1 -prove inv_write_invalidate 1 -prove inv_m_to_s_intervention 1 -verify
+          "
+          echo "  [PASS] Proven MESI SWMR, Grant Mutex, BusRdX Write-Invalidate & M->S Intervention across ALL states!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -314,6 +351,28 @@ jobs:
             " > /tmp/yosys_core_${fwd}.log 2>&1 || { tail -n 60 /tmp/yosys_core_${fwd}.log; exit 1; }
             check_timing "thermo_core(ENABLE_FORWARDING=$fwd)" /tmp/yosys_core_${fwd}.log /tmp/yosys_core_${fwd}_stat.txt 500.0
           done
+
+          echo "=== 5nm Static Timing Closure: Hardware MESI Coherence Controller (4.20 GHz / 238.1 ps) & Dual-Core SoC (2.00 GHz / 500.0 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/mesi_coherence_ctrl.v;
+            synth -top mesi_coherence_ctrl;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_mesi_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_mesi.log 2>&1 || { tail -n 60 /tmp/yosys_mesi.log; exit 1; }
+          check_timing "mesi_coherence_ctrl(32-line)" /tmp/yosys_mesi.log /tmp/yosys_mesi_stat.txt 238.1
+
+          yosys -p "
+            read_verilog artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/thermo_cluster_soc.v;
+            chparam -set IMEM_DEPTH 32 -set L1_DEPTH 16 -set COHERENT_BASE_ADDR 8 -set COH_LINE_COUNT 8 -set COH_ADDR_W 3 thermo_cluster_soc;
+            synth -top thermo_cluster_soc;
+            dfflibmap -liberty $LIB;
+            abc -D 500 -liberty $LIB -script /tmp/abc_500.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_soc_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_soc.log 2>&1 || { tail -n 60 /tmp/yosys_soc.log; exit 1; }
+          check_timing "thermo_cluster_soc(dual-core)" /tmp/yosys_soc.log /tmp/yosys_soc_stat.txt 500.0
 
           echo "=== Post-Synthesis 5nm Gate-Level Netlist Co-Simulation & Gate-Level VCD Power (ChaCha20) ==="
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo \
