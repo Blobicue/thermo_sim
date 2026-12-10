@@ -1,8 +1,10 @@
 //! Synthesizable Multi-Cycle `ThermoCore` Verilog-2001 RTL & Per-Retirement Co-Simulation (`thermo_core_rtl`)
 //!
 //! Emits a parameterized, pure IEEE 1364-2001 4-stage pipelined processor (`IF -> ID -> EX -> WB`)
-//! with 8 vector registers (`ZMM0..ZMM7`), 16-entry instruction memory, 16-line L1 SRAM,
-//! real RAW hazard stall detection, taken-branch pipeline flush, and retirement trace ports.
+//! with 8 vector registers (`ZMM0..ZMM7`), 64-entry instruction memory, 16-line L1 SRAM,
+//! parameterized EX/WB + WB/ID bypass forwarding (`ENABLE_FORWARDING=1` for 0 RAW stalls, or `0` for
+//! stall-on-hazard A/B comparison), 32-bit lane SIMD Kogge-Stone add & barrel rotates (`VEC_ADD32`,
+//! `VEC_ROTL32`, `VEC_ROTR32`), taken-branch pipeline flush, and retirement trace ports.
 //!
 //! Compiles any supported `AssembledThermoProgram` into 32-bit machine words, runs `ClockCycleEngine`
 //! to record exact per-retirement golden register/L1 states, and generates a self-checking Verilog-2001
@@ -26,6 +28,9 @@ pub const OP_VEC_BLEND: u8 = 0x6;
 pub const OP_LOAD_L1: u8 = 0x7;
 pub const OP_STORE_L1: u8 = 0x8;
 pub const OP_JNZ: u8 = 0x9;
+pub const OP_VEC_ADD32: u8 = 0xA;
+pub const OP_VEC_ROTL32: u8 = 0xB;
+pub const OP_VEC_ROTR32: u8 = 0xC;
 pub const OP_HALT: u8 = 0xF;
 
 /// Golden architectural snapshot captured immediately after retiring one instruction in `ClockCycleEngine`
@@ -55,6 +60,7 @@ pub struct GoldenProgramTrace {
 #[derive(Debug, Clone)]
 pub struct ThermoCoreCoSimReport {
     pub passed: bool,
+    pub forwarding_enabled: bool,
     pub retired_checked: usize,
     pub expected_retired: usize,
     pub rtl_cycles: u64,
@@ -123,6 +129,21 @@ pub fn encode_thermo_core_instruction(instr: &ThermoInstruction) -> Result<u32, 
             src2_reg,
             mask_reg,
         } => pack(OP_VEC_BLEND, dest_reg, src1_reg, src2_reg, mask_reg, 0),
+        ThermoOpcode::VecAdd32 {
+            dest_reg,
+            src1_reg,
+            src2_reg,
+        } => pack(OP_VEC_ADD32, dest_reg, src1_reg, src2_reg, 0, 0),
+        ThermoOpcode::VecRotl32 {
+            dest_reg,
+            src_reg,
+            rot_bits,
+        } => pack(OP_VEC_ROTL32, dest_reg, src_reg, 0, 0, rot_bits & 0x1F),
+        ThermoOpcode::VecRotr32 {
+            dest_reg,
+            src_reg,
+            rot_bits,
+        } => pack(OP_VEC_ROTR32, dest_reg, src_reg, 0, 0, rot_bits & 0x1F),
         ThermoOpcode::LoadL1 {
             dest_reg,
             cache_line_idx,
@@ -148,9 +169,9 @@ pub fn encode_thermo_core_instruction(instr: &ThermoInstruction) -> Result<u32, 
             pack(OP_STORE_L1, 0, src_reg, 0, 0, cache_line_idx)
         }
         ThermoOpcode::Jnz { reg, target_pc } => {
-            if target_pc >= 16 {
+            if target_pc >= 64 {
                 return Err(format!(
-                    "Jnz target {} exceeds ThermoCore 16-entry IMEM",
+                    "Jnz target {} exceeds ThermoCore 64-entry IMEM",
                     target_pc
                 ));
             }
@@ -167,22 +188,25 @@ pub fn encode_thermo_core_instruction(instr: &ThermoInstruction) -> Result<u32, 
 /// Emit the parameterized pure IEEE 1364-2001 `thermo_core` 4-stage pipelined Verilog RTL
 pub fn emit_thermo_core_verilog(default_data_width: usize) -> String {
     format!(
-        r#"// Synthesizable Multi-Cycle 4-Stage Pipelined Processor: thermo_core
-// Architecture: IF -> ID -> EX -> WB | 8 Vector Regs | 16-Entry IMEM | 16-Line L1 SRAM
-// Hardware Features: Full RAW Hazard Stall Detection, Taken-Branch Flush, Retirement Trace Ports
-// Pure IEEE 1364-2001 Verilog (Verilator, Icarus Verilog, and Yosys+ABC clean)
+        r#"// Synthesizable Multi-Cycle 4-Stage Pipelined Processor: thermo_core (v0.4.0)
+// Architecture: IF -> ID -> EX -> WB | 8 Vector Regs | 64-Entry IMEM | 16-Line L1 SRAM
+// Hardware Features: Parameterized WB->ID & WB->EX Bypass Forwarding (0 RAW Stalls),
+//                    32-bit Lane Kogge-Stone Parallel-Prefix Adder & Barrel Rotators,
+//                    Taken-Branch Pipeline Flush, Retirement Trace Ports
+// Pure IEEE 1364-2001 Verilog (Verilator -Wall, Icarus Verilog -g2001 -Wall, Yosys+ABC clean)
 `timescale 1ns/1ps
 
 module thermo_core #(
-    parameter integer DATA_WIDTH = {width}
+    parameter integer DATA_WIDTH = {width},
+    parameter integer ENABLE_FORWARDING = 1
 ) (
     input  wire                  clk,
     input  wire                  rst_n,
     input  wire                  run_en,
 
-    // Instruction memory programming port (16 x 32-bit)
+    // Instruction memory programming port (64 x 32-bit)
     input  wire                  imem_we,
-    input  wire [3:0]            imem_waddr,
+    input  wire [5:0]            imem_waddr,
     input  wire [31:0]           imem_wdata,
 
     // L1 SRAM seed/programming port (16 x DATA_WIDTH)
@@ -203,7 +227,7 @@ module thermo_core #(
 
     // Per-retirement verification trace outputs
     output reg                   retire_valid,
-    output reg  [3:0]            retire_pc,
+    output reg  [5:0]            retire_pc,
     output reg  [3:0]            retire_op,
     output reg                   retire_we,
     output reg  [2:0]            retire_rd,
@@ -218,32 +242,35 @@ module thermo_core #(
     output reg  [31:0]           stall_count,
     output reg  [31:0]           retired_count
 );
-    localparam [3:0] OP_NOP       = 4'h0;
-    localparam [3:0] OP_VEC_AND   = 4'h1;
-    localparam [3:0] OP_VEC_XOR   = 4'h2;
-    localparam [3:0] OP_VEC_OR    = 4'h3;
-    localparam [3:0] OP_VEC_SLL   = 4'h4;
-    localparam [3:0] OP_VEC_SRL   = 4'h5;
-    localparam [3:0] OP_VEC_BLEND = 4'h6;
-    localparam [3:0] OP_LOAD_L1   = 4'h7;
-    localparam [3:0] OP_STORE_L1  = 4'h8;
-    localparam [3:0] OP_JNZ       = 4'h9;
-    localparam [3:0] OP_HALT      = 4'hF;
+    localparam [3:0] OP_NOP        = 4'h0;
+    localparam [3:0] OP_VEC_AND    = 4'h1;
+    localparam [3:0] OP_VEC_XOR    = 4'h2;
+    localparam [3:0] OP_VEC_OR     = 4'h3;
+    localparam [3:0] OP_VEC_SLL    = 4'h4;
+    localparam [3:0] OP_VEC_SRL    = 4'h5;
+    localparam [3:0] OP_VEC_BLEND  = 4'h6;
+    localparam [3:0] OP_LOAD_L1    = 4'h7;
+    localparam [3:0] OP_STORE_L1   = 4'h8;
+    localparam [3:0] OP_JNZ        = 4'h9;
+    localparam [3:0] OP_VEC_ADD32  = 4'hA;
+    localparam [3:0] OP_VEC_ROTL32 = 4'hB;
+    localparam [3:0] OP_VEC_ROTR32 = 4'hC;
+    localparam [3:0] OP_HALT       = 4'hF;
 
     // Architectural memories & register file
-    reg [31:0]           imem   [0:15];
+    reg [31:0]           imem   [0:63];
     reg [DATA_WIDTH-1:0] l1_mem [0:15];
     reg [DATA_WIDTH-1:0] regs   [0:7];
 
     assign dbg_reg_data = regs[dbg_reg_addr];
     assign dbg_l1_data  = l1_mem[dbg_l1_addr];
 
-    // Fetch PC
-    reg [3:0] pc;
+    // Fetch PC (6-bit for 64-entry IMEM)
+    reg [5:0] pc;
 
     // IF/ID pipeline registers
     reg        if_id_valid;
-    reg [3:0]  if_id_pc;
+    reg [5:0]  if_id_pc;
     reg [31:0] if_id_instr;
 
     // ID stage decode wires
@@ -257,27 +284,34 @@ module thermo_core #(
     wire [9:0]  id_imm_reserved = if_id_instr[15:6];
     /* verilator lint_on UNUSEDSIGNAL */
 
-    wire id_writes_reg = (id_op == OP_VEC_AND) || (id_op == OP_VEC_XOR) ||
-                         (id_op == OP_VEC_OR)  || (id_op == OP_VEC_SLL) ||
-                         (id_op == OP_VEC_SRL) || (id_op == OP_VEC_BLEND) ||
-                         (id_op == OP_LOAD_L1);
+    wire id_writes_reg = (id_op == OP_VEC_AND)    || (id_op == OP_VEC_XOR)    ||
+                         (id_op == OP_VEC_OR)     || (id_op == OP_VEC_SLL)    ||
+                         (id_op == OP_VEC_SRL)    || (id_op == OP_VEC_BLEND)  ||
+                         (id_op == OP_VEC_ADD32)  || (id_op == OP_VEC_ROTL32) ||
+                         (id_op == OP_VEC_ROTR32) || (id_op == OP_LOAD_L1);
 
-    wire id_uses_rs1 = (id_op == OP_VEC_AND) || (id_op == OP_VEC_XOR) ||
-                       (id_op == OP_VEC_OR)  || (id_op == OP_VEC_SLL) ||
-                       (id_op == OP_VEC_SRL) || (id_op == OP_VEC_BLEND) ||
-                       (id_op == OP_STORE_L1) || (id_op == OP_JNZ);
+    wire id_uses_rs1 = (id_op == OP_VEC_AND)    || (id_op == OP_VEC_XOR)    ||
+                       (id_op == OP_VEC_OR)     || (id_op == OP_VEC_SLL)    ||
+                       (id_op == OP_VEC_SRL)    || (id_op == OP_VEC_BLEND)  ||
+                       (id_op == OP_VEC_ADD32)  || (id_op == OP_VEC_ROTL32) ||
+                       (id_op == OP_VEC_ROTR32) || (id_op == OP_STORE_L1)   ||
+                       (id_op == OP_JNZ);
 
-    wire id_uses_rs2 = (id_op == OP_VEC_AND) || (id_op == OP_VEC_XOR) ||
-                       (id_op == OP_VEC_OR)  || (id_op == OP_VEC_BLEND);
+    wire id_uses_rs2 = (id_op == OP_VEC_AND)   || (id_op == OP_VEC_XOR) ||
+                       (id_op == OP_VEC_OR)    || (id_op == OP_VEC_BLEND) ||
+                       (id_op == OP_VEC_ADD32);
 
     wire id_uses_rs3 = (id_op == OP_VEC_BLEND);
 
     // ID/EX pipeline registers
     reg                  id_ex_valid;
-    reg [3:0]            id_ex_pc;
+    reg [5:0]            id_ex_pc;
     reg [3:0]            id_ex_op;
     reg                  id_ex_we;
     reg [2:0]            id_ex_rd;
+    reg [2:0]            id_ex_rs1;
+    reg [2:0]            id_ex_rs2;
+    reg [2:0]            id_ex_rs3;
     reg [5:0]            id_ex_imm;
     reg [DATA_WIDTH-1:0] id_ex_v1;
     reg [DATA_WIDTH-1:0] id_ex_v2;
@@ -285,7 +319,7 @@ module thermo_core #(
 
     // EX/WB pipeline registers
     reg                  ex_wb_valid;
-    reg [3:0]            ex_wb_pc;
+    reg [5:0]            ex_wb_pc;
     reg [3:0]            ex_wb_op;
     reg                  ex_wb_we;
     reg [2:0]            ex_wb_rd;
@@ -295,7 +329,7 @@ module thermo_core #(
     reg [DATA_WIDTH-1:0] ex_wb_l1_val;
     reg                  ex_wb_halt;
 
-    // RAW hazard detection across EX and WB stages
+    // RAW hazard detection across EX and WB stages (active only when ENABLE_FORWARDING == 0)
     wire hazard_ex = id_ex_valid && id_ex_we && (
         (id_uses_rs1 && (id_rs1 == id_ex_rd)) ||
         (id_uses_rs2 && (id_rs2 == id_ex_rd)) ||
@@ -306,48 +340,111 @@ module thermo_core #(
         (id_uses_rs2 && (id_rs2 == ex_wb_rd)) ||
         (id_uses_rs3 && (id_rs3 == ex_wb_rd))
     );
-    wire stall_id = if_id_valid && (hazard_ex || hazard_wb);
+    wire stall_id = (ENABLE_FORWARDING == 0) && if_id_valid && (hazard_ex || hazard_wb);
+
+    // WB -> ID bypass forwarding (handles distance-2 RAW hazards cleanly on simultaneous WB commit)
+    wire [DATA_WIDTH-1:0] id_fwd_v1 =
+        ((ENABLE_FORWARDING != 0) && ex_wb_valid && ex_wb_we && (ex_wb_rd == id_rs1))
+            ? ex_wb_res : regs[id_rs1];
+    wire [DATA_WIDTH-1:0] id_fwd_v2 =
+        ((ENABLE_FORWARDING != 0) && ex_wb_valid && ex_wb_we && (ex_wb_rd == id_rs2))
+            ? ex_wb_res : regs[id_rs2];
+    wire [DATA_WIDTH-1:0] id_fwd_v3 =
+        ((ENABLE_FORWARDING != 0) && ex_wb_valid && ex_wb_we && (ex_wb_rd == id_rs3))
+            ? ex_wb_res : regs[id_rs3];
+
+    // WB -> EX bypass forwarding (handles distance-1 back-to-back ALU/LOAD/STORE/JNZ hazards with 0 stalls)
+    wire [DATA_WIDTH-1:0] ex_fwd_v1 =
+        ((ENABLE_FORWARDING != 0) && ex_wb_valid && ex_wb_we && (ex_wb_rd == id_ex_rs1))
+            ? ex_wb_res : id_ex_v1;
+    wire [DATA_WIDTH-1:0] ex_fwd_v2 =
+        ((ENABLE_FORWARDING != 0) && ex_wb_valid && ex_wb_we && (ex_wb_rd == id_ex_rs2))
+            ? ex_wb_res : id_ex_v2;
+    wire [DATA_WIDTH-1:0] ex_fwd_v3 =
+        ((ENABLE_FORWARDING != 0) && ex_wb_valid && ex_wb_we && (ex_wb_rd == id_ex_rs3))
+            ? ex_wb_res : id_ex_v3;
 
     // EX stage combinational execution
     wire [5:0]            ex_shift_amt    = id_ex_imm[5:0];
+    wire [4:0]            ex_rot_amt      = id_ex_imm[4:0];
+    wire [4:0]            ex_rot_inv      = 5'd0 - ex_rot_amt;
     wire [3:0]            ex_mem_idx      = id_ex_imm[3:0];
     wire [DATA_WIDTH-1:0] ex_l1_rdata     = l1_mem[ex_mem_idx];
-    wire                  branch_taken_ex = id_ex_valid && (id_ex_op == OP_JNZ) && (|id_ex_v1);
+    wire                  branch_taken_ex = id_ex_valid && (id_ex_op == OP_JNZ) && (|ex_fwd_v1);
     wire                  halt_in_ex      = id_ex_valid && (id_ex_op == OP_HALT);
     wire                  flush_front     = branch_taken_ex || halt_in_ex || ex_wb_halt;
+
+    // 32-bit lane SIMD Kogge-Stone parallel-prefix adders + barrel rotators (O(log 32) = 5 logic levels)
+    wire [DATA_WIDTH-1:0] ex_add32_res;
+    wire [DATA_WIDTH-1:0] ex_rotl32_res;
+    wire [DATA_WIDTH-1:0] ex_rotr32_res;
+
+    genvar lane;
+    generate
+        for (lane = 0; lane < (DATA_WIDTH / 32); lane = lane + 1) begin : gen_lane32
+            wire [31:0] lane_a = ex_fwd_v1[lane*32 + 31 : lane*32];
+            wire [31:0] lane_b = ex_fwd_v2[lane*32 + 31 : lane*32];
+
+            // 5-stage Kogge-Stone parallel-prefix adder (mod 2^32) for high-frequency 5nm timing closure
+            wire [31:0] ks_p0 = lane_a ^ lane_b;
+            wire [30:0] ks_g0 = lane_a[30:0] & lane_b[30:0];
+            wire [30:0] ks_g1 = ks_g0 | (ks_p0[30:0] & {{ks_g0[29:0], 1'b0}});
+            wire [30:0] ks_p1 = ks_p0[30:0] & {{ks_p0[29:0], 1'b0}};
+            wire [30:0] ks_g2 = ks_g1 | (ks_p1 & {{ks_g1[28:0], 2'b0}});
+            wire [30:0] ks_p2 = ks_p1 & {{ks_p1[28:0], 2'b0}};
+            wire [30:0] ks_g3 = ks_g2 | (ks_p2 & {{ks_g2[26:0], 4'b0}});
+            wire [30:0] ks_p3 = ks_p2 & {{ks_p2[26:0], 4'b0}};
+            wire [30:0] ks_g4 = ks_g3 | (ks_p3 & {{ks_g3[22:0], 8'b0}});
+            wire [30:0] ks_p4 = ks_p3 & {{ks_p3[22:0], 8'b0}};
+            wire [30:0] ks_g5 = ks_g4 | (ks_p4 & {{ks_g4[14:0], 16'b0}});
+            assign ex_add32_res[lane*32 + 31 : lane*32] = ks_p0 ^ {{ks_g5, 1'b0}};
+
+            // 32-bit lane left & right barrel rotators
+            assign ex_rotl32_res[lane*32 + 31 : lane*32] =
+                (ex_rot_amt == 5'd0) ? lane_a : ((lane_a << ex_rot_amt) | (lane_a >> ex_rot_inv));
+            assign ex_rotr32_res[lane*32 + 31 : lane*32] =
+                (ex_rot_amt == 5'd0) ? lane_a : ((lane_a >> ex_rot_amt) | (lane_a << ex_rot_inv));
+        end
+    endgenerate
 
     reg [DATA_WIDTH-1:0] ex_alu_res;
     always @(*) begin
         case (id_ex_op)
-            OP_VEC_AND:   ex_alu_res = id_ex_v1 & id_ex_v2;
-            OP_VEC_XOR:   ex_alu_res = id_ex_v1 ^ id_ex_v2;
-            OP_VEC_OR:    ex_alu_res = id_ex_v1 | id_ex_v2;
-            OP_VEC_SLL:   ex_alu_res = id_ex_v1 << ex_shift_amt;
-            OP_VEC_SRL:   ex_alu_res = id_ex_v1 >> ex_shift_amt;
-            OP_VEC_BLEND: ex_alu_res = (id_ex_v1 & id_ex_v3) | (id_ex_v2 & ~id_ex_v3);
-            OP_LOAD_L1:   ex_alu_res = ex_l1_rdata;
-            default:      ex_alu_res = {{DATA_WIDTH{{1'b0}}}};
+            OP_VEC_AND:    ex_alu_res = ex_fwd_v1 & ex_fwd_v2;
+            OP_VEC_XOR:    ex_alu_res = ex_fwd_v1 ^ ex_fwd_v2;
+            OP_VEC_OR:     ex_alu_res = ex_fwd_v1 | ex_fwd_v2;
+            OP_VEC_SLL:    ex_alu_res = ex_fwd_v1 << ex_shift_amt;
+            OP_VEC_SRL:    ex_alu_res = ex_fwd_v1 >> ex_shift_amt;
+            OP_VEC_BLEND:  ex_alu_res = (ex_fwd_v1 & ex_fwd_v3) | (ex_fwd_v2 & ~ex_fwd_v3);
+            OP_VEC_ADD32:  ex_alu_res = ex_add32_res;
+            OP_VEC_ROTL32: ex_alu_res = ex_rotl32_res;
+            OP_VEC_ROTR32: ex_alu_res = ex_rotr32_res;
+            OP_LOAD_L1:    ex_alu_res = ex_l1_rdata;
+            default:       ex_alu_res = {{DATA_WIDTH{{1'b0}}}};
         endcase
     end
 
     integer idx;
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            pc             <= 4'd0;
+            pc             <= 6'd0;
             if_id_valid    <= 1'b0;
-            if_id_pc       <= 4'd0;
+            if_id_pc       <= 6'd0;
             if_id_instr    <= 32'd0;
             id_ex_valid    <= 1'b0;
-            id_ex_pc       <= 4'd0;
+            id_ex_pc       <= 6'd0;
             id_ex_op       <= OP_NOP;
             id_ex_we       <= 1'b0;
             id_ex_rd       <= 3'd0;
+            id_ex_rs1      <= 3'd0;
+            id_ex_rs2      <= 3'd0;
+            id_ex_rs3      <= 3'd0;
             id_ex_imm      <= 6'd0;
             id_ex_v1       <= {{DATA_WIDTH{{1'b0}}}};
             id_ex_v2       <= {{DATA_WIDTH{{1'b0}}}};
             id_ex_v3       <= {{DATA_WIDTH{{1'b0}}}};
             ex_wb_valid    <= 1'b0;
-            ex_wb_pc       <= 4'd0;
+            ex_wb_pc       <= 6'd0;
             ex_wb_op       <= OP_NOP;
             ex_wb_we       <= 1'b0;
             ex_wb_rd       <= 3'd0;
@@ -357,7 +454,7 @@ module thermo_core #(
             ex_wb_l1_val   <= {{DATA_WIDTH{{1'b0}}}};
             ex_wb_halt     <= 1'b0;
             retire_valid   <= 1'b0;
-            retire_pc      <= 4'd0;
+            retire_pc      <= 6'd0;
             retire_op      <= OP_NOP;
             retire_we      <= 1'b0;
             retire_rd      <= 3'd0;
@@ -369,8 +466,10 @@ module thermo_core #(
             cycle_count    <= 32'd0;
             stall_count    <= 32'd0;
             retired_count  <= 32'd0;
+            for (idx = 0; idx < 64; idx = idx + 1) begin
+                imem[idx] <= 32'd0;
+            end
             for (idx = 0; idx < 16; idx = idx + 1) begin
-                imem[idx]   <= 32'd0;
                 l1_mem[idx] <= {{DATA_WIDTH{{1'b0}}}};
             end
             for (idx = 0; idx < 8; idx = idx + 1) begin
@@ -433,10 +532,10 @@ module thermo_core #(
                     ex_wb_res     <= ex_alu_res;
                     ex_wb_store   <= (id_ex_op == OP_STORE_L1);
                     ex_wb_l1_addr <= ex_mem_idx;
-                    ex_wb_l1_val  <= id_ex_v1;
+                    ex_wb_l1_val  <= ex_fwd_v1;
                     ex_wb_halt    <= (id_ex_op == OP_HALT);
                     if (id_ex_op == OP_STORE_L1) begin
-                        l1_mem[ex_mem_idx] <= id_ex_v1;
+                        l1_mem[ex_mem_idx] <= ex_fwd_v1;
                     end
                 end else begin
                     ex_wb_valid <= 1'b0;
@@ -455,10 +554,13 @@ module thermo_core #(
                     id_ex_op    <= id_op;
                     id_ex_we    <= id_writes_reg;
                     id_ex_rd    <= id_rd;
+                    id_ex_rs1   <= id_rs1;
+                    id_ex_rs2   <= id_rs2;
+                    id_ex_rs3   <= id_rs3;
                     id_ex_imm   <= id_imm;
-                    id_ex_v1    <= regs[id_rs1];
-                    id_ex_v2    <= regs[id_rs2];
-                    id_ex_v3    <= regs[id_rs3];
+                    id_ex_v1    <= id_fwd_v1;
+                    id_ex_v2    <= id_fwd_v2;
+                    id_ex_v3    <= id_fwd_v3;
                 end else begin
                     id_ex_valid <= 1'b0;
                     id_ex_we    <= 1'b0;
@@ -466,7 +568,7 @@ module thermo_core #(
 
                 // --- Stage 1: IF -> ID ---
                 if (branch_taken_ex) begin
-                    pc          <= id_ex_imm[3:0];
+                    pc          <= id_ex_imm[5:0];
                     if_id_valid <= 1'b0;
                 end else if (halt_in_ex || ex_wb_halt) begin
                     if_id_valid <= 1'b0;
@@ -474,7 +576,7 @@ module thermo_core #(
                     if_id_valid <= 1'b1;
                     if_id_pc    <= pc;
                     if_id_instr <= imem[pc];
-                    pc          <= pc + 4'd1;
+                    pc          <= pc + 6'd1;
                 end
             end
         end
@@ -490,12 +592,12 @@ pub fn capture_golden_retirement_trace(
     assembled: &AssembledThermoProgram,
     max_retirements: usize,
 ) -> Result<GoldenProgramTrace, ThermoSimError> {
-    if assembled.program.instructions.len() > 16 {
+    if assembled.program.instructions.len() > 64 {
         return Err(ThermoSimError::DagDependencyViolation {
             target_node: "ThermoCoreIMEM".to_string(),
-            missing_prerequisite_node: "IMEM_CAPACITY_16".to_string(),
+            missing_prerequisite_node: "IMEM_CAPACITY_64".to_string(),
             reason: format!(
-                "Program '{}' has {} instructions (max 16 for ThermoCore IMEM)",
+                "Program '{}' has {} instructions (max 64 for ThermoCore IMEM)",
                 assembled.program.name,
                 assembled.program.instructions.len()
             ),
@@ -570,6 +672,9 @@ pub fn capture_golden_retirement_trace(
             | ThermoOpcode::VecSll { dest_reg, .. }
             | ThermoOpcode::VecSrl { dest_reg, .. }
             | ThermoOpcode::VecBlend { dest_reg, .. }
+            | ThermoOpcode::VecAdd32 { dest_reg, .. }
+            | ThermoOpcode::VecRotl32 { dest_reg, .. }
+            | ThermoOpcode::VecRotr32 { dest_reg, .. }
             | ThermoOpcode::LoadL1 { dest_reg, .. } => Some((dest_reg, regs_low64[dest_reg])),
             _ => None,
         };
@@ -626,27 +731,41 @@ pub fn capture_golden_retirement_trace(
 }
 
 /// Generate a self-checking IEEE 1364-2001 Verilog testbench verifying `thermo_core`
-/// at EVERY retired instruction AND final architectural state against `ClockCycleEngine`
+/// (with `ENABLE_FORWARDING = 1` by default) against `ClockCycleEngine`
 pub fn generate_thermo_core_testbench(
     tb_module_suffix: &str,
     assembled: &AssembledThermoProgram,
     golden: &GoldenProgramTrace,
 ) -> String {
+    generate_thermo_core_testbench_with_forwarding(tb_module_suffix, assembled, golden, true)
+}
+
+/// Generate a self-checking IEEE 1364-2001 Verilog testbench verifying `thermo_core`
+/// at EVERY retired instruction AND final architectural state against `ClockCycleEngine`,
+/// selecting either `ENABLE_FORWARDING=1` (0 RAW stalls) or `ENABLE_FORWARDING=0` (stall-on-hazard)
+pub fn generate_thermo_core_testbench_with_forwarding(
+    tb_module_suffix: &str,
+    assembled: &AssembledThermoProgram,
+    golden: &GoldenProgramTrace,
+    enable_forwarding: bool,
+) -> String {
     let n_ret = golden.retirements.len();
     let max_ret = n_ret.max(1);
+    let fwd_int = if enable_forwarding { 1 } else { 0 };
     let mut tb = String::new();
     tb.push_str(&format!(
         "// Auto-Generated Per-Retirement Self-Checking Testbench for thermo_core\n\
-         // Program: {} | Expected Retirements: {} | ClockCycleEngine Cycles: {}\n\
+         // Program: {} | ENABLE_FORWARDING={} | Expected Retirements: {} | ClockCycleEngine Cycles: {}\n\
          `timescale 1ns/1ps\n\n\
          module tb_thermo_core_{};\n\
              localparam integer DATA_WIDTH = 64;\n\
+             localparam integer ENABLE_FORWARDING = {};\n\
              localparam integer EXPECTED_RETIREMENTS = {};\n\n\
              reg                   clk;\n\
              reg                   rst_n;\n\
              reg                   run_en;\n\
              reg                   imem_we;\n\
-             reg  [3:0]            imem_waddr;\n\
+             reg  [5:0]            imem_waddr;\n\
              reg  [31:0]           imem_wdata;\n\
              reg                   l1_init_we;\n\
              reg  [3:0]            l1_init_addr;\n\
@@ -659,7 +778,7 @@ pub fn generate_thermo_core_testbench(
              reg  [3:0]            dbg_l1_addr;\n\
              wire [DATA_WIDTH-1:0] dbg_l1_data;\n\
              wire                  retire_valid;\n\
-             wire [3:0]            retire_pc;\n\
+             wire [5:0]            retire_pc;\n\
              wire [3:0]            retire_op;\n\
              wire                  retire_we;\n\
              wire [2:0]            retire_rd;\n\
@@ -671,7 +790,7 @@ pub fn generate_thermo_core_testbench(
              wire [31:0]           cycle_count;\n\
              wire [31:0]           stall_count;\n\
              wire [31:0]           retired_count;\n\n\
-             thermo_core #(.DATA_WIDTH(DATA_WIDTH)) dut (\n\
+             thermo_core #(.DATA_WIDTH(DATA_WIDTH), .ENABLE_FORWARDING(ENABLE_FORWARDING)) dut (\n\
                  .clk(clk), .rst_n(rst_n), .run_en(run_en),\n\
                  .imem_we(imem_we), .imem_waddr(imem_waddr), .imem_wdata(imem_wdata),\n\
                  .l1_init_we(l1_init_we), .l1_init_addr(l1_init_addr), .l1_init_wdata(l1_init_wdata),\n\
@@ -683,7 +802,7 @@ pub fn generate_thermo_core_testbench(
                  .retire_store(retire_store), .retire_l1_addr(retire_l1_addr), .retire_l1_val(retire_l1_val),\n\
                  .halted(halted), .cycle_count(cycle_count), .stall_count(stall_count), .retired_count(retired_count)\n\
              );\n\n\
-             reg [3:0]  exp_pc      [0:{}];\n\
+             reg [5:0]  exp_pc      [0:{}];\n\
              reg [3:0]  exp_op      [0:{}];\n\
              reg        exp_we      [0:{}];\n\
              reg [2:0]  exp_rd      [0:{}];\n\
@@ -705,14 +824,16 @@ pub fn generate_thermo_core_testbench(
                  watch_cycles = 0;\n\
                  rst_n = 1'b0;\n\
                  run_en = 1'b0;\n\
-                 imem_we = 1'b0; imem_waddr = 4'd0; imem_wdata = 32'd0;\n\
+                 imem_we = 1'b0; imem_waddr = 6'd0; imem_wdata = 32'd0;\n\
                  l1_init_we = 1'b0; l1_init_addr = 4'd0; l1_init_wdata = 64'd0;\n\
                  reg_init_we = 1'b0; reg_init_addr = 3'd0; reg_init_wdata = 64'd0;\n\
                  dbg_reg_addr = 3'd0; dbg_l1_addr = 4'd0;\n\n",
         golden.program_name,
+        fwd_int,
         n_ret,
         golden.sim_cycles,
         tb_module_suffix,
+        fwd_int,
         n_ret,
         max_ret - 1,
         max_ret - 1,
@@ -735,7 +856,7 @@ pub fn generate_thermo_core_testbench(
             None => (0u8, 0usize, 0u64),
         };
         tb.push_str(&format!(
-            "        exp_pc[{i}] = 4'd{pc}; exp_op[{i}] = 4'h{op:X}; exp_we[{i}] = 1'b{we}; exp_rd[{i}] = 3'd{rd}; exp_val[{i}] = 64'h{val:016X}; exp_store[{i}] = 1'b{st}; exp_l1_addr[{i}] = 4'd{la}; exp_l1_val[{i}] = 64'h{lv:016X};\n",
+            "        exp_pc[{i}] = 6'd{pc}; exp_op[{i}] = 4'h{op:X}; exp_we[{i}] = 1'b{we}; exp_rd[{i}] = 3'd{rd}; exp_val[{i}] = 64'h{val:016X}; exp_store[{i}] = 1'b{st}; exp_l1_addr[{i}] = 4'd{la}; exp_l1_val[{i}] = 64'h{lv:016X};\n",
             i = idx,
             pc = r.pc,
             op = r.opcode_id,
@@ -757,7 +878,7 @@ pub fn generate_thermo_core_testbench(
     tb.push_str("\n        // Release async reset\n        #12; rst_n = 1'b1; @(negedge clk);\n\n        // Load IMEM\n");
     for (addr, &word) in golden.encoded_imem.iter().enumerate() {
         tb.push_str(&format!(
-            "        imem_we = 1'b1; imem_waddr = 4'd{}; imem_wdata = 32'h{:08X}; @(posedge clk); @(negedge clk);\n",
+            "        imem_we = 1'b1; imem_waddr = 6'd{}; imem_wdata = 32'h{:08X}; @(posedge clk); @(negedge clk);\n",
             addr, word
         ));
     }
@@ -857,9 +978,20 @@ endmodule
 }
 
 /// Run `iverilog` + `vvp` per-retirement co-simulation for an `AssembledThermoProgram` on `thermo_core`
+/// (with `ENABLE_FORWARDING = 1` by default)
 pub fn run_thermo_core_cosim(
     assembled: &AssembledThermoProgram,
     work_dir: &Path,
+) -> Result<(GoldenProgramTrace, ThermoCoreCoSimReport), String> {
+    run_thermo_core_cosim_with_forwarding(assembled, work_dir, true)
+}
+
+/// Run `iverilog` + `vvp` per-retirement co-simulation for an `AssembledThermoProgram` on `thermo_core`,
+/// selecting either `ENABLE_FORWARDING = 1` (bypass forwarding) or `ENABLE_FORWARDING = 0` (RAW stalls)
+pub fn run_thermo_core_cosim_with_forwarding(
+    assembled: &AssembledThermoProgram,
+    work_dir: &Path,
+    enable_forwarding: bool,
 ) -> Result<(GoldenProgramTrace, ThermoCoreCoSimReport), String> {
     std::fs::create_dir_all(work_dir).map_err(|e| format!("failed to create work dir: {}", e))?;
     let golden = capture_golden_retirement_trace(assembled, 512)
@@ -871,7 +1003,12 @@ pub fn run_thermo_core_cosim(
 
     std::fs::write(&rtl_path, emit_thermo_core_verilog(64))
         .map_err(|e| format!("failed to write thermo_core.v: {}", e))?;
-    let tb_src = generate_thermo_core_testbench("run", assembled, &golden);
+    let tb_src = generate_thermo_core_testbench_with_forwarding(
+        if enable_forwarding { "fwd" } else { "nofwd" },
+        assembled,
+        &golden,
+        enable_forwarding,
+    );
     std::fs::write(&tb_path, tb_src)
         .map_err(|e| format!("failed to write tb_thermo_core.v: {}", e))?;
 
@@ -888,6 +1025,7 @@ pub fn run_thermo_core_cosim(
             golden.clone(),
             ThermoCoreCoSimReport {
                 passed: false,
+                forwarding_enabled: enable_forwarding,
                 retired_checked: 0,
                 expected_retired: golden.retirements.len(),
                 rtl_cycles: 0,
@@ -934,6 +1072,7 @@ pub fn run_thermo_core_cosim(
         golden.clone(),
         ThermoCoreCoSimReport {
             passed,
+            forwarding_enabled: enable_forwarding,
             retired_checked,
             expected_retired: golden.retirements.len(),
             rtl_cycles,
