@@ -5,7 +5,7 @@
  * synthesis in CI. Units: time = 1ps, capacitance = 1fF, area = um^2 (scaled for 5nm FinFET).
  */
 library(thermo_cmos5) {
-  delay_model : table_lookup;
+  delay_model : generic_cmos;
   time_unit : "1ps";
   voltage_unit : "1V";
   current_unit : "1mA";

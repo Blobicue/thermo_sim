@@ -169,7 +169,8 @@ jobs:
               abc -liberty $LIB;
               opt_clean;
               tee -q -o /tmp/yosys_stat.txt stat -liberty $LIB
-            " | grep -E "ABC:.*Delay|Chip area|Number of cells|DFF" || true
+            " > /tmp/yosys_run.log 2>&1 || { tail -n 60 /tmp/yosys_run.log; exit 1; }
+            grep -E "ABC:.*(Delay|Area|Mapping)|mapped .* cells" /tmp/yosys_run.log || true
             cat /tmp/yosys_stat.txt
             actual_dff="$(awk '/DFF/ { sum += $2 } END { print sum + 0 }' /tmp/yosys_stat.txt)"
             total_cells="$(awk '/Number of cells:/ { print $4 }' /tmp/yosys_stat.txt | tail -n 1)"
