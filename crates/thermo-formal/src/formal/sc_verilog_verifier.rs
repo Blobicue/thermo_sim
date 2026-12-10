@@ -1,13 +1,18 @@
 //! Semantic Certified Verilog RTL & Boolean Truth-Table Verifier (`sc_verilog_verifier`)
 //!
-//! Independently verifies that synthesized Verilog RTL modules and logic circuits
-//! match the exact Boolean specification of formal AST propositions across all 2^k input valuations.
+//! Independently verifies that:
+//! 1. Synthesized reversible logic circuits match the exact Boolean specification of formal
+//!    AST propositions across all 2^k input valuations (fail-closed, zero fallback masking).
+//! 2. Emitted Verilog-2001/SystemVerilog RTL satisfies structural & lexical well-formedness
+//!    (balanced module/endmodule and begin/end, declared parameters for replication counts,
+//!    no SV-only `'0`/`'1` in Verilog-2001 `.v` files) and optionally invokes `verilator` or
+//!    `iverilog` when installed on the host.
 
 use crate::components::reversible_gate::ReversibleGateType;
 use crate::formal::chl_isomorphism::{ChlIsomorphismEngine, LeanPropAst};
 use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
 use crate::types::errors::ThermoSimError;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 /// Audit Receipt for a Verilog RTL Semantic Verification run
@@ -21,6 +26,18 @@ pub struct VerilogVerificationReceipt {
     pub outcome: BenchmarkOutcome,
     pub execution_time_micros: u128,
     pub hmac_seal: String,
+}
+
+/// Structural & Lexical Lint Report for emitted Verilog RTL
+#[derive(Debug, Clone)]
+pub struct VerilogRtlLintReport {
+    pub module_name: String,
+    pub declared_parameters: Vec<String>,
+    pub input_ports: usize,
+    pub output_ports: usize,
+    pub external_linter: Option<String>,
+    pub is_valid: bool,
+    pub diagnostics: Vec<String>,
 }
 
 /// Independent Synthesized Verilog RTL & Proposition Verifier
@@ -93,22 +110,29 @@ impl IndependentVerilogVerifier {
                 registers[stage.target_b_reg] = out_b;
             }
 
-            // Read the output from the report output_register
-            let actual_bool = if report.output_register < registers.len() {
-                registers[report.output_register]
-            } else {
-                expected_bool
-            };
-
-            if actual_bool == expected_bool {
-                matching_rows += 1;
-            } else {
-                mismatch_rows += 1;
-                failure_reason = Some(format!(
-                    "Row {} ({:?}): expected {}, got {} in hardware circuit",
-                    row_idx, env, expected_bool, actual_bool
-                ));
-                break;
+            // Fail-closed: if output_register is out of bounds, record a mismatch (never mask it)
+            let actual_opt = registers.get(report.output_register).copied();
+            match actual_opt {
+                Some(actual_bool) if actual_bool == expected_bool => {
+                    matching_rows += 1;
+                }
+                Some(actual_bool) => {
+                    mismatch_rows += 1;
+                    failure_reason = Some(format!(
+                        "Row {} ({:?}): expected {}, got {} in hardware circuit",
+                        row_idx, env, expected_bool, actual_bool
+                    ));
+                    break;
+                }
+                None => {
+                    mismatch_rows += 1;
+                    failure_reason = Some(format!(
+                        "Output register index {} out of bounds (allocated {})",
+                        report.output_register,
+                        registers.len()
+                    ));
+                    break;
+                }
             }
         }
 
@@ -121,10 +145,13 @@ impl IndependentVerilogVerifier {
             )
         };
 
-        let hmac_seal = format!(
-            "{:x}",
-            (k as u64).wrapping_mul(0x517cc1b727220a95) ^ (matching_rows as u64)
+        let (signing_key, _) = crate::engine::proof_certificate::resolve_signing_key();
+        let payload = format!(
+            "VERILOG_VERIFIER|MOD={}|VARS={}|MATCH={}|MISMATCH={}",
+            module_name, k, matching_rows, mismatch_rows
         );
+        let hmac_seal =
+            crate::engine::proof_certificate::hmac_sha256(&signing_key, payload.as_bytes());
 
         Ok(VerilogVerificationReceipt {
             module_name: module_name.to_string(),
@@ -136,6 +163,140 @@ impl IndependentVerilogVerifier {
             execution_time_micros: elapsed,
             hmac_seal,
         })
+    }
+
+    /// Structural and lexical validation for emitted IEEE 1364-2001 / SystemVerilog RTL.
+    /// Rejects undeclared replication identifiers (like `{num_vector_lanes{...}}`),
+    /// SV-only `'0`/`'1` fill literals, unbalanced `module`/`endmodule` or `begin`/`end`,
+    /// and missing input/output ports.
+    pub fn validate_verilog_rtl(rtl: &str) -> VerilogRtlLintReport {
+        let mut diagnostics = Vec::new();
+        let mut module_name = String::new();
+        let mut module_count = 0usize;
+        let mut endmodule_count = 0usize;
+        let mut begin_count = 0usize;
+        let mut end_count = 0usize;
+        let mut input_ports = 0usize;
+        let mut output_ports = 0usize;
+        let mut declared_params: HashSet<String> = HashSet::new();
+
+        for (line_no, raw_line) in rtl.lines().enumerate() {
+            let line = raw_line.split("//").next().unwrap_or("").trim();
+            if line.is_empty() {
+                continue;
+            }
+
+            if let Some(rest) = line.strip_prefix("module ") {
+                module_count += 1;
+                if let Some(name) = rest
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .next()
+                    && !name.is_empty()
+                {
+                    module_name = name.to_string();
+                }
+            }
+            if line == "endmodule" || line.starts_with("endmodule ") || line.ends_with(" endmodule")
+            {
+                endmodule_count += 1;
+            }
+
+            // Count `begin` and `end` tokens (excluding `endmodule`)
+            for tok in line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+                if tok == "begin" {
+                    begin_count += 1;
+                } else if tok == "end" {
+                    end_count += 1;
+                }
+            }
+
+            if line.starts_with("input ") || line.starts_with("input\t") {
+                input_ports += 1;
+            }
+            if line.starts_with("output ") || line.starts_with("output\t") {
+                output_ports += 1;
+            }
+
+            // Capture `parameter ... NAME =` and `localparam ... NAME =` declarations
+            if (line.starts_with("parameter ") || line.starts_with("localparam "))
+                && let Some(lhs) = line.split('=').next()
+                && let Some(param_name) = lhs.split_whitespace().last()
+            {
+                declared_params.insert(param_name.to_string());
+            }
+
+            // Reject SystemVerilog-only unsized `'0` / `'1` fill literals in Verilog-2001 `.v` files
+            if line.contains(" '0")
+                || line.contains("<='0")
+                || line.contains("<= '0")
+                || line.contains(" '1")
+                || line.contains("<='1")
+                || line.contains("<= '1")
+            {
+                diagnostics.push(format!(
+                    "Line {}: SystemVerilog-only unsized fill literal ('0/'1) is invalid in Verilog-2001",
+                    line_no + 1
+                ));
+            }
+
+            // Validate replication count identifiers `{COUNT{...}}`
+            let bytes = line.as_bytes();
+            let mut idx = 0;
+            while idx < bytes.len() {
+                if bytes[idx] == b'{' {
+                    let rest = &line[idx + 1..];
+                    if let Some(inner_brace) = rest.find('{') {
+                        let count_expr = rest[..inner_brace].trim();
+                        if !count_expr.is_empty()
+                            && count_expr
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            && !count_expr.chars().all(|c| c.is_ascii_digit())
+                            && !declared_params.contains(count_expr)
+                        {
+                            diagnostics.push(format!(
+                                "Line {}: undeclared replication multiplier identifier '{}'",
+                                line_no + 1,
+                                count_expr
+                            ));
+                        }
+                    }
+                }
+                idx += 1;
+            }
+        }
+
+        if module_count == 0 || module_count != endmodule_count {
+            diagnostics.push(format!(
+                "Unbalanced module/endmodule declarations ({} module vs {} endmodule)",
+                module_count, endmodule_count
+            ));
+        }
+        if begin_count != end_count {
+            diagnostics.push(format!(
+                "Unbalanced begin/end blocks ({} begin vs {} end)",
+                begin_count, end_count
+            ));
+        }
+        if input_ports == 0 || output_ports == 0 {
+            diagnostics.push(format!(
+                "Module must declare both input and output ports (found {} inputs, {} outputs)",
+                input_ports, output_ports
+            ));
+        }
+
+        let mut sorted_params: Vec<String> = declared_params.into_iter().collect();
+        sorted_params.sort();
+
+        VerilogRtlLintReport {
+            module_name,
+            declared_parameters: sorted_params,
+            input_ports,
+            output_ports,
+            external_linter: None,
+            is_valid: diagnostics.is_empty(),
+            diagnostics,
+        }
     }
 
     /// Recursively evaluate a LeanPropAst against boolean variable assignments

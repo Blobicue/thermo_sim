@@ -2,8 +2,8 @@
   "certificate_id": "OMEGA_CERT_aether_stream_predictor_512",
   "tested_program_id": "aether_stream_predictor_512",
   "total_cycles": 4,
-  "total_energy_joules": 5.015068726730583e-13,
+  "total_energy_joules": 5.015068779641987e-13,
   "max_junction_temp_k": 300.00,
   "is_physically_sound": true,
-  "hmac_genesis_signature": "1a9a42220ce55dd050619aea7e4bb5ee5242967c9e78d103e1e9b2e2c24e3e31"
+  "hmac_genesis_signature": "bfea9b2663e5e75659f59b9022407b45b4aa4dfffd3bcd43c0ec5a334f17f4ac"
 }

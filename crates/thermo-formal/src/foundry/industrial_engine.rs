@@ -11,7 +11,7 @@ use crate::formal::compcert_thermo::CompCertThermoCompiler;
 use crate::formal::proof_by_simulation::{
     ConstructiveProofBySimulationEngine, MasterGenesisCertificate,
 };
-use crate::formal::tactic_morphogenesis::TacticMorphogenesisEngine;
+use crate::formal::tactic_morphogenesis::{RtlDatapathSpec, TacticMorphogenesisEngine};
 use crate::types::errors::ThermoSimError;
 
 /// Target hardware/software product requested from the foundry
@@ -259,10 +259,20 @@ impl ThermodynamicFoundry {
         let compcert_artifact = self.compiler.compile_verified(&formal_ast)?;
 
         // Layer 3: Lean-Tactic Silicon Morphogenesis (Verilog RTL synthesis with timing closure)
+        let rtl_spec = match &request.target_type {
+            FoundryTargetType::StreamingPredictor => RtlDatapathSpec::StreamPredictor,
+            FoundryTargetType::SubLandauerVectorAlu => RtlDatapathSpec::ReversibleAlu,
+            FoundryTargetType::ClusterCxlCrossbar => RtlDatapathSpec::CxlReduction,
+            FoundryTargetType::LineRatePacketClassifier => RtlDatapathSpec::PacketClassifier,
+            FoundryTargetType::TopologicalQuantumBraidEngine
+            | FoundryTargetType::CustomIntent(_) => RtlDatapathSpec::VectorXorMask,
+        };
         self.tactic_engine.target_freq_ghz = request.target_clock_ghz;
-        let tactic_module = self
-            .tactic_engine
-            .synthesize_proven_module(artifact_name, request.num_vector_lanes)?;
+        let tactic_module = self.tactic_engine.synthesize_module_with_spec(
+            artifact_name,
+            request.num_vector_lanes,
+            rtl_spec,
+        )?;
 
         // Layer 4: Constructive Proof-by-Simulation Gatekeeper (OMEGA Verification)
         let genesis_cert =

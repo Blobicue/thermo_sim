@@ -1,13 +1,14 @@
 namespace FormalLean
 
 /-!
-  # Formal Verification Suite for ThermoSim & TopoLadder
+  # Formal Verification Suite for ThermoSim & TopoLadder (Single Source of Truth)
   Machine-checked mathematical specifications for:
+  0. Constructivist Bedrock (Church Encodings, NAND Completeness, Ripple-Carry Adders)
   1. Clifford+T Modulo-8 Diagonal Phase Algebra
   2. Inductive Clifford+T Phase Sequence Reduction (Obligation A)
   3. Reversible Sub-Landauer Involutions
-  4. Inductive Proposition AST Lowering (Obligation B)
-  5. Topological Fibonacci Anyon Braiding Invariants (Obligation C)
+  4. Inductive Proposition AST Lowering & Soundness (Obligation B)
+  5. Artin Braid Group B_3 Word Equivalence, Yang-Baxter & Abelianization Invariant (Obligation C)
 
   All theorems are strictly machine-checked by the Lean 4 kernel with 0 unproven axioms.
 -/
@@ -125,7 +126,6 @@ theorem ripple_carry_step_sound (a b cin : Bool) (as bs : List Bool)
   bitsToNat (a :: as) + bitsToNat (b :: bs) + boolToNat cin =
     bitsToNat (rippleCarryAdd (a :: as) (b :: bs) cin).1 +
     (2 ^ (a :: as).length) * boolToNat (rippleCarryAdd (a :: as) (b :: bs) cin).2 := by
-
   simp [bitsToNat, rippleCarryAdd, List.length]
   have h_fa := full_adder_arithmetic_soundness a b cin
   have h_pow : 2 ^ (as.length + 1) * boolToNat (rippleCarryAdd as bs (fullAdder a b cin).2).2 =
@@ -135,10 +135,7 @@ theorem ripple_carry_step_sound (a b cin : Bool) (as bs : List Bool)
   omega
 
 
-
-
-
-
+/-! ## 1. Clifford+T Modulo-8 Diagonal Phase Algebra -/
 
 /-- T-Gate fusion: T * T = S (1 + 1 = 2 mod 8) -/
 theorem t_fuse_s (k : Nat) : (k + 1 + 1) % 8 = (k + 2) % 8 := by omega
@@ -185,6 +182,20 @@ theorem foldPhases_cons (x : Nat) (xs : List Nat) :
 
 /-- Modular absorption lemma for nested fold operations -/
 theorem mod_eight_absorb (a b : Nat) : (a + b % 8) % 8 = (a + b) % 8 := by omega
+
+/-- Homomorphism of `foldPhases` over list concatenation for arbitrary gate sequences -/
+theorem foldPhases_append (xs ys : List Nat) :
+  foldPhases (xs ++ ys) = (foldPhases xs + foldPhases ys) % 8 := by
+  induction xs with
+  | nil =>
+    simp [foldPhases]
+    induction ys with
+    | nil => rfl
+    | cons y ys' _ =>
+      simp [foldPhases]
+  | cons x xs' ih =>
+    simp [foldPhases, ih]
+    omega
 
 /-- Inductive fusion: Two consecutive T rotations reduce to an S rotation across any suffix -/
 theorem foldPhases_fuse_two_t (xs : List Nat) :
@@ -256,24 +267,68 @@ theorem xor_commutative (a b : Bool) :
   decide
 
 
-/-! ## 4. Inductive Proposition AST Lowering (Obligation B) -/
+/-! ## 4. Inductive Proposition AST Lowering & Soundness (Obligation B) -/
 
-/-- Inductive AST for Boolean and Thermodynamic Propositions -/
+/-- Inductive AST for Boolean and Thermodynamic Propositions (mirrors Rust `LeanPropAst`) -/
 inductive PropAst where
+  | Const (b : Bool)
   | Var (name : Nat)
   | Not (p : PropAst)
   | And (p q : PropAst)
   | Or  (p q : PropAst)
   | Xor (p q : PropAst)
+  | Implies (p q : PropAst)
+  | Iff (p q : PropAst)
 deriving DecidableEq, Repr
 
 /-- Valuation semantics of PropAst under a variable assignment environment -/
 def evalAst (env : Nat -> Bool) : PropAst -> Bool
-  | .Var n   => env n
-  | .Not p   => !evalAst env p
-  | .And p q => evalAst env p && evalAst env q
-  | .Or p q  => evalAst env p || evalAst env q
-  | .Xor p q => xor (evalAst env p) (evalAst env q)
+  | .Const b     => b
+  | .Var n       => env n
+  | .Not p       => !evalAst env p
+  | .And p q     => evalAst env p && evalAst env q
+  | .Or p q      => evalAst env p || evalAst env q
+  | .Xor p q     => xor (evalAst env p) (evalAst env q)
+  | .Implies p q => !evalAst env p || evalAst env q
+  | .Iff p q     => evalAst env p == evalAst env q
+
+/-- Structural lowering pass compiling arbitrary propositions into primitive Not + And gates -/
+def lowerToNotAnd : PropAst -> PropAst
+  | .Const b     => .Const b
+  | .Var n       => .Var n
+  | .Not p       => .Not (lowerToNotAnd p)
+  | .And p q     => .And (lowerToNotAnd p) (lowerToNotAnd q)
+  | .Or p q      => .Not (.And (.Not (lowerToNotAnd p)) (.Not (lowerToNotAnd q)))
+  | .Xor p q     =>
+    let lp := lowerToNotAnd p
+    let lq := lowerToNotAnd q
+    .And (.Not (.And (.Not lp) (.Not lq))) (.Not (.And lp lq))
+  | .Implies p q => .Not (.And (lowerToNotAnd p) (.Not (lowerToNotAnd q)))
+  | .Iff p q     =>
+    let lp := lowerToNotAnd p
+    let lq := lowerToNotAnd q
+    .Not (.And (.Not (.And lp lq)) (.Not (.And (.Not lp) (.Not lq))))
+
+/-- Machine-checked soundness of `lowerToNotAnd` across all ASTs and all Boolean environments -/
+theorem lowerToNotAnd_sound (p : PropAst) (env : Nat -> Bool) :
+  evalAst env (lowerToNotAnd p) = evalAst env p := by
+  induction p with
+  | Const b => rfl
+  | Var n => rfl
+  | Not p ih => simp [lowerToNotAnd, evalAst, ih]
+  | And p q ihp ihq => simp [lowerToNotAnd, evalAst, ihp, ihq]
+  | Or p q ihp ihq =>
+    simp only [lowerToNotAnd, evalAst, ihp, ihq]
+    cases evalAst env p <;> cases evalAst env q <;> rfl
+  | Xor p q ihp ihq =>
+    simp only [lowerToNotAnd, evalAst, ihp, ihq]
+    cases evalAst env p <;> cases evalAst env q <;> rfl
+  | Implies p q ihp ihq =>
+    simp only [lowerToNotAnd, evalAst, ihp, ihq]
+    cases evalAst env p <;> cases evalAst env q <;> rfl
+  | Iff p q ihp ihq =>
+    simp only [lowerToNotAnd, evalAst, ihp, ihq]
+    cases evalAst env p <;> cases evalAst env q <;> rfl
 
 /-- Reversible lowering of OR AST node to NOT(AND(NOT, NOT)) is sound for all environments -/
 theorem evalAst_or_de_morgan (p q : PropAst) (env : Nat -> Bool) :
@@ -296,9 +351,9 @@ theorem evalAst_double_not (p : PropAst) (env : Nat -> Bool) :
   simp [evalAst]
 
 
-/-! ## 5. Topological Fibonacci Braid Group Invariants (Obligation C) -/
+/-! ## 5. Artin Braid Group B_3 Algebra & Fibonacci Fusion Invariants (Obligation C) -/
 
-/-- Algebraic representation of Braid Group Artin Generators on 3 Anyons -/
+/-- Algebraic generators of the 3-strand Artin Braid Group B_3 -/
 inductive BraidGen where
   | Sigma1 : BraidGen
   | Sigma2 : BraidGen
@@ -306,17 +361,71 @@ inductive BraidGen where
   | Sigma2Inv : BraidGen
 deriving DecidableEq, Repr, BEq
 
-/-- Yang-Baxter Braid Word Equivalence on 3 Fibonacci anyons: s1 * s2 * s1 = s2 * s1 * s2 -/
-def isYangBaxterPair (w1 w2 : List BraidGen) : Bool :=
-  w1 == [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] &&
-  w2 == [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2]
+/-- Generator inverse map in B_3 -/
+def braidGenInv : BraidGen -> BraidGen
+  | .Sigma1    => .Sigma1Inv
+  | .Sigma1Inv => .Sigma1
+  | .Sigma2    => .Sigma2Inv
+  | .Sigma2Inv => .Sigma2
 
-/-- Machine-checked proof that the Yang-Baxter relation matches the canonical generator braid -/
+/-- Word equivalence relation on B_3 generated by inverse cancellation and Yang-Baxter -/
+inductive BraidEq : List BraidGen -> List BraidGen -> Prop where
+  | refl (w : List BraidGen) : BraidEq w w
+  | symm {u v : List BraidGen} : BraidEq u v -> BraidEq v u
+  | trans {u v w : List BraidGen} : BraidEq u v -> BraidEq v w -> BraidEq u w
+  | cong {p u v s : List BraidGen} : BraidEq u v -> BraidEq (p ++ u ++ s) (p ++ v ++ s)
+  | inv_right (g : BraidGen) : BraidEq [g, braidGenInv g] []
+  | inv_left (g : BraidGen) : BraidEq [braidGenInv g, g] []
+  | yang_baxter :
+      BraidEq
+        [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1]
+        [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2]
+
+/-- Abelianization homomorphism B_3 -> Z (exponent sum / writhe of a braid word) -/
+def braidExponentSum : List BraidGen -> Int
+  | [] => 0
+  | .Sigma1 :: xs    => 1 + braidExponentSum xs
+  | .Sigma2 :: xs    => 1 + braidExponentSum xs
+  | .Sigma1Inv :: xs => -1 + braidExponentSum xs
+  | .Sigma2Inv :: xs => -1 + braidExponentSum xs
+
+theorem braidExponentSum_append (u v : List BraidGen) :
+  braidExponentSum (u ++ v) = braidExponentSum u + braidExponentSum v := by
+  induction u with
+  | nil => simp [braidExponentSum]
+  | cons g gs ih =>
+    cases g <;> simp [braidExponentSum, ih] <;> omega
+
+/-- Genuine algebraic theorem: braid word equivalence preserves the abelianization writhe invariant -/
+theorem braidEq_preserves_exponent_sum {u v : List BraidGen} (h : BraidEq u v) :
+  braidExponentSum u = braidExponentSum v := by
+  induction h with
+  | refl _ => rfl
+  | symm _ ih => exact ih.symm
+  | trans _ _ ih1 ih2 => exact ih1.trans ih2
+  | @cong p u v s _ ih =>
+    simp [braidExponentSum_append, ih]
+  | inv_right g =>
+    cases g <;> rfl
+  | inv_left g =>
+    cases g <;> rfl
+  | yang_baxter => rfl
+
+/-- Derived algebraic identity in B_3: s1^{-1} * s2 * s1 * s2 = s1 * s2 via Yang-Baxter + cancellation -/
 theorem yang_baxter_braid_sound :
-  isYangBaxterPair
-    [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1]
-    [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] = true := by
-  rfl
+  BraidEq
+    [BraidGen.Sigma1Inv, BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2]
+    [BraidGen.Sigma2, BraidGen.Sigma1] := by
+  have h1 : BraidEq
+      ([BraidGen.Sigma1Inv] ++ [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] ++ [])
+      ([BraidGen.Sigma1Inv] ++ [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] ++ []) :=
+    BraidEq.cong (BraidEq.symm BraidEq.yang_baxter)
+  have h2 : BraidEq
+      ([] ++ [BraidGen.Sigma1Inv, BraidGen.Sigma1] ++ [BraidGen.Sigma2, BraidGen.Sigma1])
+      ([] ++ [] ++ [BraidGen.Sigma2, BraidGen.Sigma1]) :=
+    BraidEq.cong (BraidEq.inv_left BraidGen.Sigma1)
+  simp only [List.append_nil, List.nil_append, List.cons_append] at h1 h2
+  exact BraidEq.trans h1 h2
 
 /-- Inductive Fibonacci sequence modeling quantum fusion dimensions: d_tau^2 = 1 + d_tau -/
 def fib : Nat -> Nat
@@ -339,7 +448,8 @@ theorem fibonacci_fusion_dimension_sound : fib 5 * fib 3 = fib 4 * fib 4 + 1 := 
 #guard foldPhases [1, 1] == 2
 #guard foldPhases [1, 1, 1, 1] == 4
 #guard foldPhases [1, 7] == 0
-#guard isYangBaxterPair [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] [BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] == true
+#guard braidExponentSum [BraidGen.Sigma1, BraidGen.Sigma2, BraidGen.Sigma1] == 3
+#guard braidExponentSum [BraidGen.Sigma1Inv, BraidGen.Sigma2, BraidGen.Sigma1, BraidGen.Sigma2] == 2
 #guard (2 * 1 + 1) * (2 * 1 + 1) == 9
 
 end FormalLean

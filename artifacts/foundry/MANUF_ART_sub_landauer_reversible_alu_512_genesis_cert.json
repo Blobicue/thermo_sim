@@ -2,8 +2,8 @@
   "certificate_id": "OMEGA_CERT_sub_landauer_reversible_alu_512",
   "tested_program_id": "sub_landauer_reversible_alu_512",
   "total_cycles": 4,
-  "total_energy_joules": 5.015068726730583e-13,
+  "total_energy_joules": 5.015068779641987e-13,
   "max_junction_temp_k": 300.00,
   "is_physically_sound": true,
-  "hmac_genesis_signature": "e1d728ace8fb188a633947de881658b33facda9e60c5947267d9747f72d7cda8"
+  "hmac_genesis_signature": "f73596f935702c409e1c0c8df5616a42866ccb70132beda2384c11d177cd098b"
 }

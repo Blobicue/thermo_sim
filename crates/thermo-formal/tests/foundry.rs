@@ -151,3 +151,64 @@ fn test_dynamic_skill_tree_artifact_ingestion_and_tier5_horizons() {
 
     let _ = tree.pulse_dynamic_heartbeat();
 }
+
+#[test]
+fn test_all_foundry_targets_emit_valid_verilog_rtl() {
+    use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+
+    let mut foundry = ThermodynamicFoundry::new();
+    let targets = [
+        FoundryTargetType::StreamingPredictor,
+        FoundryTargetType::SubLandauerVectorAlu,
+        FoundryTargetType::ClusterCxlCrossbar,
+        FoundryTargetType::LineRatePacketClassifier,
+        FoundryTargetType::TopologicalQuantumBraidEngine,
+    ];
+    for target in targets {
+        let req = FoundryRequest {
+            target_type: target.clone(),
+            target_clock_ghz: 4.2,
+            max_tdp_watts: 120.0,
+            num_vector_lanes: 8,
+        };
+        let art = foundry.manufacture(&req).unwrap();
+        let lint = IndependentVerilogVerifier::validate_verilog_rtl(&art.synthesizable_verilog_rtl);
+        assert!(
+            lint.is_valid,
+            "Foundry target {:?} emitted invalid Verilog: {:?}",
+            target, lint.diagnostics
+        );
+    }
+}
+
+#[test]
+fn test_checked_in_foundry_verilog_artifacts_are_valid() {
+    use std::path::PathBuf;
+    use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let foundry_dir = manifest_dir
+        .ancestors()
+        .map(|a| a.join("artifacts").join("foundry"))
+        .find(|p| p.is_dir())
+        .expect("artifacts/foundry directory should exist in repo root");
+
+    let mut checked = 0usize;
+    for entry in std::fs::read_dir(&foundry_dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("v") {
+            let content = std::fs::read_to_string(&path).unwrap();
+            let report = IndependentVerilogVerifier::validate_verilog_rtl(&content);
+            assert!(
+                report.is_valid,
+                "Checked-in Verilog artifact {:?} failed lint: {:?}",
+                path, report.diagnostics
+            );
+            checked += 1;
+        }
+    }
+    assert!(
+        checked >= 2,
+        "Expected at least 2 checked-in Verilog artifacts in artifacts/foundry/"
+    );
+}

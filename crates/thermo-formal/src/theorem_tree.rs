@@ -725,14 +725,18 @@ impl TheoremTree {
                     reason: "Lean 4 toolchain is required to machine-check formal theorems for this node but was not found on PATH".to_string(),
                 });
             }
-            let verifier = LeanKernelVerifier::new();
-            let proof_script =
-                LeanKernelVerifier::generate_frontier_proof_suite(&format!("Proof_{}", theorem_id));
+            let verifier = LeanKernelVerifier::new().with_output_dir(
+                std::env::temp_dir().join(format!("thermo_sim_tree_lean_{}", std::process::id())),
+            );
             let theorem_refs: Vec<&str> = node
                 .formal_lean_theorems
                 .iter()
                 .map(|s| s.as_str())
                 .collect();
+            let proof_script = LeanKernelVerifier::generate_node_verification_script(
+                &format!("Proof_{}", theorem_id),
+                &theorem_refs,
+            );
             let receipt = verifier.verify_proof_script(
                 &format!("Proof_{}", theorem_id),
                 &theorem_refs,

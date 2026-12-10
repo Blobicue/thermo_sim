@@ -82,7 +82,7 @@ fn test_tactic_morphogenesis_timing_closure() {
 
     assert!(module.is_timing_closure_proven);
     assert!(module.critical_path_slack_ps > 0.0);
-    assert!(module.tactic_proof_script.contains("linarith"));
+    assert!(module.tactic_proof_script.contains("by omega"));
     assert!(
         module
             .synthesizable_verilog_code
@@ -604,7 +604,9 @@ fn test_sc_memory_verifier_linearizability_and_stale_read_detection() {
 #[test]
 fn test_sc_lean_bridge_machine_checks_formal_theorems() {
     use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
-    use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
+    use thermo_formal::formal::sc_lean_bridge::{
+        CANONICAL_FORMAL_LEAN_THEOREMS, LeanKernelVerifier,
+    };
 
     if !LeanKernelVerifier::check_lean_installed() {
         if std::env::var("THERMO_SIM_REQUIRE_LEAN").as_deref() == Ok("1") {
@@ -620,61 +622,27 @@ fn test_sc_lean_bridge_machine_checks_formal_theorems() {
 
     let verifier = LeanKernelVerifier::new().with_output_dir(temp_dir.clone());
     let script = LeanKernelVerifier::generate_frontier_proof_suite("UnitTestFrontierSuite");
-    let theorem_list = [
-        "church_to_bool_true",
-        "church_to_bool_false",
-        "church_not_sound",
-        "church_and_sound",
-        "church_or_sound",
-        "church_xor_sound",
-        "church_to_nat_zero",
-        "church_to_nat_succ",
-        "not_via_nand",
-        "and_via_nand",
-        "or_via_nand",
-        "xor_via_nand",
-        "half_adder_arithmetic_soundness",
-        "full_adder_arithmetic_soundness",
-        "ripple_carry_step_sound",
-        "t_fuse_s",
-        "s_fuse_z",
-        "t_fuse_z",
-        "z_fuse_identity",
-        "t_fuse_identity",
-        "t_periodicity",
-        "t_cancel_inverse",
-        "s_cancel_inverse",
-        "t_s_commute",
-        "t_z_commute",
-        "foldPhases_nil",
-        "foldPhases_cons",
-        "foldPhases_fuse_two_t",
-        "foldPhases_fuse_four_t",
-        "foldPhases_cancel_inverse",
-        "feynman_cnot_self_inverse",
-        "toffoli_self_inverse",
-        "fredkin_self_inverse",
-        "de_morgan_or_via_and",
-        "de_morgan_and_via_or",
-        "implies_via_or",
-        "xor_involution",
-        "xor_commutative",
-        "evalAst_or_de_morgan",
-        "evalAst_xor_sound",
-        "evalAst_xor_involution",
-        "evalAst_double_not",
-        "yang_baxter_braid_sound",
-        "fibonacci_fusion_step",
-        "fibonacci_fusion_dimension_sound",
-    ];
+    assert!(script.starts_with("import FormalLean"));
     let receipt = verifier
-        .verify_proof_script("UnitTestFrontierSuite", &theorem_list, &script)
+        .verify_proof_script(
+            "UnitTestFrontierSuite",
+            CANONICAL_FORMAL_LEAN_THEOREMS,
+            &script,
+        )
         .unwrap();
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 
-    assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
-    assert_eq!(receipt.theorem_names.len(), 45);
+    assert_eq!(
+        receipt.outcome,
+        BenchmarkOutcome::Hold,
+        "stderr: {}",
+        receipt.kernel_stderr
+    );
+    assert_eq!(
+        receipt.theorem_names.len(),
+        CANONICAL_FORMAL_LEAN_THEOREMS.len()
+    );
     assert!(!receipt.lean_version.is_empty());
     assert!(!receipt.hmac_seal.is_empty());
 }
@@ -718,4 +686,176 @@ fn test_lean_kernel_verifier_rejects_sorry_axiom_and_missing_theorems() {
         matches!(r3.outcome, BenchmarkOutcome::Break(_)),
         "Must reject missing theorem names"
     );
+}
+
+#[test]
+fn test_lean_instance_specific_phase_and_prop_obligations() {
+    use thermo_formal::formal::chl_isomorphism::LeanPropAst;
+    use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+    use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
+    use thermo_formal::formal::t_gate_optimizer::{
+        CliffordTCircuit, CliffordTGate, TGateOptimizerPipeline,
+    };
+
+    // 1. Derive a concrete phase-reduction obligation from a real TGateOptimizerPipeline run
+    let mut circ = CliffordTCircuit::new(1);
+    circ.add(CliffordTGate::T(0));
+    circ.add(CliffordTGate::T(0));
+    circ.add(CliffordTGate::T(0));
+    circ.add(CliffordTGate::Tdg(0));
+    let opt = TGateOptimizerPipeline::optimize_circuit(&circ).unwrap();
+
+    let extract_phases = |c: &CliffordTCircuit| -> Vec<u8> {
+        c.gates
+            .iter()
+            .filter_map(|g| match g {
+                CliffordTGate::T(_) => Some(1),
+                CliffordTGate::S(_) => Some(2),
+                CliffordTGate::Z(_) => Some(4),
+                CliffordTGate::Sdg(_) => Some(6),
+                CliffordTGate::Tdg(_) => Some(7),
+                _ => None,
+            })
+            .collect()
+    };
+    let in_phases = extract_phases(&circ);
+    let out_phases = extract_phases(&opt);
+    assert_eq!(in_phases, vec![1, 1, 1, 7]);
+    assert_eq!(out_phases, vec![2]); // T+T+T+Tdg = S
+
+    let phase_script = LeanKernelVerifier::generate_phase_reduction_obligation(
+        "InstancePhasePass",
+        &in_phases,
+        &out_phases,
+    );
+    assert!(phase_script.starts_with("import FormalLean"));
+    assert!(phase_script.contains("FormalLean.foldPhases [1, 1, 1, 7]"));
+    assert!(phase_script.contains("FormalLean.foldPhases [2]"));
+
+    // 2. Derive a concrete proposition lowering obligation from a real LeanPropAst
+    let ast = LeanPropAst::Implies(
+        Box::new(LeanPropAst::And(
+            Box::new(LeanPropAst::Var("StreamToken".to_string())),
+            Box::new(LeanPropAst::Or(
+                Box::new(LeanPropAst::Var("Valid".to_string())),
+                Box::new(LeanPropAst::Not(Box::new(LeanPropAst::Var(
+                    "Bypass".to_string(),
+                )))),
+            )),
+        )),
+        Box::new(LeanPropAst::Var("Emit".to_string())),
+    );
+    let prop_script =
+        LeanKernelVerifier::generate_prop_lowering_obligation("InstancePropLowering", &ast);
+    assert!(prop_script.starts_with("import FormalLean"));
+    assert!(prop_script.contains("FormalLean.lowerToNotAnd_sound targetAst env"));
+
+    // If Lean 4 is available, machine-check BOTH instance-specific obligations!
+    if LeanKernelVerifier::check_lean_installed() {
+        let temp_dir =
+            std::env::temp_dir().join(format!("thermo_sim_lean_inst_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp_dir);
+        let verifier = LeanKernelVerifier::new().with_output_dir(temp_dir.clone());
+
+        let r_phase = verifier
+            .verify_proof_script(
+                "InstancePhasePass",
+                &[
+                    "instance_phase_reduction_sound",
+                    "instance_phase_target_exact",
+                    "instance_phase_suffix_invariant",
+                ],
+                &phase_script,
+            )
+            .unwrap();
+        assert_eq!(
+            r_phase.outcome,
+            BenchmarkOutcome::Hold,
+            "Phase obligation failed: {}",
+            r_phase.kernel_stderr
+        );
+
+        let r_prop = verifier
+            .verify_proof_script(
+                "InstancePropLowering",
+                &["instance_prop_lowering_sound"],
+                &prop_script,
+            )
+            .unwrap();
+        assert_eq!(
+            r_prop.outcome,
+            BenchmarkOutcome::Hold,
+            "Prop lowering obligation failed: {}",
+            r_prop.kernel_stderr
+        );
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    } else if std::env::var("THERMO_SIM_REQUIRE_LEAN").as_deref() == Ok("1") {
+        panic!("THERMO_SIM_REQUIRE_LEAN=1 is set, but `lean` was not found on PATH");
+    }
+}
+
+#[test]
+fn test_verilog_rtl_structural_validator_rejects_broken_and_accepts_all_specs() {
+    use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+    use thermo_formal::formal::tactic_morphogenesis::{RtlDatapathSpec, TacticMorphogenesisEngine};
+
+    // 1. Legacy broken RTL (undeclared num_vector_lanes + SV-only '0) MUST be rejected
+    let broken_rtl = "\
+module broken_mod (
+    input wire clk,
+    input wire rst_n,
+    input wire [511:0] in_vector,
+    output reg [511:0] out_vector
+);
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            out_vector <= '0;
+        end else begin
+            out_vector <= in_vector ^ {num_vector_lanes{64'h5555555555555555}};
+        end
+    end
+endmodule
+";
+    let bad_report = IndependentVerilogVerifier::validate_verilog_rtl(broken_rtl);
+    assert!(!bad_report.is_valid);
+    assert!(
+        bad_report
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("num_vector_lanes")),
+        "Expected undeclared identifier diagnostic, got: {:?}",
+        bad_report.diagnostics
+    );
+    assert!(
+        bad_report.diagnostics.iter().any(|d| d.contains("'0")),
+        "Expected SV-only '0 diagnostic, got: {:?}",
+        bad_report.diagnostics
+    );
+
+    // 2. All 5 synthesized RtlDatapathSpec variants MUST pass cleanly
+    let engine = TacticMorphogenesisEngine::new(4.2);
+    for (name, spec) in [
+        ("stream_pred", RtlDatapathSpec::StreamPredictor),
+        ("rev_alu", RtlDatapathSpec::ReversibleAlu),
+        ("cxl_xbar", RtlDatapathSpec::CxlReduction),
+        ("pkt_cls", RtlDatapathSpec::PacketClassifier),
+        ("vec_xor", RtlDatapathSpec::VectorXorMask),
+    ] {
+        let m = engine.synthesize_module_with_spec(name, 8, spec).unwrap();
+        let rep = IndependentVerilogVerifier::validate_verilog_rtl(&m.synthesizable_verilog_code);
+        assert!(
+            rep.is_valid,
+            "Spec {:?} failed RTL validation: {:?}",
+            spec, rep.diagnostics
+        );
+        assert!(
+            rep.declared_parameters
+                .contains(&"NUM_VECTOR_LANES".to_string())
+        );
+        assert!(
+            rep.declared_parameters
+                .contains(&"VECTOR_WIDTH".to_string())
+        );
+    }
 }

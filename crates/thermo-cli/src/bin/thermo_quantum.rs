@@ -481,66 +481,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             // Verifier 5: Lean 4 Machine-Checked Interactive Kernel Verifier
             println!("\n[Verifier 5/5] Lean 4 Interactive Kernel Formal Machine-Checked Proofs...");
-            use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
+            use thermo_formal::formal::sc_lean_bridge::{
+                CANONICAL_FORMAL_LEAN_THEOREMS, LeanKernelVerifier,
+            };
             let lean_verifier = LeanKernelVerifier::new();
             let proof_script =
                 LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
-            let theorem_list = [
-                // 0. Constructivist Bedrock (15 theorems)
-                "church_to_bool_true",
-                "church_to_bool_false",
-                "church_not_sound",
-                "church_and_sound",
-                "church_or_sound",
-                "church_xor_sound",
-                "church_to_nat_zero",
-                "church_to_nat_succ",
-                "not_via_nand",
-                "and_via_nand",
-                "or_via_nand",
-                "xor_via_nand",
-                "half_adder_arithmetic_soundness",
-                "full_adder_arithmetic_soundness",
-                "ripple_carry_step_sound",
-                // 1. Clifford+T Diagonal Phase Polynomial Invariants
-                "t_fuse_s",
-                "s_fuse_z",
-                "t_fuse_z",
-                "z_fuse_identity",
-                "t_fuse_identity",
-                "t_periodicity",
-                "t_cancel_inverse",
-                "s_cancel_inverse",
-                "t_s_commute",
-                "t_z_commute",
-                // 2. Inductive Clifford+T Phase Sequence Reduction (Obligation A)
-                "foldPhases_nil",
-                "foldPhases_cons",
-                "foldPhases_fuse_two_t",
-                "foldPhases_fuse_four_t",
-                "foldPhases_cancel_inverse",
-                // 3. Sub-Landauer Reversible Logic Involutions
-                "feynman_cnot_self_inverse",
-                "toffoli_self_inverse",
-                "fredkin_self_inverse",
-                "de_morgan_or_via_and",
-                "de_morgan_and_via_or",
-                "implies_via_or",
-                "xor_involution",
-                "xor_commutative",
-                // 4. Inductive Proposition AST Lowering (Obligation B)
-                "evalAst_or_de_morgan",
-                "evalAst_xor_sound",
-                "evalAst_xor_involution",
-                "evalAst_double_not",
-                // 5. Topological Fibonacci Braid Group Invariants (Obligation C)
-                "yang_baxter_braid_sound",
-                "fibonacci_fusion_step",
-                "fibonacci_fusion_dimension_sound",
-            ];
             let lean_receipt = lean_verifier.verify_proof_script(
                 "FrontierProofSuite",
-                &theorem_list,
+                CANONICAL_FORMAL_LEAN_THEOREMS,
                 &proof_script,
             )?;
             println!(
@@ -569,7 +518,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "lean-verify" => {
             use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
-            use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
+            use thermo_formal::formal::sc_lean_bridge::{
+                CANONICAL_FORMAL_LEAN_THEOREMS, LeanKernelVerifier,
+            };
 
             println!(
                 "[*] Invoking Lean 4 Interactive Theorem Prover Kernel on Full Frontier Suite...\n"
@@ -577,62 +528,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let lean_verifier = LeanKernelVerifier::new();
             let proof_script =
                 LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
-            let theorem_list = [
-                // 0. Constructivist Bedrock (15 theorems)
-                "church_to_bool_true",
-                "church_to_bool_false",
-                "church_not_sound",
-                "church_and_sound",
-                "church_or_sound",
-                "church_xor_sound",
-                "church_to_nat_zero",
-                "church_to_nat_succ",
-                "not_via_nand",
-                "and_via_nand",
-                "or_via_nand",
-                "xor_via_nand",
-                "half_adder_arithmetic_soundness",
-                "full_adder_arithmetic_soundness",
-                "ripple_carry_step_sound",
-                // 1. Clifford+T Diagonal Phase Polynomial Invariants
-                "t_fuse_s",
-                "s_fuse_z",
-                "t_fuse_z",
-                "z_fuse_identity",
-                "t_fuse_identity",
-                "t_periodicity",
-                "t_cancel_inverse",
-                "s_cancel_inverse",
-                "t_s_commute",
-                "t_z_commute",
-                // 2. Inductive Clifford+T Phase Sequence Reduction (Obligation A)
-                "foldPhases_nil",
-                "foldPhases_cons",
-                "foldPhases_fuse_two_t",
-                "foldPhases_fuse_four_t",
-                "foldPhases_cancel_inverse",
-                // 3. Sub-Landauer Reversible Logic Involutions
-                "feynman_cnot_self_inverse",
-                "toffoli_self_inverse",
-                "fredkin_self_inverse",
-                "de_morgan_or_via_and",
-                "de_morgan_and_via_or",
-                "implies_via_or",
-                "xor_involution",
-                "xor_commutative",
-                // 4. Inductive Proposition AST Lowering (Obligation B)
-                "evalAst_or_de_morgan",
-                "evalAst_xor_sound",
-                "evalAst_xor_involution",
-                "evalAst_double_not",
-                // 5. Topological Fibonacci Braid Group Invariants (Obligation C)
-                "yang_baxter_braid_sound",
-                "fibonacci_fusion_step",
-                "fibonacci_fusion_dimension_sound",
-            ];
             let receipt = lean_verifier.verify_proof_script(
                 "FrontierProofSuite",
-                &theorem_list,
+                CANONICAL_FORMAL_LEAN_THEOREMS,
                 &proof_script,
             )?;
 
