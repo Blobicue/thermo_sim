@@ -9,6 +9,7 @@ namespace FormalLean
   3. Reversible Sub-Landauer Involutions
   4. Inductive Proposition AST Lowering & Soundness (Obligation B)
   5. Artin Braid Group B_3 Word Equivalence, Yang-Baxter & Abelianization Invariant (Obligation C)
+  6. Reversible Gate Bijectivity (Toffoli/Fredkin/Feynman) & CompCert-Thermo Pass Soundness (Obligation D)
 
   All theorems are strictly machine-checked by the Lean 4 kernel with 0 unproven axioms.
 -/
@@ -440,7 +441,245 @@ theorem fibonacci_fusion_step (n : Nat) : fib (n + 2) = fib (n + 1) + fib n := r
 theorem fibonacci_fusion_dimension_sound : fib 5 * fib 3 = fib 4 * fib 4 + 1 := by decide
 
 
-/-! ## 6. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 6. Reversible Gate Bijectivity & CompCert-Thermo Pass Soundness (Obligation D) -/
+
+/-- Pure Lean 4 core definition of bijectivity (injective and surjective) -/
+def IsBijective {α β : Type} (f : α -> β) : Prop :=
+  Function.Injective f ∧ Function.Surjective f
+
+/-- Full 3-wire Toffoli CCNOT gate as a total map on Bool × Bool × Bool -/
+def toffoliGate (s : Bool × Bool × Bool) : Bool × Bool × Bool :=
+  (s.1, s.2.1, xor s.2.2 (s.1 && s.2.1))
+
+theorem toffoliGate_involutive (s : Bool × Bool × Bool) :
+  toffoliGate (toffoliGate s) = s := by
+  rcases s with ⟨a, b, c⟩
+  cases a <;> cases b <;> cases c <;> rfl
+
+theorem toffoliGate_injective : Function.Injective toffoliGate := by
+  intro x y h
+  have hx := toffoliGate_involutive x
+  have hy := toffoliGate_involutive y
+  rw [h] at hx
+  exact hx.symm.trans hy
+
+theorem toffoliGate_surjective : Function.Surjective toffoliGate := by
+  intro y
+  exact ⟨toffoliGate y, toffoliGate_involutive y⟩
+
+/-- Toffoli CCNOT is a full mathematical bijection (zero logical bit erasure) -/
+theorem toffoliGate_bijective : IsBijective toffoliGate :=
+  ⟨toffoliGate_injective, toffoliGate_surjective⟩
+
+/-- Full 3-wire Fredkin CSWAP gate as a total map on Bool × Bool × Bool -/
+def fredkinGate (s : Bool × Bool × Bool) : Bool × Bool × Bool :=
+  if s.1 then (s.1, s.2.2, s.2.1) else s
+
+theorem fredkinGate_involutive (s : Bool × Bool × Bool) :
+  fredkinGate (fredkinGate s) = s := by
+  rcases s with ⟨c, a, b⟩
+  cases c <;> cases a <;> cases b <;> rfl
+
+theorem fredkinGate_injective : Function.Injective fredkinGate := by
+  intro x y h
+  have hx := fredkinGate_involutive x
+  have hy := fredkinGate_involutive y
+  rw [h] at hx
+  exact hx.symm.trans hy
+
+theorem fredkinGate_surjective : Function.Surjective fredkinGate := by
+  intro y
+  exact ⟨fredkinGate y, fredkinGate_involutive y⟩
+
+/-- Fredkin CSWAP is a full mathematical bijection (zero logical bit erasure) -/
+theorem fredkinGate_bijective : IsBijective fredkinGate :=
+  ⟨fredkinGate_injective, fredkinGate_surjective⟩
+
+/-- Full 2-wire Feynman CNOT gate as a total map on Bool × Bool -/
+def feynmanGate (s : Bool × Bool) : Bool × Bool :=
+  (s.1, xor s.2 s.1)
+
+theorem feynmanGate_involutive (s : Bool × Bool) :
+  feynmanGate (feynmanGate s) = s := by
+  rcases s with ⟨c, t⟩
+  cases c <;> cases t <;> rfl
+
+theorem feynmanGate_bijective : IsBijective feynmanGate := by
+  refine ⟨?_, ?_⟩
+  · intro x y h
+    have hx := feynmanGate_involutive x
+    have hy := feynmanGate_involutive y
+    rw [h] at hx
+    exact hx.symm.trans hy
+  · intro y
+    exact ⟨feynmanGate y, feynmanGate_involutive y⟩
+
+/-- CompCert-Thermo reversible register-machine instructions (mirrors `compcert_thermo.rs`) -/
+inductive RevInstr where
+  | toffoli (ctrl1 ctrl2 target : Nat)
+  | fredkin (ctrl targetA targetB : Nat)
+  | feynman (ctrl target : Nat)
+deriving DecidableEq, Repr
+
+/-- Register-distinctness well-formedness condition guaranteeing each instruction is reversible -/
+def wfInstr : RevInstr -> Prop
+  | .toffoli c1 c2 t => c1 ≠ t ∧ c2 ≠ t
+  | .fredkin c a b   => c ≠ a ∧ c ≠ b ∧ a ≠ b
+  | .feynman c t     => c ≠ t
+
+/-- Well-formedness lifted to an entire CompCert-Thermo reversible program -/
+def wfProg : List RevInstr -> Prop
+  | [] => True
+  | i :: rest => wfInstr i ∧ wfProg rest
+
+/-- Register update helper -/
+def updateReg (rf : Nat -> Bool) (idx : Nat) (val : Bool) : Nat -> Bool :=
+  fun r => if r = idx then val else rf r
+
+/-- Operational semantics of a single reversible instruction on a Boolean register file -/
+def execRevInstr (i : RevInstr) (rf : Nat -> Bool) : Nat -> Bool :=
+  match i with
+  | .toffoli c1 c2 t =>
+      updateReg rf t (xor (rf t) (rf c1 && rf c2))
+  | .fredkin c a b =>
+      if rf c then
+        updateReg (updateReg rf a (rf b)) b (rf a)
+      else
+        rf
+  | .feynman c t =>
+      updateReg rf t (xor (rf t) (rf c))
+
+/-- Operational semantics of a CompCert-Thermo program (sequential composition) -/
+def execRevProg : List RevInstr -> (Nat -> Bool) -> (Nat -> Bool)
+  | [], rf => rf
+  | i :: rest, rf => execRevProg rest (execRevInstr i rf)
+
+/-- Every well-formed CompCert-Thermo reversible instruction is self-inverse on register files -/
+theorem execRevInstr_involutive (i : RevInstr) (hwf : wfInstr i) (rf : Nat -> Bool) :
+  execRevInstr i (execRevInstr i rf) = rf := by
+  funext r
+  cases i with
+  | toffoli c1 c2 t =>
+      rcases hwf with ⟨hc1, hc2⟩
+      simp only [execRevInstr, updateReg]
+      by_cases hr : r = t
+      · subst hr
+        simp [hc1, hc2]
+      · simp [hr]
+  | fredkin c a b =>
+      rcases hwf with ⟨hca, hcb, hab⟩
+      simp only [execRevInstr]
+      by_cases hrc : rf c = true
+      · simp only [hrc, ↓reduceIte, updateReg, hca, hcb]
+        have hba : b ≠ a := Ne.symm hab
+        by_cases hrb : r = b
+        · subst hrb
+          simp [hab]
+        · by_cases hra : r = a
+          · subst hra
+            simp [hab]
+          · simp [hrb, hra]
+      · simp [hrc]
+  | feynman c t =>
+      have hct : c ≠ t := hwf
+      simp only [execRevInstr, updateReg]
+      by_cases hr : r = t
+      · subst hr
+        simp [hct]
+      · simp [hr]
+
+theorem execRevProg_append (p1 p2 : List RevInstr) (rf : Nat -> Bool) :
+  execRevProg (p1 ++ p2) rf = execRevProg p2 (execRevProg p1 rf) := by
+  induction p1 generalizing rf with
+  | nil => rfl
+  | cons i rest ih =>
+      simp [execRevProg, ih]
+
+theorem wfProg_append {p1 p2 : List RevInstr} (h1 : wfProg p1) (h2 : wfProg p2) :
+  wfProg (p1 ++ p2) := by
+  induction p1 with
+  | nil => exact h2
+  | cons i rest ih =>
+      exact ⟨h1.1, ih h1.2⟩
+
+theorem wfProg_reverse {p : List RevInstr} (h : wfProg p) : wfProg p.reverse := by
+  induction p with
+  | nil => trivial
+  | cons i rest ih =>
+      simp only [List.reverse_cons]
+      exact wfProg_append (ih h.2) ⟨h.1, trivial⟩
+
+/-- Uncomputation Theorem: running any well-formed program followed by its reverse restores exact state -/
+theorem execRevProg_reverse_inv (prog : List RevInstr) (hwf : wfProg prog) (rf : Nat -> Bool) :
+  execRevProg prog.reverse (execRevProg prog rf) = rf := by
+  induction prog generalizing rf with
+  | nil => rfl
+  | cons i rest ih =>
+      simp only [List.reverse_cons, execRevProg, execRevProg_append]
+      rw [ih hwf.2 (execRevInstr i rf)]
+      exact execRevInstr_involutive i hwf.1 rf
+
+/-- Every well-formed CompCert-Thermo reversible program defines a full bijection on register files -/
+theorem compcert_thermo_bijective (prog : List RevInstr) (hwf : wfProg prog) :
+  IsBijective (execRevProg prog) := by
+  refine ⟨?_, ?_⟩
+  · intro rf1 rf2 h
+    have h1 := execRevProg_reverse_inv prog hwf rf1
+    have h2 := execRevProg_reverse_inv prog hwf rf2
+    rw [h] at h1
+    exact h1.symm.trans h2
+  · intro rf
+    have hrev : wfProg prog.reverse := wfProg_reverse hwf
+    refine ⟨execRevProg prog.reverse rf, ?_⟩
+    have h := execRevProg_reverse_inv prog.reverse hrev rf
+    simpa [List.reverse_reverse] using h
+
+/-- CompCert-Thermo Peephole Optimization Pass: cancels adjacent identical self-inverse reversible gates -/
+def optCancelAdjacent : List RevInstr -> List RevInstr
+  | [] => []
+  | [i] => [i]
+  | i :: j :: rest =>
+      if i = j then
+        optCancelAdjacent rest
+      else
+        i :: optCancelAdjacent (j :: rest)
+
+/-- Machine-checked CompCert-Thermo Pass Soundness: peephole cancellation preserves exact register semantics -/
+theorem compcert_thermo_opt_sound (prog : List RevInstr) (hwf : wfProg prog) (rf : Nat -> Bool) :
+  execRevProg (optCancelAdjacent prog) rf = execRevProg prog rf := by
+  match prog with
+  | [] => rfl
+  | [_] => rfl
+  | i :: j :: rest =>
+      simp only [optCancelAdjacent]
+      by_cases hij : i = j
+      · subst hij
+        simp only [↓reduceIte, execRevProg]
+        rw [execRevInstr_involutive i hwf.1 rf]
+        exact compcert_thermo_opt_sound rest hwf.2.2 rf
+      · simp only [hij, ↓reduceIte, execRevProg]
+        exact compcert_thermo_opt_sound (j :: rest) hwf.2 (execRevInstr i rf)
+
+/-- Monotonicity: CompCert-Thermo peephole optimization never increases gate count / switching energy -/
+theorem compcert_thermo_opt_monotonic_cost (prog : List RevInstr) :
+  (optCancelAdjacent prog).length <= prog.length := by
+  match prog with
+  | [] => simp [optCancelAdjacent]
+  | [_] => simp [optCancelAdjacent]
+  | i :: j :: rest =>
+      simp only [optCancelAdjacent]
+      by_cases hij : i = j
+      · simp only [hij, ↓reduceIte]
+        have ih := compcert_thermo_opt_monotonic_cost rest
+        simp only [List.length_cons]
+        omega
+      · simp only [hij, ↓reduceIte, List.length_cons]
+        have ih := compcert_thermo_opt_monotonic_cost (j :: rest)
+        simp only [List.length_cons] at ih
+        omega
+
+
+/-! ## 7. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false

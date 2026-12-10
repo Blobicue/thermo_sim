@@ -82,28 +82,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 artifact.provided_capabilities
             );
 
-            // Export to artifacts/foundry/
-            fs::create_dir_all("artifacts/foundry")?;
+            // Export to artifacts/foundry/ (RTL, self-checking testbench, Lean 4 obligation, Genesis cert)
+            fs::create_dir_all("artifacts/foundry/tb")?;
+            fs::create_dir_all("artifacts/foundry/lean")?;
             let verilog_file = format!("artifacts/foundry/{}.v", artifact.artifact_id);
+            let tb_file = format!("artifacts/foundry/tb/{}_tb.v", artifact.artifact_id);
+            let lean_file = format!("artifacts/foundry/lean/{}_proof.lean", artifact.artifact_id);
             let cert_file = format!(
                 "artifacts/foundry/{}_genesis_cert.json",
                 artifact.artifact_id
             );
 
             fs::write(&verilog_file, &artifact.synthesizable_verilog_rtl)?;
+            fs::write(&tb_file, &artifact.self_checking_testbench_v)?;
+            fs::write(&lean_file, &artifact.lean_obligation_script)?;
             let cert_json = format!(
-                "{{\n  \"certificate_id\": \"{}\",\n  \"tested_program_id\": \"{}\",\n  \"total_cycles\": {},\n  \"total_energy_joules\": {:.15e},\n  \"max_junction_temp_k\": {:.2},\n  \"is_physically_sound\": {},\n  \"hmac_genesis_signature\": \"{}\"\n}}",
+                "{{\n  \"certificate_id\": \"{}\",\n  \"tested_program_id\": \"{}\",\n  \"total_cycles\": {},\n  \"total_energy_joules\": {:.15e},\n  \"max_junction_temp_k\": {:.2},\n  \"expected_dff_bits\": {},\n  \"analytical_energy_per_cycle_joules\": {:.15e},\n  \"cosim_vectors\": {},\n  \"is_physically_sound\": {},\n  \"hmac_genesis_signature\": \"{}\"\n}}",
                 artifact.proof_genesis_certificate.certificate_id,
                 artifact.proof_genesis_certificate.tested_program_id,
                 artifact.proof_genesis_certificate.total_cycles_executed,
                 artifact.proof_genesis_certificate.total_energy_joules,
                 artifact.proof_genesis_certificate.max_junction_temp_k,
+                artifact.rtl_cell_budget.expected_dff_bits,
+                artifact.rtl_cell_budget.analytical_energy_per_cycle_joules,
+                artifact.cosim_vector_count,
                 artifact.proof_genesis_certificate.is_physically_sound,
                 artifact.proof_genesis_certificate.hmac_genesis_signature
             );
             fs::write(&cert_file, &cert_json)?;
 
             println!("\n[+] Exported Synthesizable RTL to: {}", verilog_file);
+            println!(
+                "[+] Exported Self-Checking Testbench ({} checks) to: {}",
+                artifact.cosim_vector_count, tb_file
+            );
+            println!("[+] Exported Lean 4 Proof Obligation to: {}", lean_file);
             println!("[+] Exported Genesis Certificate to: {}", cert_file);
 
             // Dynamically Ingest into Theorem Skill Tree!
