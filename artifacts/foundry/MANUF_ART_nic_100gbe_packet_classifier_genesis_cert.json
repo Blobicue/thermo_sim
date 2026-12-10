@@ -1,0 +1,12 @@
+{
+  "certificate_id": "OMEGA_CERT_nic_100gbe_packet_classifier",
+  "tested_program_id": "nic_100gbe_packet_classifier",
+  "total_cycles": 375,
+  "total_energy_joules": 5.407021617018065e-9,
+  "max_junction_temp_k": 300.54,
+  "expected_dff_bits": 513,
+  "analytical_energy_per_cycle_joules": 9.185976562500002e-14,
+  "cosim_vectors": 17,
+  "is_physically_sound": true,
+  "hmac_genesis_signature": "89a7e0821a5d9f0ab3b51984491117b31e84fe941cdb6c08e27c76e182f2ee85"
+}

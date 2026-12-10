@@ -11,6 +11,10 @@ use crate::formal::compcert_thermo::CompCertThermoCompiler;
 use crate::formal::proof_by_simulation::{
     ConstructiveProofBySimulationEngine, MasterGenesisCertificate,
 };
+use crate::formal::rtl_cosim::{
+    RtlCellBudget, estimate_rtl_cell_budget, generate_self_checking_testbench,
+};
+use crate::formal::sc_lean_bridge::LeanKernelVerifier;
 use crate::formal::tactic_morphogenesis::{RtlDatapathSpec, TacticMorphogenesisEngine};
 use crate::types::errors::ThermoSimError;
 
@@ -56,7 +60,12 @@ impl Default for FoundryRequest {
 pub struct ManufacturedArtifact {
     pub artifact_id: String,
     pub target_type: FoundryTargetType,
+    pub rtl_spec: RtlDatapathSpec,
     pub synthesizable_verilog_rtl: String,
+    pub self_checking_testbench_v: String,
+    pub cosim_vector_count: usize,
+    pub rtl_cell_budget: RtlCellBudget,
+    pub lean_obligation_script: String,
     pub emitted_avx512_instructions: Vec<String>,
     pub timing_slack_ps: f64,
     pub dynamic_power_watts: f64,
@@ -281,10 +290,53 @@ impl ThermodynamicFoundry {
 
         let artifact_id = format!("MANUF_ART_{}", artifact_name);
 
+        // Layer 3b: Auto-generate self-checking IEEE 1364-2001 co-simulation testbench & cell budget
+        let seed = artifact_id
+            .bytes()
+            .fold(0x517c_c1b7_2722_0a95u64, |acc, b| {
+                acc.wrapping_mul(0x100_0000_01b3).wrapping_add(b as u64)
+            });
+        let (self_checking_testbench_v, cosim_vector_count) = generate_self_checking_testbench(
+            artifact_name,
+            request.num_vector_lanes,
+            rtl_spec,
+            12,
+            seed,
+        );
+        let rtl_cell_budget = estimate_rtl_cell_budget(
+            artifact_name,
+            request.num_vector_lanes,
+            rtl_spec,
+            request.target_clock_ghz,
+        );
+
+        // Layer 4b: Instance-specific Lean 4 proof obligation (imports FormalLean)
+        let ns_id: String = artifact_id
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let period_ps = (tactic_module.clock_period_ns * 1000.0).round() as u64;
+        let delay_ps = ((tactic_module.clock_period_ns * 1000.0)
+            - tactic_module.critical_path_slack_ps)
+            .round() as u64;
+        let lean_obligation_script = LeanKernelVerifier::generate_foundry_target_obligation(
+            &ns_id,
+            artifact_name,
+            delay_ps,
+            period_ps,
+            &formal_ast,
+            &compcert_artifact.reversible_stages,
+        );
+
         Ok(ManufacturedArtifact {
             artifact_id,
             target_type: request.target_type.clone(),
+            rtl_spec,
             synthesizable_verilog_rtl: tactic_module.synthesizable_verilog_code,
+            self_checking_testbench_v,
+            cosim_vector_count,
+            rtl_cell_budget,
+            lean_obligation_script,
             emitted_avx512_instructions: compcert_artifact.emitted_avx512_instructions,
             timing_slack_ps: tactic_module.critical_path_slack_ps,
             dynamic_power_watts: tactic_module.dynamic_power_milliwatts * 1.0e-3,

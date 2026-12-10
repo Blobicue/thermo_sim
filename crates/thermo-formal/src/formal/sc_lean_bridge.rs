@@ -5,7 +5,8 @@
 //! instance-specific proof obligations (`import FormalLean`) derived from actual Rust computations
 //! (Clifford+T phase reductions, CHL proposition AST lowerings, and TheoremTree node goals).
 
-use crate::formal::chl_isomorphism::LeanPropAst;
+use crate::components::reversible_gate::ReversibleGateType;
+use crate::formal::chl_isomorphism::{LeanPropAst, ReversibleCircuitStage};
 use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
 use crate::types::errors::ThermoSimError;
 use std::collections::BTreeMap;
@@ -70,6 +71,15 @@ pub const CANONICAL_FORMAL_LEAN_THEOREMS: &[&str] = &[
     "yang_baxter_braid_sound",
     "fibonacci_fusion_step",
     "fibonacci_fusion_dimension_sound",
+    // 6. Reversible Gate Bijectivity & CompCert-Thermo Pass Soundness (Obligation D)
+    "toffoliGate_bijective",
+    "fredkinGate_bijective",
+    "feynmanGate_bijective",
+    "execRevInstr_involutive",
+    "execRevProg_reverse_inv",
+    "compcert_thermo_bijective",
+    "compcert_thermo_opt_sound",
+    "compcert_thermo_opt_monotonic_cost",
 ];
 
 /// Audit Receipt for a Lean 4 Machine-Checked Formal Verification run
@@ -530,6 +540,100 @@ impl LeanKernelVerifier {
             var_doc.join(", "),
             lean_term,
             module_name
+        )
+    }
+
+    /// Emit a complete instance-specific Lean 4 proof obligation for a synthesized Foundry
+    /// deliverable (`import FormalLean`), proving:
+    /// 1. Timing closure (`delay_ps <= period_ps`)
+    /// 2. CHL `PropAst` lowering soundness (`lowerToNotAnd_sound`)
+    /// 3. Well-formedness, bijectivity (0 bit erasure), and peephole optimization soundness
+    ///    of the target's actual `CompCert-Thermo` reversible gate pipeline.
+    pub fn generate_foundry_target_obligation(
+        namespace_id: &str,
+        module_name: &str,
+        delay_ps: u64,
+        period_ps: u64,
+        ast: &LeanPropAst,
+        stages: &[ReversibleCircuitStage],
+    ) -> String {
+        let (lean_term, var_map) = Self::encode_prop_ast_to_lean(ast);
+        let var_doc: Vec<String> = var_map
+            .iter()
+            .map(|(k, v)| format!("{} -> Var {}", k, v))
+            .collect();
+
+        let rev_instrs: Vec<String> = stages
+            .iter()
+            .map(|s| match s.gate_type {
+                ReversibleGateType::ToffoliCCNot => format!(
+                    "FormalLean.RevInstr.toffoli {} {} {}",
+                    s.control_reg, s.target_b_reg, s.target_a_reg
+                ),
+                ReversibleGateType::FredkinCSwap => format!(
+                    "FormalLean.RevInstr.fredkin {} {} {}",
+                    s.control_reg, s.target_a_reg, s.target_b_reg
+                ),
+                ReversibleGateType::FeynmanCNot | ReversibleGateType::BennettClocking => format!(
+                    "FormalLean.RevInstr.feynman {} {}",
+                    s.control_reg, s.target_a_reg
+                ),
+            })
+            .collect();
+
+        let prog_list = if rev_instrs.is_empty() {
+            "[]".to_string()
+        } else {
+            format!("[\n    {}\n  ]", rev_instrs.join(",\n    "))
+        };
+
+        format!(
+            "import FormalLean\n\n\
+             namespace FormalLean.Foundry.{ns}\n\n\
+             /-!\n\
+               # Machine-Checked Foundry Proof Obligation: `{mod_name}`\n\
+               Variable mapping: [{vars}]\n\
+               Compiled reversible stages: {stage_count}\n\
+             -/\n\n\
+             /-- Timing closure proof obligation derived from TacticMorphogenesisEngine -/\n\
+             theorem foundry_timing_closure : {delay} <= {period} := by omega\n\n\
+             /-- Target CHL Proposition AST -/\n\
+             def foundryAst : FormalLean.PropAst :=\n\
+               {ast_term}\n\n\
+             /-- Instance CHL lowering soundness across all variable assignments -/\n\
+             theorem foundry_prop_lowering_sound (env : Nat -> Bool) :\n\
+               FormalLean.evalAst env (FormalLean.lowerToNotAnd foundryAst) =\n\
+               FormalLean.evalAst env foundryAst :=\n\
+               FormalLean.lowerToNotAnd_sound foundryAst env\n\n\
+             /-- Compiled CompCert-Thermo reversible register pipeline -/\n\
+             def foundryRevProg : List FormalLean.RevInstr :=\n\
+               {prog}\n\n\
+             /-- Register-distinctness well-formedness of every compiled reversible stage -/\n\
+             theorem foundry_rev_prog_wf : FormalLean.wfProg foundryRevProg := by\n\
+             \x20\x20dsimp [foundryRevProg, FormalLean.wfProg, FormalLean.wfInstr]\n\
+             \x20\x20decide\n\n\
+             /-- Full bijectivity (zero logical bit erasure) of the compiled CompCert-Thermo pipeline -/\n\
+             theorem foundry_compcert_bijective :\n\
+               FormalLean.IsBijective (FormalLean.execRevProg foundryRevProg) :=\n\
+               FormalLean.compcert_thermo_bijective foundryRevProg foundry_rev_prog_wf\n\n\
+             /-- Semantic preservation of CompCert-Thermo peephole pass on this target -/\n\
+             theorem foundry_compcert_opt_sound (rf : Nat -> Bool) :\n\
+               FormalLean.execRevProg (FormalLean.optCancelAdjacent foundryRevProg) rf =\n\
+               FormalLean.execRevProg foundryRevProg rf :=\n\
+               FormalLean.compcert_thermo_opt_sound foundryRevProg foundry_rev_prog_wf rf\n\n\
+             /-- Monotonic energy/gate-count bound of CompCert-Thermo peephole optimization -/\n\
+             theorem foundry_compcert_opt_monotonic :\n\
+               (FormalLean.optCancelAdjacent foundryRevProg).length <= foundryRevProg.length :=\n\
+               FormalLean.compcert_thermo_opt_monotonic_cost foundryRevProg\n\n\
+             end FormalLean.Foundry.{ns}\n",
+            ns = namespace_id,
+            mod_name = module_name,
+            vars = var_doc.join(", "),
+            stage_count = rev_instrs.len(),
+            delay = delay_ps,
+            period = period_ps,
+            ast_term = lean_term,
+            prog = prog_list,
         )
     }
 }

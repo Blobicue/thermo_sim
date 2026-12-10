@@ -16,6 +16,7 @@ pub mod pqc_ledger;
 pub mod proof_by_simulation;
 #[cfg(feature = "experimental")]
 pub mod quantum_vqe;
+pub mod rtl_cosim;
 pub mod sc_benchmark_ledger;
 pub mod sc_jit_verifier;
 pub mod sc_lean_bridge;

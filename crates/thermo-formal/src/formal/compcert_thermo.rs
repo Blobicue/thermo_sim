@@ -6,13 +6,14 @@
 //!
 //!   \forall P \in Coin, [[P]]_Lean ~_sem [[EmitAVX512(P)]]_ThermoSim  /\  |- dS_JIT <= dS_optimal
 
-use crate::formal::chl_isomorphism::{ChlIsomorphismEngine, LeanPropAst};
+use crate::formal::chl_isomorphism::{ChlIsomorphismEngine, LeanPropAst, ReversibleCircuitStage};
 use crate::types::errors::ThermoSimError;
 
 /// A verified thermodynamic compilation artifact
 #[derive(Debug, Clone)]
 pub struct CompCertThermoArtifact {
     pub source_lean_ast: LeanPropAst,
+    pub reversible_stages: Vec<ReversibleCircuitStage>,
     pub emitted_avx512_instructions: Vec<String>,
     pub semantic_equivalence_verified: bool,
     pub entropy_optimality_verified: bool,
@@ -86,6 +87,7 @@ impl CompCertThermoCompiler {
 
         Ok(CompCertThermoArtifact {
             source_lean_ast: ast.clone(),
+            reversible_stages: chl_report.circuit_stages,
             emitted_avx512_instructions: avx512_asm,
             semantic_equivalence_verified: semantic_preservation,
             entropy_optimality_verified: entropy_optimality,

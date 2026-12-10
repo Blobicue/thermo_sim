@@ -4,6 +4,9 @@
   "total_cycles": 4,
   "total_energy_joules": 5.015068779641987e-13,
   "max_junction_temp_k": 300.00,
+  "expected_dff_bits": 1536,
+  "analytical_energy_per_cycle_joules": 1.683000000000000e-13,
+  "cosim_vectors": 29,
   "is_physically_sound": true,
   "hmac_genesis_signature": "f73596f935702c409e1c0c8df5616a42866ccb70132beda2384c11d177cd098b"
 }

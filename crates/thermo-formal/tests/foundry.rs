@@ -212,3 +212,129 @@ fn test_checked_in_foundry_verilog_artifacts_are_valid() {
         "Expected at least 2 checked-in Verilog artifacts in artifacts/foundry/"
     );
 }
+
+#[test]
+fn test_all_foundry_targets_emit_cosim_testbench_and_lean_obligations() {
+    use thermo_formal::formal::rtl_cosim::{
+        check_iverilog_installed, parse_yosys_stat_and_cross_check, run_iverilog_cosim,
+    };
+    use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+    use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
+
+    let mut foundry = ThermodynamicFoundry::new();
+    let targets = [
+        FoundryTargetType::StreamingPredictor,
+        FoundryTargetType::SubLandauerVectorAlu,
+        FoundryTargetType::ClusterCxlCrossbar,
+        FoundryTargetType::LineRatePacketClassifier,
+        FoundryTargetType::TopologicalQuantumBraidEngine,
+    ];
+
+    let temp_dir = std::env::temp_dir().join(format!(
+        "thermo_sim_foundry_cosim_lean_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(&temp_dir).unwrap();
+
+    let lean_available = LeanKernelVerifier::check_lean_installed();
+    let iverilog_available = check_iverilog_installed();
+
+    if !lean_available && std::env::var("THERMO_SIM_REQUIRE_LEAN").as_deref() == Ok("1") {
+        panic!("THERMO_SIM_REQUIRE_LEAN=1 is set, but `lean` was not available");
+    }
+    if !iverilog_available && std::env::var("THERMO_SIM_REQUIRE_VERILOG").as_deref() == Ok("1") {
+        panic!("THERMO_SIM_REQUIRE_VERILOG=1 is set, but `iverilog`/`vvp` were not available");
+    }
+
+    let lean_verifier = LeanKernelVerifier::new().with_output_dir(temp_dir.join("lean"));
+
+    for target in &targets {
+        let req = FoundryRequest {
+            target_type: target.clone(),
+            target_clock_ghz: 4.2,
+            max_tdp_watts: 120.0,
+            num_vector_lanes: 8,
+        };
+        let art = foundry.manufacture(&req).unwrap();
+
+        // 1. Self-checking Verilog-2001 testbench checks
+        assert!(art.self_checking_testbench_v.contains("COSIM_PASS:"));
+        assert!(art.self_checking_testbench_v.contains("COSIM_FAIL"));
+        assert!(art.cosim_vector_count >= 16);
+        assert!(art.rtl_cell_budget.expected_dff_bits >= 512);
+        assert!(art.rtl_cell_budget.analytical_energy_per_cycle_joules > 0.0);
+
+        // 2. Machine-check every Foundry target's instance-specific Lean 4 obligation
+        assert!(art.lean_obligation_script.starts_with("import FormalLean"));
+        assert!(
+            art.lean_obligation_script
+                .contains("foundry_timing_closure")
+        );
+        assert!(
+            art.lean_obligation_script
+                .contains("foundry_compcert_bijective")
+        );
+        assert!(
+            art.lean_obligation_script
+                .contains("foundry_compcert_opt_sound")
+        );
+
+        if lean_available {
+            let receipt = lean_verifier
+                .verify_proof_script(
+                    &format!("{}_proof", art.artifact_id),
+                    &[
+                        "foundry_timing_closure",
+                        "foundry_prop_lowering_sound",
+                        "foundry_rev_prog_wf",
+                        "foundry_compcert_bijective",
+                        "foundry_compcert_opt_sound",
+                        "foundry_compcert_opt_monotonic",
+                    ],
+                    &art.lean_obligation_script,
+                )
+                .unwrap();
+            assert_eq!(
+                receipt.outcome,
+                BenchmarkOutcome::Hold,
+                "Lean 4 rejected foundry obligation for {}: {}",
+                art.artifact_id,
+                receipt.kernel_stderr
+            );
+        }
+
+        // 3. Run real iverilog + vvp co-simulation when installed
+        if iverilog_available {
+            let rtl_path = temp_dir.join(format!("{}.v", art.artifact_id));
+            let tb_path = temp_dir.join(format!("{}_tb.v", art.artifact_id));
+            let sim_out = temp_dir.join(format!("{}.vvp", art.artifact_id));
+            std::fs::write(&rtl_path, &art.synthesizable_verilog_rtl).unwrap();
+            std::fs::write(&tb_path, &art.self_checking_testbench_v).unwrap();
+            let cosim = run_iverilog_cosim(&rtl_path, &tb_path, &sim_out).unwrap();
+            assert!(
+                cosim.passed,
+                "iverilog/vvp co-sim failed for {}: stdout={} stderr={}",
+                art.artifact_id, cosim.stdout, cosim.stderr
+            );
+            assert_eq!(cosim.vectors_checked, art.cosim_vector_count);
+        }
+
+        // 4. Verify Yosys stat parser cross-check against architectural DFF width
+        let sample_yosys = format!(
+            "=== {}_proven ===\n   Number of cells: {}\n     $_DFF_PN0_     {}\n     $_XOR_         512\n",
+            art.rtl_cell_budget.module_name,
+            art.rtl_cell_budget.expected_dff_bits + 512,
+            art.rtl_cell_budget.expected_dff_bits
+        );
+        let parsed = parse_yosys_stat_and_cross_check(&sample_yosys, &art.rtl_cell_budget)
+            .expect("Yosys stat parser should parse valid cell table");
+        assert!(parsed.dff_matches_architecture);
+        assert_eq!(parsed.dff_cells, art.rtl_cell_budget.expected_dff_bits);
+        assert_eq!(parsed.comb_cells, 512);
+        assert!(parsed.yosys_derived_energy_per_cycle_joules > 0.0);
+        assert!(parsed.energy_ratio_yosys_to_model > 0.0);
+    }
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}

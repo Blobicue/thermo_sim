@@ -5,6 +5,9 @@
 
 use crate::dag::graph::PhysicsDag;
 use crate::engine::clock_stepper::{ClockCycleEngine, ExecutionReport};
+use crate::engine::host_telemetry::{
+    probe_host_telemetry, rapl_delta_joules, read_isa_counter, read_linux_rapl,
+};
 use crate::engine::isa::ThermoProgram;
 use crate::engine::native_exporter::NativeBinaryExporter;
 use crate::engine::proof_certificate::{ProofCertificate, ProofCertificateGenerator};
@@ -91,25 +94,42 @@ impl AutomatedHardwareDeployer {
         let expected_energy = pkg.simulated_telemetry.total_energy_joules;
         let ops = pkg.simulated_telemetry.executed_instructions_count.max(1);
 
-        let (measured_rdtsc_cycles, measured_wall_ns) = Self::measure_host_vector_ops(ops);
+        let probe = probe_host_telemetry();
+        let (measured_isa_ticks, measured_wall_ns, measured_rapl_watts) =
+            Self::measure_host_vector_ops(ops);
 
-        let cycle_delta = measured_rdtsc_cycles.map(|m| (m as i64) - (expected_cycles as i64));
+        let cycle_delta = if cfg!(target_arch = "x86_64") {
+            measured_isa_ticks.map(|m| (m as i64) - (expected_cycles as i64))
+        } else {
+            None
+        };
+
+        let verification_status =
+            match (measured_isa_ticks.is_some(), measured_rapl_watts.is_some()) {
+                (true, true) => format!(
+                    "HOST_COUNTER_AND_RAPL_MEASURED ({})",
+                    probe.isa_counter_name
+                ),
+                (true, false) => format!(
+                    "HOST_COUNTER_MEASURED_RAPL_UNAVAILABLE ({})",
+                    probe.isa_counter_name
+                ),
+                (false, true) => "HOST_WALLCLOCK_AND_RAPL_MEASURED".to_string(),
+                (false, false) => "HOST_WALLCLOCK_MEASURED_RAPL_UNAVAILABLE".to_string(),
+            };
 
         Ok(HardwareVerificationReport {
             program_name: pkg.program_name.clone(),
             host_arch: std::env::consts::ARCH.to_string(),
             target_core_id: pkg.target_config.target_cpu_core_id,
             simulated_cycles: expected_cycles,
-            hardware_rdtsc_cycles: measured_rdtsc_cycles,
+            hardware_rdtsc_cycles: measured_isa_ticks,
+            hardware_counter_source: probe.isa_counter_name.to_string(),
             measured_host_wall_ns: measured_wall_ns,
             cycle_delta,
             simulated_energy_joules: expected_energy,
-            hardware_rapl_power_watts: None,
-            verification_status: if measured_rdtsc_cycles.is_some() {
-                "HOST_RDTSC_MEASURED_RAPL_UNAVAILABLE".to_string()
-            } else {
-                "HOST_WALLCLOCK_MEASURED_NON_X86".to_string()
-            },
+            hardware_rapl_power_watts: measured_rapl_watts,
+            verification_status,
         })
     }
 
@@ -130,42 +150,37 @@ impl AutomatedHardwareDeployer {
         })
     }
 
-    fn measure_host_vector_ops(ops: usize) -> (Option<u64>, f64) {
+    fn measure_host_vector_ops(ops: usize) -> (Option<u64>, f64, Option<f64>) {
         let mut a = [0xFFFF_FFFF_FFFF_FFFFu64; 8];
         let b = [0x5555_5555_5555_5555u64; 8];
+        let rapl_start = read_linux_rapl();
+        let t0_ticks = read_isa_counter();
         let start_wall = std::time::Instant::now();
 
-        #[cfg(target_arch = "x86_64")]
-        let rdtsc_cycles = unsafe {
-            use std::arch::x86_64::{_mm_lfence, _rdtsc};
-            _mm_lfence();
-            let t0 = _rdtsc();
-            _mm_lfence();
-            for _ in 0..ops {
-                for i in 0..8 {
-                    a[i] = std::hint::black_box(a[i] ^ b[i]) | std::hint::black_box(a[i] & b[i]);
-                }
+        for _ in 0..ops {
+            for i in 0..8 {
+                a[i] = std::hint::black_box(a[i] ^ b[i]) | std::hint::black_box(a[i] & b[i]);
             }
-            _mm_lfence();
-            let t1 = _rdtsc();
-            _mm_lfence();
-            std::hint::black_box(a);
-            Some(t1.saturating_sub(t0))
+        }
+        std::hint::black_box(a);
+
+        let wall_elapsed = start_wall.elapsed();
+        let t1_ticks = read_isa_counter();
+        let rapl_end = read_linux_rapl();
+
+        let wall_ns = wall_elapsed.as_nanos() as f64;
+        let ticks = match (t0_ticks, t1_ticks) {
+            (Some(s), Some(e)) => Some(e.saturating_sub(s)),
+            _ => None,
+        };
+        let rapl_watts = match (rapl_start, rapl_end) {
+            (Some(s), Some(e)) if wall_elapsed.as_secs_f64() > 0.0 => {
+                Some(rapl_delta_joules(s, e) / wall_elapsed.as_secs_f64())
+            }
+            _ => None,
         };
 
-        #[cfg(not(target_arch = "x86_64"))]
-        let rdtsc_cycles: Option<u64> = {
-            for _ in 0..ops {
-                for i in 0..8 {
-                    a[i] = std::hint::black_box(a[i] ^ b[i]) | std::hint::black_box(a[i] & b[i]);
-                }
-            }
-            std::hint::black_box(a);
-            None
-        };
-
-        let wall_ns = start_wall.elapsed().as_nanos() as f64;
-        (rdtsc_cycles, wall_ns)
+        (ticks, wall_ns, rapl_watts)
     }
 }
 
@@ -177,6 +192,7 @@ pub struct HardwareVerificationReport {
     pub target_core_id: usize,
     pub simulated_cycles: u64,
     pub hardware_rdtsc_cycles: Option<u64>,
+    pub hardware_counter_source: String,
     pub measured_host_wall_ns: f64,
     pub cycle_delta: Option<i64>,
     pub simulated_energy_joules: f64,

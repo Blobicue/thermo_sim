@@ -1,0 +1,87 @@
+//! Unified `thermo` CLI Entrypoint
+//!
+//! Consolidates all `thermo_sim` workflows behind a single ergonomic interface:
+//!   thermo sim [--trace-csv <file>] [--trace-json <file>] [--trace-vcd <file>]
+//!   thermo host
+//!   thermo calibrate [--json]
+//!   thermo library [list | inspect <id> | test <id> | ...]
+//!   thermo tree [status | horizon | export-manifest | ...]
+//!   thermo foundry [build <preset> | inspect <cert.json>]
+//!   thermo quantum [bell | ghz | grover | qft | verify-all | ...]
+
+fn print_help() {
+    println!(
+        "thermo {} — Physics-Grounded Hardware Simulator & Formal Verification CLI",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!();
+    println!("USAGE:");
+    println!("  thermo <SUBCOMMAND> [ARGS...]");
+    println!();
+    println!("SUBCOMMANDS:");
+    println!(
+        "  sim        Run cycle-discrete ClockCycleEngine simulation & export CSV/JSON/VCD traces"
+    );
+    println!(
+        "  host       Run runtime-dispatched host CPU SIMD parity benchmark & hardware counters"
+    );
+    println!(
+        "  calibrate  Run multi-point sim-to-real OLS calibration suite (honest RMSE & residuals)"
+    );
+    println!("  library    Browse, inspect, test, or register projects in library/projects/");
+    println!("  tree       Inspect the epistemic Theorem DAG, frontiers, and manifests");
+    println!(
+        "  foundry    Synthesize IEEE 1364-2001 Verilog RTL, self-checking testbenches & Lean 4 proofs"
+    );
+    println!("  quantum    Run Clifford+T optimizer, TopoLadder circuits & independent verifiers");
+    println!("  help       Print this help message");
+    println!();
+    println!("EXAMPLES:");
+    println!(
+        "  thermo sim --trace-csv artifacts/dag/sample_trace.csv --trace-json artifacts/dag/sample_trace.json"
+    );
+    println!("  thermo calibrate --json");
+    println!("  thermo foundry build streaming-predictor");
+    println!("  thermo tree status");
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let raw_args: Vec<String> = std::env::args().collect();
+    let subcmd = raw_args.get(1).map(|s| s.as_str()).unwrap_or("help");
+
+    // Construct sub-argv with synthetic argv[0] = subcommand name + forwarded tail args
+    let mut forwarded = Vec::with_capacity(raw_args.len());
+    forwarded.push(format!("thermo-{}", subcmd));
+    if raw_args.len() > 2 {
+        forwarded.extend_from_slice(&raw_args[2..]);
+    }
+
+    match subcmd {
+        "sim" => thermo_cli::commands::sim::run(&forwarded),
+        "host" => thermo_cli::commands::host::run(&forwarded),
+        "calibrate" => {
+            let mut cal_args = vec!["thermo-calibrate".to_string(), "--calibrate".to_string()];
+            if raw_args.len() > 2 {
+                cal_args.extend_from_slice(&raw_args[2..]);
+            }
+            thermo_cli::commands::host::run(&cal_args)
+        }
+        "library" => thermo_cli::commands::library::run(&forwarded),
+        "tree" => thermo_cli::commands::tree::run(&forwarded),
+        "foundry" => thermo_cli::commands::foundry::run(&forwarded),
+        "quantum" => thermo_cli::commands::quantum::run(&forwarded),
+        "-V" | "--version" | "version" => {
+            println!("thermo {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        "-h" | "--help" | "help" => {
+            print_help();
+            Ok(())
+        }
+        other => {
+            eprintln!("Unknown subcommand: '{}'\n", other);
+            print_help();
+            Err(format!("Unknown subcommand '{}'", other).into())
+        }
+    }
+}
