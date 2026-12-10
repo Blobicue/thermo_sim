@@ -4,11 +4,11 @@
 //! Enforces activity-factor dynamic switching energy (0.5 * C * V^2 on transition), short-circuit crowbar current,
 //! fan-out load scaling, static leakage power, and propagation delay limits.
 
-use std::cell::Cell;
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
 use crate::components::transistor::*;
 use crate::physics::constants::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
+use std::cell::Cell;
 
 /// Maximum allowable fan-out load ratio before signal integrity degrades (Max Fan-Out = 16)
 pub const MAX_ALLOWED_FAN_OUT: usize = 16;
@@ -48,7 +48,11 @@ impl CmosInverter {
     }
 
     /// Calculate propagation delay accounting for fan-out load count: tau_prop = tau_0 * (1 + 0.5 * fan_out)
-    pub fn calculate_propagation_delay(&self, v_dd: Volts, fan_out: usize) -> Result<Seconds, ThermoSimError> {
+    pub fn calculate_propagation_delay(
+        &self,
+        v_dd: Volts,
+        fan_out: usize,
+    ) -> Result<Seconds, ThermoSimError> {
         if fan_out > MAX_ALLOWED_FAN_OUT {
             return Err(ThermoSimError::FanOutOverload {
                 fan_out_count: fan_out,
@@ -89,7 +93,7 @@ impl CmosInverter {
         };
 
         let c_load = self.input_capacitance().0 * (1.0 + 0.5 * (fan_out as f64));
-        
+
         let e_dynamic = if switched {
             // Charging node: 0.5 * C_load * V_DD^2 + short-circuit crowbar energy
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2)); // ~5% crowbar dissipation
@@ -99,7 +103,8 @@ impl CmosInverter {
         };
 
         // Static leakage energy during pulse width duration
-        let static_power = self.nmos.calculate_static_leakage_power(v_dd).0 + self.pmos.calculate_static_leakage_power(v_dd).0;
+        let static_power = self.nmos.calculate_static_leakage_power(v_dd).0
+            + self.pmos.calculate_static_leakage_power(v_dd).0;
         let e_static = static_power * pulse_width.0;
 
         Ok((output_high, Joules(e_dynamic + e_static)))
@@ -172,7 +177,7 @@ impl CmosNand2 {
         let c_load = self.nmos_a.total_gate_capacitance().0 * 4.0 * (1.0 + 0.5 * (fan_out as f64));
         // Fundamental Landauer minimum energy penalty for 2:1 irreversible information destruction at dynamic junction temperature
         let e_landauer = BOLTZMANN_K * self.nmos_a.temp.0 * std::f64::consts::LN_2;
-        
+
         let e_dynamic = if switched {
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2));
             0.5 * c_load * v_dd.0.powi(2) + crowbar_energy + e_landauer
@@ -181,7 +186,8 @@ impl CmosNand2 {
             0.25 * (0.5 * c_load * v_dd.0.powi(2)) + e_landauer
         };
 
-        let static_power = self.nmos_a.calculate_static_leakage_power(v_dd).0 * 2.0 + self.pmos_a.calculate_static_leakage_power(v_dd).0 * 2.0;
+        let static_power = self.nmos_a.calculate_static_leakage_power(v_dd).0 * 2.0
+            + self.pmos_a.calculate_static_leakage_power(v_dd).0 * 2.0;
         let e_static = static_power * pulse_width.0;
 
         Ok((output_high, Joules(e_dynamic + e_static)))
@@ -254,7 +260,7 @@ impl CmosNor2 {
         let c_load = self.pmos_a.total_gate_capacitance().0 * 4.0 * (1.0 + 0.5 * (fan_out as f64));
         // Fundamental Landauer minimum energy penalty for 2:1 irreversible information destruction at dynamic junction temperature
         let e_landauer = BOLTZMANN_K * self.pmos_a.temp.0 * std::f64::consts::LN_2;
-        
+
         let e_dynamic = if switched {
             let crowbar_energy = 0.05 * (c_load * v_dd.0.powi(2));
             0.5 * c_load * v_dd.0.powi(2) + crowbar_energy + e_landauer
@@ -263,7 +269,8 @@ impl CmosNor2 {
             0.25 * (0.5 * c_load * v_dd.0.powi(2)) + e_landauer
         };
 
-        let static_power = self.nmos_a.calculate_static_leakage_power(v_dd).0 * 2.0 + self.pmos_a.calculate_static_leakage_power(v_dd).0 * 2.0;
+        let static_power = self.nmos_a.calculate_static_leakage_power(v_dd).0 * 2.0
+            + self.pmos_a.calculate_static_leakage_power(v_dd).0 * 2.0;
         let e_static = static_power * pulse_width.0;
 
         Ok((output_high, Joules(e_dynamic + e_static)))
@@ -332,7 +339,7 @@ impl CmosFullAdder {
     ) -> Result<(bool, bool, Joules), ThermoSimError> {
         let (s1, c1, e1) = self.ha1.evaluate(a, b, v_dd, pulse_width)?;
         let (sum, c2, e2) = self.ha2.evaluate(s1, cin, v_dd, pulse_width)?;
-        
+
         // OR = !(c1 NOR c2)
         let (nor_out, e3) = self.nor_gate.evaluate(c1, c2, v_dd, 1, pulse_width)?;
         let (cout, e4) = self.inv.evaluate(nor_out, v_dd, 1, pulse_width)?;
@@ -341,4 +348,3 @@ impl CmosFullAdder {
         Ok((sum, cout, total_energy))
     }
 }
-

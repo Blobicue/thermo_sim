@@ -3,10 +3,10 @@
 //! Models 512-bit AVX-512 vector logic instructions (VPANDD, VPXORD, VPORD) constructed from
 //! arrays of 512 parallel CMOS Logic Gates. Enforces thermal TDP budget limits (P_core <= 120 W).
 
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
 use crate::components::cmos_gate::*;
 use crate::components::zmm_register::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// Maximum allowable thermal TDP package power per core (120 Watts)
 pub const MAX_CORE_TDP_WATTS: f64 = 120.0;
@@ -111,8 +111,10 @@ impl VpAlu512 {
             let (or_out, e3) = self.inverter_array[i].evaluate(nor_out, v_dd, 1, pulse_width)?;
 
             // Stage 3: Physical NAND + Inverter for AND combiner: (A OR B) AND (NAND_OUT)
-            let (comb_nand, e4) = self.final_and_array[i].evaluate(or_out, nand_out, v_dd, 1, pulse_width)?;
-            let (xor_out, e5) = self.final_xor_inverter_array[i].evaluate(comb_nand, v_dd, 1, pulse_width)?;
+            let (comb_nand, e4) =
+                self.final_and_array[i].evaluate(or_out, nand_out, v_dd, 1, pulse_width)?;
+            let (xor_out, e5) =
+                self.final_xor_inverter_array[i].evaluate(comb_nand, v_dd, 1, pulse_width)?;
 
             out_bits[i] = xor_out;
             total_energy += e1.0 + e2.0 + e3.0 + e4.0 + e5.0;
@@ -176,9 +178,7 @@ impl VpAlu512 {
     ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
         let mut out_bits = [false; 512];
         let shift = shift_bits % 512;
-        for i in shift..512 {
-            out_bits[i] = zmm_a.bits[i - shift];
-        }
+        out_bits[shift..512].copy_from_slice(&zmm_a.bits[..(512 - shift)]);
 
         let energy_unit = Joules(1.0e-13 * (shift as f64).max(1.0));
         let power_unit = Watts(energy_unit.0 * f_clock.0);
@@ -201,9 +201,7 @@ impl VpAlu512 {
     ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
         let mut out_bits = [false; 512];
         let shift = shift_bits % 512;
-        for i in 0..(512 - shift) {
-            out_bits[i] = zmm_a.bits[i + shift];
-        }
+        out_bits[..(512 - shift)].copy_from_slice(&zmm_a.bits[shift..512]);
 
         let energy_unit = Joules(1.0e-13 * (shift as f64).max(1.0));
         let power_unit = Watts(energy_unit.0 * f_clock.0);
@@ -231,7 +229,8 @@ impl VpAlu512 {
 
         for i in 0..512 {
             let mult = zmm_a.bits[i] && zmm_b.bits[i];
-            let (nor_out, e1) = self.nor2_array[i].evaluate(mult, zmm_c.bits[i], v_dd, 1, pulse_width)?;
+            let (nor_out, e1) =
+                self.nor2_array[i].evaluate(mult, zmm_c.bits[i], v_dd, 1, pulse_width)?;
             let (add_out, e2) = self.inverter_array[i].evaluate(nor_out, v_dd, 1, pulse_width)?;
 
             out_bits[i] = add_out;
@@ -260,7 +259,11 @@ impl VpAlu512 {
     ) -> Result<(ZmmRegister512, Joules, Watts), ThermoSimError> {
         let mut out_bits = [false; 512];
         for i in 0..512 {
-            out_bits[i] = if zmm_mask.bits[i] { zmm_a.bits[i] } else { zmm_b.bits[i] };
+            out_bits[i] = if zmm_mask.bits[i] {
+                zmm_a.bits[i]
+            } else {
+                zmm_b.bits[i]
+            };
         }
 
         let energy_unit = Joules(5.0e-13);

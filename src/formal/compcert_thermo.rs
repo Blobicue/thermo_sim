@@ -38,7 +38,10 @@ impl CompCertThermoCompiler {
     }
 
     /// Compile a formal Lean AST into AVX-512 assembly with machine-checked semantic preservation
-    pub fn compile_verified(&mut self, ast: &LeanPropAst) -> Result<CompCertThermoArtifact, ThermoSimError> {
+    pub fn compile_verified(
+        &mut self,
+        ast: &LeanPropAst,
+    ) -> Result<CompCertThermoArtifact, ThermoSimError> {
         let chl_report = self.chl_engine.compile_proposition_to_circuit(ast)?;
 
         let mut avx512_asm = Vec::new();
@@ -47,17 +50,32 @@ impl CompCertThermoCompiler {
                 crate::components::reversible_gate::ReversibleGateType::FredkinCSwap => {
                     avx512_asm.push(format!("; Stage {}: Fredkin CSWAP", i));
                     avx512_asm.push(format!("vmovdqa64 zmm31, zmm{}", stage.target_a_reg));
-                    avx512_asm.push(format!("vpblendmq zmm{}, zmm{}, zmm{} {{%k1}}", stage.target_a_reg, stage.target_a_reg, stage.target_b_reg));
-                    avx512_asm.push(format!("vpblendmq zmm{}, zmm{}, zmm31 {{%k1}}", stage.target_b_reg, stage.target_b_reg));
+                    avx512_asm.push(format!(
+                        "vpblendmq zmm{}, zmm{}, zmm{} {{%k1}}",
+                        stage.target_a_reg, stage.target_a_reg, stage.target_b_reg
+                    ));
+                    avx512_asm.push(format!(
+                        "vpblendmq zmm{}, zmm{}, zmm31 {{%k1}}",
+                        stage.target_b_reg, stage.target_b_reg
+                    ));
                 }
                 crate::components::reversible_gate::ReversibleGateType::ToffoliCCNot => {
                     avx512_asm.push(format!("; Stage {}: Toffoli CCNOT", i));
-                    avx512_asm.push(format!("vpandq zmm31, zmm{}, zmm{}", stage.control_reg, stage.target_a_reg));
-                    avx512_asm.push(format!("vpxorq zmm{}, zmm{}, zmm31", stage.target_b_reg, stage.target_b_reg));
+                    avx512_asm.push(format!(
+                        "vpandq zmm31, zmm{}, zmm{}",
+                        stage.control_reg, stage.target_a_reg
+                    ));
+                    avx512_asm.push(format!(
+                        "vpxorq zmm{}, zmm{}, zmm31",
+                        stage.target_b_reg, stage.target_b_reg
+                    ));
                 }
                 _ => {
                     avx512_asm.push(format!("; Stage {}: Generic Reversible Gate", i));
-                    avx512_asm.push(format!("vpxorq zmm{}, zmm{}, zmm{}", stage.target_b_reg, stage.target_b_reg, stage.control_reg));
+                    avx512_asm.push(format!(
+                        "vpxorq zmm{}, zmm{}, zmm{}",
+                        stage.target_b_reg, stage.target_b_reg, stage.control_reg
+                    ));
                 }
             }
         }

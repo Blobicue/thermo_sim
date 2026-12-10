@@ -1,6 +1,6 @@
 //! Semantic Certified Benchmark & Optimization Ledger (`sc_benchmark_ledger`)
 //!
-//! Inspired by the SCP (`C:\Users\Owen\scp`) independent verifier and receipt-driven methodology:
+//! Inspired by the SCP independent verifier and receipt-driven methodology:
 //!
 //!   1. Independent Equivalence Verifier: Decoupled fail-closed matrix/state-vector fidelity checker ($\mathcal{F} \ge 1.0 - 10^{-5}$).
 //!   2. 3-State Outcome Model: `HOLD` (verified improvement), `BREAK` (semantic/Pareto violation), and `OPEN` (resource timeout).
@@ -12,12 +12,12 @@
 //!   4. Multi-Dimensional Pareto Invariants: $T_{\text{opt}} \le T_{\text{orig}}$, bounded CNOT overhead, and $D_{T,\text{opt}} \le D_{T,\text{orig}}$.
 //!   5. Cryptographic Receipt Ledger: HMAC-SHA256 bound audit trails and strict promotion verdicts.
 
-use std::collections::HashMap;
-use std::time::Instant;
-use crate::formal::t_gate_optimizer::{CliffordTCircuit, CliffordTGate, TGateOptimizerPipeline};
 use crate::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
+use crate::formal::t_gate_optimizer::{CliffordTCircuit, CliffordTGate, TGateOptimizerPipeline};
 use crate::formal::topological_quantum::{Complex64, UnitaryMatrix2x2};
 use crate::types::errors::ThermoSimError;
+use std::collections::HashMap;
+use std::time::Instant;
 
 /// The 3-State Fail-Closed Benchmark Outcome Model
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,10 +42,18 @@ pub enum CircuitStratum {
 impl CircuitStratum {
     pub fn name(&self) -> &'static str {
         match self {
-            CircuitStratum::Stratum1ReversibleArithmetic => "Stratum 1: Reversible Arithmetic (Toffoli/Adders)",
-            CircuitStratum::Stratum2QuantumAlgorithms => "Stratum 2: Quantum Algorithm Kernels (QFT/Grover/QPE)",
-            CircuitStratum::Stratum3SeededRandomCliffordT => "Stratum 3: Seeded Pseudo-Random Clifford+T Ensembles",
-            CircuitStratum::Stratum4PhasePolynomialParity => "Stratum 4: Parity / Phase Polynomial Networks (F2)",
+            CircuitStratum::Stratum1ReversibleArithmetic => {
+                "Stratum 1: Reversible Arithmetic (Toffoli/Adders)"
+            }
+            CircuitStratum::Stratum2QuantumAlgorithms => {
+                "Stratum 2: Quantum Algorithm Kernels (QFT/Grover/QPE)"
+            }
+            CircuitStratum::Stratum3SeededRandomCliffordT => {
+                "Stratum 3: Seeded Pseudo-Random Clifford+T Ensembles"
+            }
+            CircuitStratum::Stratum4PhasePolynomialParity => {
+                "Stratum 4: Parity / Phase Polynomial Networks (F2)"
+            }
         }
     }
 }
@@ -131,7 +139,7 @@ impl IndependentEquivalenceVerifier {
                     reg_orig.apply_pauli_x(q)?;
                 }
             }
-            Self::apply_circuit(&c_orig, &mut reg_orig)?;
+            Self::apply_circuit(c_orig, &mut reg_orig)?;
 
             // Evolve basis state through optimized circuit
             let mut reg_opt = MultiQubitTopologicalRegister::new(n)?;
@@ -140,7 +148,7 @@ impl IndependentEquivalenceVerifier {
                     reg_opt.apply_pauli_x(q)?;
                 }
             }
-            Self::apply_circuit(&c_opt, &mut reg_opt)?;
+            Self::apply_circuit(c_opt, &mut reg_opt)?;
 
             // Compute inner product <psi_orig | psi_opt>
             let mut inner_prod = Complex64::zero();
@@ -163,7 +171,10 @@ impl IndependentEquivalenceVerifier {
     }
 
     /// Internal execution engine applying CliffordTCircuit gates directly to a register
-    fn apply_circuit(circuit: &CliffordTCircuit, reg: &mut MultiQubitTopologicalRegister) -> Result<(), ThermoSimError> {
+    fn apply_circuit(
+        circuit: &CliffordTCircuit,
+        reg: &mut MultiQubitTopologicalRegister,
+    ) -> Result<(), ThermoSimError> {
         let pi = std::f64::consts::PI;
         for gate in &circuit.gates {
             match gate {
@@ -191,7 +202,10 @@ impl IndependentEquivalenceVerifier {
                     let u = UnitaryMatrix2x2 {
                         m: [
                             [Complex64::one(), Complex64::zero()],
-                            [Complex64::zero(), Complex64::from_polar(1.0, 7.0 * pi / 4.0)],
+                            [
+                                Complex64::zero(),
+                                Complex64::from_polar(1.0, 7.0 * pi / 4.0),
+                            ],
                         ],
                     };
                     reg.apply_single_qubit_unitary(*q, &u)?;
@@ -228,7 +242,10 @@ impl IndependentEquivalenceVerifier {
                     let u_tdg = UnitaryMatrix2x2 {
                         m: [
                             [Complex64::one(), Complex64::zero()],
-                            [Complex64::zero(), Complex64::from_polar(1.0, 7.0 * pi / 4.0)],
+                            [
+                                Complex64::zero(),
+                                Complex64::from_polar(1.0, 7.0 * pi / 4.0),
+                            ],
                         ],
                     };
                     reg.apply_single_qubit_unitary(*t, &u_tdg)?;
@@ -280,7 +297,8 @@ impl StratifiedBenchmarkHarness {
         let mut all_reductions = Vec::new();
 
         for &stratum in &strata {
-            let stratum_receipts: Vec<_> = receipts.iter().filter(|r| r.stratum == stratum).collect();
+            let stratum_receipts: Vec<_> =
+                receipts.iter().filter(|r| r.stratum == stratum).collect();
             let mut hold_cnt = 0;
             let mut break_cnt = 0;
             let mut open_cnt = 0;
@@ -296,7 +314,8 @@ impl StratifiedBenchmarkHarness {
                         all_reductions.push(r.t_count_reduction_pct);
 
                         let depth_red = if r.initial_t_depth > 0 {
-                            (1.0 - (r.optimized_t_depth as f64) / (r.initial_t_depth as f64)) * 100.0
+                            (1.0 - (r.optimized_t_depth as f64) / (r.initial_t_depth as f64))
+                                * 100.0
                         } else {
                             0.0
                         };
@@ -370,9 +389,15 @@ impl StratifiedBenchmarkHarness {
         if total_opens > 0 {
             blockers.push(format!("unresolved_open_runs_present ({})", total_opens));
         }
-        let supported_strata_count = stratum_summaries.values().filter(|s| s.is_stratum_supported).count();
+        let supported_strata_count = stratum_summaries
+            .values()
+            .filter(|s| s.is_stratum_supported)
+            .count();
         if supported_strata_count < 4 {
-            blockers.push(format!("insufficient_supported_strata ({}/4 supported)", supported_strata_count));
+            blockers.push(format!(
+                "insufficient_supported_strata ({}/4 supported)",
+                supported_strata_count
+            ));
         }
         if overall_mean_reduction <= 0.0 {
             blockers.push("zero_or_negative_mean_t_reduction".to_string());
@@ -380,7 +405,10 @@ impl StratifiedBenchmarkHarness {
 
         let is_promoted = blockers.is_empty();
         let promotion_verdict = if is_promoted {
-            format!("PROMOTED (100% Verifier Hold across all 4 Strata, Mean T-Reduction = {:.2}%)", overall_mean_reduction)
+            format!(
+                "PROMOTED (100% Verifier Hold across all 4 Strata, Mean T-Reduction = {:.2}%)",
+                overall_mean_reduction
+            )
         } else {
             format!("INCONCLUSIVE / BLOCKED ({})", blockers.join(", "))
         };
@@ -401,13 +429,24 @@ impl StratifiedBenchmarkHarness {
     }
 
     /// Evaluate a single benchmark instance under the independent verifier
-    fn evaluate_benchmark_instance(stratum: CircuitStratum, seed: u64) -> Result<BenchmarkReceipt, ThermoSimError> {
+    fn evaluate_benchmark_instance(
+        stratum: CircuitStratum,
+        seed: u64,
+    ) -> Result<BenchmarkReceipt, ThermoSimError> {
         let start = Instant::now();
         let circuit_orig = match stratum {
-            CircuitStratum::Stratum1ReversibleArithmetic => Self::generate_stratum1_reversible_arithmetic(seed),
-            CircuitStratum::Stratum2QuantumAlgorithms => Self::generate_stratum2_quantum_algorithms(seed),
-            CircuitStratum::Stratum3SeededRandomCliffordT => Self::generate_stratum3_seeded_random_clifford_t(seed, 3, 16),
-            CircuitStratum::Stratum4PhasePolynomialParity => Self::generate_stratum4_phase_polynomial_parity(seed),
+            CircuitStratum::Stratum1ReversibleArithmetic => {
+                Self::generate_stratum1_reversible_arithmetic(seed)
+            }
+            CircuitStratum::Stratum2QuantumAlgorithms => {
+                Self::generate_stratum2_quantum_algorithms(seed)
+            }
+            CircuitStratum::Stratum3SeededRandomCliffordT => {
+                Self::generate_stratum3_seeded_random_clifford_t(seed, 3, 16)
+            }
+            CircuitStratum::Stratum4PhasePolynomialParity => {
+                Self::generate_stratum4_phase_polynomial_parity(seed)
+            }
         };
 
         let metrics_orig = circuit_orig.compute_metrics();
@@ -417,7 +456,10 @@ impl StratifiedBenchmarkHarness {
         let metrics_opt = circuit_opt.compute_metrics();
 
         // Independent Verifier evaluates equivalence
-        let (fidelity, is_equiv) = IndependentEquivalenceVerifier::verify_circuit_equivalence(&circuit_orig, &circuit_opt)?;
+        let (fidelity, is_equiv) = IndependentEquivalenceVerifier::verify_circuit_equivalence(
+            &circuit_orig,
+            &circuit_opt,
+        )?;
 
         let elapsed = start.elapsed().as_micros();
 
@@ -431,11 +473,20 @@ impl StratifiedBenchmarkHarness {
 
         // Check Pareto Non-Degradation Invariants
         let outcome = if !is_equiv {
-            BenchmarkOutcome::Break(format!("Trace fidelity violation: F = {:.6} < 1.0 - 1e-4", fidelity))
+            BenchmarkOutcome::Break(format!(
+                "Trace fidelity violation: F = {:.6} < 1.0 - 1e-4",
+                fidelity
+            ))
         } else if metrics_opt.t_count > metrics_orig.t_count {
-            BenchmarkOutcome::Break(format!("T-count regressed: {} > {}", metrics_opt.t_count, metrics_orig.t_count))
+            BenchmarkOutcome::Break(format!(
+                "T-count regressed: {} > {}",
+                metrics_opt.t_count, metrics_orig.t_count
+            ))
         } else if is_cnot_explosion {
-            BenchmarkOutcome::Break(format!("CNOT explosion: {} > 2.5 * {}", metrics_opt.cnot_count, orig_effective_cnot))
+            BenchmarkOutcome::Break(format!(
+                "CNOT explosion: {} > 2.5 * {}",
+                metrics_opt.cnot_count, orig_effective_cnot
+            ))
         } else {
             BenchmarkOutcome::Hold
         };
@@ -552,9 +603,15 @@ impl StratifiedBenchmarkHarness {
     }
 
     /// Stratum 3: Deterministic Seeded Random Clifford+T Ensembles
-    pub fn generate_stratum3_seeded_random_clifford_t(seed: u64, num_qubits: usize, depth: usize) -> CliffordTCircuit {
+    pub fn generate_stratum3_seeded_random_clifford_t(
+        seed: u64,
+        num_qubits: usize,
+        depth: usize,
+    ) -> CliffordTCircuit {
         let mut c = CliffordTCircuit::new(num_qubits);
-        let mut state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let mut state = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
 
         for _ in 0..depth {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1);

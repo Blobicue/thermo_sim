@@ -4,9 +4,9 @@
 //! mechanical physical validation before unlock, automatic dependency wiring,
 //! Kahn-verified acyclicity, emergent horizon synthesis, and the Capstone Proof-by-Simulation.
 
-use std::collections::{HashMap, HashSet, VecDeque};
 use crate::engine::proof_certificate::hmac_sha256;
 use crate::types::errors::ThermoSimError;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Lifecycle state of a theorem within the topological skill tree
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +66,8 @@ impl TheoremNode {
             TheoremTier::Tier2DistributedAndReversible => "ReversibleLogic",
             TheoremTier::Tier3FormalSynthesis => "FormalLeanSynthesis",
             TheoremTier::Tier4Capstone => "TopologicalQuantumFabric",
-        }.to_string();
+        }
+        .to_string();
 
         Self {
             id: id.to_string(),
@@ -76,8 +77,14 @@ impl TheoremNode {
             status: TheoremStatus::Locked,
             prerequisites: Vec::new(),
             dependents: Vec::new(),
-            required_capabilities: required_capabilities.iter().map(|s| s.to_string()).collect(),
-            unlocked_capabilities: unlocked_capabilities.iter().map(|s| s.to_string()).collect(),
+            required_capabilities: required_capabilities
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            unlocked_capabilities: unlocked_capabilities
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             formal_statement: formal_statement.to_string(),
             formal_lean_theorems: Vec::new(),
             lean_receipt_hash: None,
@@ -104,6 +111,7 @@ pub struct TheoremTree {
     pub nodes: HashMap<String, TheoremNode>,
     pub active_capabilities: HashSet<String>,
     pub secret_attestation_key: String,
+    pub manifest_output_path: Option<std::path::PathBuf>,
 }
 
 impl Default for TheoremTree {
@@ -112,6 +120,7 @@ impl Default for TheoremTree {
             nodes: HashMap::new(),
             active_capabilities: HashSet::new(),
             secret_attestation_key: "THERMOSIM_SKILL_TREE_ROOT_KEY_2026".to_string(),
+            manifest_output_path: None,
         };
         tree.populate_standard_theorems();
         tree
@@ -153,18 +162,27 @@ impl TheoremTree {
             "tau_cycle = 1 / f_clock is the irreducible, atomic quantum of computational state advancement.",
         ).with_lean_theorems(&["t_periodicity"]).with_module("AxiomaticBedrock"));
 
-        self.add_theorem(TheoremNode::new(
-            "B01_CHURCH_LAMBDA_CALCULUS",
-            "Church Lambda-Calculus & Peano Arithmetic Isomorphism",
-            TheoremTier::Tier0Axiomatic,
-            &["refusal_by_construction"],
-            &["church_lambda_calculus", "peano_arithmetic_soundness"],
-            "forall b, churchToBool(cNot b) = !b /\\ forall n, churchToNat(cSucc n) = n + 1",
-        ).with_lean_theorems(&[
-            "church_to_bool_true", "church_to_bool_false", "church_not_sound",
-            "church_and_sound", "church_or_sound", "church_xor_sound",
-            "church_to_nat_zero", "church_to_nat_succ"
-        ]).with_module("AxiomaticBedrock"));
+        self.add_theorem(
+            TheoremNode::new(
+                "B01_CHURCH_LAMBDA_CALCULUS",
+                "Church Lambda-Calculus & Peano Arithmetic Isomorphism",
+                TheoremTier::Tier0Axiomatic,
+                &["refusal_by_construction"],
+                &["church_lambda_calculus", "peano_arithmetic_soundness"],
+                "forall b, churchToBool(cNot b) = !b /\\ forall n, churchToNat(cSucc n) = n + 1",
+            )
+            .with_lean_theorems(&[
+                "church_to_bool_true",
+                "church_to_bool_false",
+                "church_not_sound",
+                "church_and_sound",
+                "church_or_sound",
+                "church_xor_sound",
+                "church_to_nat_zero",
+                "church_to_nat_succ",
+            ])
+            .with_module("AxiomaticBedrock"),
+        );
 
         self.add_theorem(TheoremNode::new(
             "B02_BOOLEAN_NAND_COMPLETENESS",
@@ -177,27 +195,37 @@ impl TheoremTree {
             "not_via_nand", "and_via_nand", "or_via_nand", "xor_via_nand"
         ]).with_module("AxiomaticBedrock"));
 
-        self.add_theorem(TheoremNode::new(
-            "B03_FULL_ADDER_ARITHMETIC",
-            "Discrete 1-Bit Full Adder Arithmetic Soundness Invariant",
-            TheoremTier::Tier0Axiomatic,
-            &["nand_functional_completeness", "physical_determinism"],
-            &["full_adder_discrete_soundness", "binary_carry_arithmetic"],
-            "boolToNat(a) + boolToNat(b) + boolToNat(cin) = 2*boolToNat(Cout) + boolToNat(Sum)",
-        ).with_lean_theorems(&[
-            "half_adder_arithmetic_soundness", "full_adder_arithmetic_soundness"
-        ]).with_module("AxiomaticBedrock"));
+        self.add_theorem(
+            TheoremNode::new(
+                "B03_FULL_ADDER_ARITHMETIC",
+                "Discrete 1-Bit Full Adder Arithmetic Soundness Invariant",
+                TheoremTier::Tier0Axiomatic,
+                &["nand_functional_completeness", "physical_determinism"],
+                &["full_adder_discrete_soundness", "binary_carry_arithmetic"],
+                "boolToNat(a) + boolToNat(b) + boolToNat(cin) = 2*boolToNat(Cout) + boolToNat(Sum)",
+            )
+            .with_lean_theorems(&[
+                "half_adder_arithmetic_soundness",
+                "full_adder_arithmetic_soundness",
+            ])
+            .with_module("AxiomaticBedrock"),
+        );
 
-        self.add_theorem(TheoremNode::new(
-            "B04_INDUCTIVE_NBIT_RIPPLE_CARRY",
-            "Inductive N-Bit Binary Arithmetic Adder Soundness",
-            TheoremTier::Tier0Axiomatic,
-            &["full_adder_discrete_soundness", "cycle_indivisibility"],
-            &["inductive_nbit_adder_soundness", "scalable_vector_arithmetic"],
-            "bitsToNat(A) + bitsToNat(B) + cin = bitsToNat(Sum) + 2^N * Cout",
-        ).with_lean_theorems(&[
-            "ripple_carry_step_sound"
-        ]).with_module("AxiomaticBedrock"));
+        self.add_theorem(
+            TheoremNode::new(
+                "B04_INDUCTIVE_NBIT_RIPPLE_CARRY",
+                "Inductive N-Bit Binary Arithmetic Adder Soundness",
+                TheoremTier::Tier0Axiomatic,
+                &["full_adder_discrete_soundness", "cycle_indivisibility"],
+                &[
+                    "inductive_nbit_adder_soundness",
+                    "scalable_vector_arithmetic",
+                ],
+                "bitsToNat(A) + bitsToNat(B) + cin = bitsToNat(Sum) + 2^N * Cout",
+            )
+            .with_lean_theorems(&["ripple_carry_step_sound"])
+            .with_module("AxiomaticBedrock"),
+        );
 
         // Tier 1: Microarchitecture & Hardware Control (Proven)
         self.add_theorem(TheoremNode::new(
@@ -208,7 +236,6 @@ impl TheoremTree {
             &["loss_gradient_compilation", "zero_spill_zmm_allocation"],
             "Pi* = argmin_Pi Integral(L_dissipation + lambda*L_latency) dt",
         ));
-
 
         self.add_theorem(TheoremNode::new(
             "T02_PHYSICAL_REFUSAL",
@@ -256,21 +283,38 @@ impl TheoremTree {
         ));
 
         // Tier 2: Reversibility, Resilience & Distributed Fabric (Proven)
-        self.add_theorem(TheoremNode::new(
-            "T07_SUB_LANDAUER_REVERSIBLE",
-            "Reversible Thermodynamic Sub-Landauer Theorem",
-            TheoremTier::Tier2DistributedAndReversible,
-            &["loss_gradient_compilation", "cycle_indivisibility"],
-            &["bijective_fredkin_toffoli", "zero_entropy_erasure", "bennett_charge_recovery"],
-            "Bijective Logic ==> dS_erasure = 0 ==> E_dissipated < k_B*T*ln(2)",
-        ).with_lean_theorems(&["feynman_cnot_self_inverse", "toffoli_self_inverse", "fredkin_self_inverse", "xor_involution", "xor_commutative"]));
+        self.add_theorem(
+            TheoremNode::new(
+                "T07_SUB_LANDAUER_REVERSIBLE",
+                "Reversible Thermodynamic Sub-Landauer Theorem",
+                TheoremTier::Tier2DistributedAndReversible,
+                &["loss_gradient_compilation", "cycle_indivisibility"],
+                &[
+                    "bijective_fredkin_toffoli",
+                    "zero_entropy_erasure",
+                    "bennett_charge_recovery",
+                ],
+                "Bijective Logic ==> dS_erasure = 0 ==> E_dissipated < k_B*T*ln(2)",
+            )
+            .with_lean_theorems(&[
+                "feynman_cnot_self_inverse",
+                "toffoli_self_inverse",
+                "fredkin_self_inverse",
+                "xor_involution",
+                "xor_commutative",
+            ]),
+        );
 
         self.add_theorem(TheoremNode::new(
             "T08_SILICON_SELF_HEALING",
             "Predictive Silicon Self-Healing & Aging Remapper",
             TheoremTier::Tier2DistributedAndReversible,
             &["closed_loop_telemetry_autotuning"],
-            &["bti_wear_monotonicity", "dynamic_reserve_slate_relocation", "thermal_relaxation"],
+            &[
+                "bti_wear_monotonicity",
+                "dynamic_reserve_slate_relocation",
+                "thermal_relaxation",
+            ],
             "dV_th += A*(T/300)^2*(dt)^0.25; Remap when dV_th >= 20mV",
         ));
 
@@ -279,7 +323,10 @@ impl TheoremTree {
             "Distributed Cluster-Scale CXL 3.0 Coherence Invariant",
             TheoremTier::Tier2DistributedAndReversible,
             &["cxl_mesh_routing"],
-            &["directory_snoop_filtering", "cluster_reduction_barrier_343cyc"],
+            &[
+                "directory_snoop_filtering",
+                "cluster_reduction_barrier_343cyc",
+            ],
             "tau_barrier = 273 + ceil(log2(N))*35 cycles; Broadcasts suppressed to unmasked nodes",
         ));
 
@@ -288,7 +335,10 @@ impl TheoremTree {
             "Autonomous Silicon Morphogenesis (Auto-ASIC) Theorem",
             TheoremTier::Tier2DistributedAndReversible,
             &["loss_gradient_compilation", "intent_to_topology_mapping"],
-            &["loss_gradient_rtl_synthesis", "synthesizable_verilog_emission"],
+            &[
+                "loss_gradient_rtl_synthesis",
+                "synthesizable_verilog_emission",
+            ],
             "argmin_RTL Integral(L_physics) dt ==> Synthesizable Verilog & Floorplan Area",
         ));
 
@@ -297,26 +347,42 @@ impl TheoremTree {
             "Algorithmic Thermodynamic Complexity Engine (P_thermo)",
             TheoremTier::Tier2DistributedAndReversible,
             &["intent_to_topology_mapping", "zero_entropy_erasure"],
-            &["entropy_joule_complexity_metrics", "p_thermo_scaling_O_NlogN"],
+            &[
+                "entropy_joule_complexity_metrics",
+                "p_thermo_scaling_O_NlogN",
+            ],
             "P_thermo in O(N log N) Joules; NP_thermo in O(2^N) Joules; SubLandauer in dS=0",
         ));
 
         // Tier 3: Formal Lean 4 & Ladderlang Horizons (Frontier)
-        self.add_theorem(TheoremNode::new(
-            "H01_CHL_ISOMORPHISM",
-            "The Curry-Howard-Landauer-Ladder Isomorphism",
-            TheoremTier::Tier3FormalSynthesis,
-            &["zero_entropy_erasure", "unforgeable_hmac_attestation"],
-            &["propositions_as_circuits", "lean_proof_gated_execution"],
-            "pi : Ladderlang.Coin(tau) |- Computable(P) ==> forall t, J_heat(t) <= Q_max",
-        ).with_lean_theorems(&["de_morgan_or_via_and", "de_morgan_and_via_or", "evalAst_or_de_morgan", "evalAst_xor_sound", "evalAst_double_not"]));
+        self.add_theorem(
+            TheoremNode::new(
+                "H01_CHL_ISOMORPHISM",
+                "The Curry-Howard-Landauer-Ladder Isomorphism",
+                TheoremTier::Tier3FormalSynthesis,
+                &["zero_entropy_erasure", "unforgeable_hmac_attestation"],
+                &["propositions_as_circuits", "lean_proof_gated_execution"],
+                "pi : Ladderlang.Coin(tau) |- Computable(P) ==> forall t, J_heat(t) <= Q_max",
+            )
+            .with_lean_theorems(&[
+                "de_morgan_or_via_and",
+                "de_morgan_and_via_or",
+                "evalAst_or_de_morgan",
+                "evalAst_xor_sound",
+                "evalAst_double_not",
+            ]),
+        );
 
         self.add_theorem(TheoremNode::new(
             "H02_STREAM_QUANTIZATION",
             "The O(1) Universal Stream Quantization Theorem",
             TheoremTier::Tier3FormalSynthesis,
             &["zero_entropy_erasure", "entropy_joule_complexity_metrics"],
-            &["o1_per_tick_computation", "cone_nested_composition", "linear_3n_minus_1_quantization"],
+            &[
+                "o1_per_tick_computation",
+                "cone_nested_composition",
+                "linear_3n_minus_1_quantization",
+            ],
             "forall Stream S, ConeComposition(S) is Bijective /\\ O(1) Time, O(N) Space",
         ));
 
@@ -334,7 +400,10 @@ impl TheoremTree {
             "Receipt-Driven Hardware Attestation Invariant (SCP-to-Silicon)",
             TheoremTier::Tier3FormalSynthesis,
             &["unforgeable_hmac_attestation", "directory_snoop_filtering"],
-            &["receipt_ledger_hardware_binding", "zero_silent_truth_conversion"],
+            &[
+                "receipt_ledger_hardware_binding",
+                "zero_silent_truth_conversion",
+            ],
             "Receipt = HMAC-SHA256(Telemetry || LeanProof_pi) ==> Zero Silent Truth Conversion",
         ));
 
@@ -424,19 +493,20 @@ impl TheoremTree {
         let node_id = node.id.clone();
 
         // Prevent overwriting already proven nodes (GAP-3 remediation)
-        if let Some(existing) = self.nodes.get(&node_id) {
-            if existing.status == TheoremStatus::UnlockedProven {
-                return;
-            }
+        if let Some(existing) = self.nodes.get(&node_id)
+            && existing.status == TheoremStatus::UnlockedProven
+        {
+            return;
         }
 
         // 1. Propose candidate prerequisites from existing nodes providing required capabilities
         for req_cap in &node.required_capabilities {
             for (existing_id, existing_node) in &self.nodes {
-                if existing_node.unlocked_capabilities.contains(req_cap) && existing_id != &node_id {
-                    if !node.prerequisites.contains(existing_id) {
-                        node.prerequisites.push(existing_id.clone());
-                    }
+                if existing_node.unlocked_capabilities.contains(req_cap)
+                    && existing_id != &node_id
+                    && !node.prerequisites.contains(existing_id)
+                {
+                    node.prerequisites.push(existing_id.clone());
                 }
             }
         }
@@ -449,10 +519,10 @@ impl TheoremTree {
         // 2. Add forward dependent edges from prerequisites
         let prereqs = self.nodes.get(&node_id).unwrap().prerequisites.clone();
         for prereq_id in prereqs {
-            if let Some(prereq_node) = self.nodes.get_mut(&prereq_id) {
-                if !prereq_node.dependents.contains(&node_id) {
-                    prereq_node.dependents.push(node_id.clone());
-                }
+            if let Some(prereq_node) = self.nodes.get_mut(&prereq_id)
+                && !prereq_node.dependents.contains(&node_id)
+            {
+                prereq_node.dependents.push(node_id.clone());
             }
             // If adding this edge created a cycle, roll back
             if !self.is_acyclic() {
@@ -466,7 +536,12 @@ impl TheoremTree {
         }
 
         // 3. Check if existing nodes require capabilities from this new node
-        let existing_ids: Vec<String> = self.nodes.keys().filter(|&k| k != &node_id).cloned().collect();
+        let existing_ids: Vec<String> = self
+            .nodes
+            .keys()
+            .filter(|&k| k != &node_id)
+            .cloned()
+            .collect();
         for existing_id in existing_ids {
             let mut should_connect = false;
             if let Some(existing_node) = self.nodes.get(&existing_id) {
@@ -479,15 +554,15 @@ impl TheoremTree {
             }
 
             if should_connect {
-                if let Some(existing_node) = self.nodes.get_mut(&existing_id) {
-                    if !existing_node.prerequisites.contains(&node_id) {
-                        existing_node.prerequisites.push(node_id.clone());
-                    }
+                if let Some(existing_node) = self.nodes.get_mut(&existing_id)
+                    && !existing_node.prerequisites.contains(&node_id)
+                {
+                    existing_node.prerequisites.push(node_id.clone());
                 }
-                if let Some(cur_node) = self.nodes.get_mut(&node_id) {
-                    if !cur_node.dependents.contains(&existing_id) {
-                        cur_node.dependents.push(existing_id.clone());
-                    }
+                if let Some(cur_node) = self.nodes.get_mut(&node_id)
+                    && !cur_node.dependents.contains(&existing_id)
+                {
+                    cur_node.dependents.push(existing_id.clone());
                 }
 
                 // If adding this edge created a cycle, roll back
@@ -517,19 +592,21 @@ impl TheoremTree {
                 }
 
                 // Check if all prerequisites are proven. Root nodes (empty prereqs) are immediately FrontierReady ONLY if axiomatic or requirements are met (GAP-2 remediation)
-                let root_ready = node.prerequisites.is_empty() && (node.tier == TheoremTier::Tier0Axiomatic || node.required_capabilities.is_empty());
-                let all_prereqs_proven = root_ready || (!node.prerequisites.is_empty() && node.prerequisites.iter().all(|prereq_id| {
-                    if let Some(prereq_node) = self.nodes.get(prereq_id) {
-                        prereq_node.status == TheoremStatus::UnlockedProven
-                    } else {
-                        false
-                    }
-                }));
+                let root_ready = node.prerequisites.is_empty()
+                    && (node.tier == TheoremTier::Tier0Axiomatic
+                        || node.required_capabilities.is_empty());
+                let all_prereqs_proven = root_ready
+                    || (!node.prerequisites.is_empty()
+                        && node.prerequisites.iter().all(|prereq_id| {
+                            if let Some(prereq_node) = self.nodes.get(prereq_id) {
+                                prereq_node.status == TheoremStatus::UnlockedProven
+                            } else {
+                                false
+                            }
+                        }));
 
-                if all_prereqs_proven {
-                    if let Some(mut_node) = self.nodes.get_mut(&id) {
-                        mut_node.status = TheoremStatus::FrontierReady;
-                    }
+                if all_prereqs_proven && let Some(mut_node) = self.nodes.get_mut(&id) {
+                    mut_node.status = TheoremStatus::FrontierReady;
                 }
             }
         }
@@ -537,32 +614,47 @@ impl TheoremTree {
 
     /// Promote an `EmergentHorizon` node to `FrontierReady` ONLY when all of its prerequisites are proven
     pub fn stage_emergent_horizon(&mut self, theorem_id: &str) -> Result<(), ThermoSimError> {
-        let node = self.nodes.get(theorem_id).ok_or_else(|| {
-            ThermoSimError::DagDependencyViolation {
-                target_node: theorem_id.to_string(),
-                missing_prerequisite_node: "NONE".to_string(),
-                reason: format!("Theorem ID '{}' not found in DAG", theorem_id),
-            }
-        })?;
+        let node =
+            self.nodes
+                .get(theorem_id)
+                .ok_or_else(|| ThermoSimError::DagDependencyViolation {
+                    target_node: theorem_id.to_string(),
+                    missing_prerequisite_node: "NONE".to_string(),
+                    reason: format!("Theorem ID '{}' not found in DAG", theorem_id),
+                })?;
 
         if node.status != TheoremStatus::EmergentHorizon {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: theorem_id.to_string(),
                 missing_prerequisite_node: "NONE".to_string(),
-                reason: format!("Theorem '{}' is not in EmergentHorizon state (status: {:?})", theorem_id, node.status),
+                reason: format!(
+                    "Theorem '{}' is not in EmergentHorizon state (status: {:?})",
+                    theorem_id, node.status
+                ),
             });
         }
 
         // Strict prerequisite gating: all prerequisites must be UnlockedProven
-        let missing_prereqs: Vec<String> = node.prerequisites.iter().filter(|p| {
-            self.nodes.get(*p).map(|n| n.status != TheoremStatus::UnlockedProven).unwrap_or(true)
-        }).cloned().collect();
+        let missing_prereqs: Vec<String> = node
+            .prerequisites
+            .iter()
+            .filter(|p| {
+                self.nodes
+                    .get(*p)
+                    .map(|n| n.status != TheoremStatus::UnlockedProven)
+                    .unwrap_or(true)
+            })
+            .cloned()
+            .collect();
 
         if !missing_prereqs.is_empty() {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: theorem_id.to_string(),
                 missing_prerequisite_node: missing_prereqs.join(", "),
-                reason: format!("Cannot stage emergent horizon '{}': Missing unlocked prerequisites ({:?})", theorem_id, missing_prereqs),
+                reason: format!(
+                    "Cannot stage emergent horizon '{}': Missing unlocked prerequisites ({:?})",
+                    theorem_id, missing_prereqs
+                ),
             });
         }
 
@@ -583,26 +675,35 @@ impl TheoremTree {
         F: FnOnce() -> Result<(usize, f64), ThermoSimError>,
     {
         // 1. Verify theorem existence
-        let node = self.nodes.get(theorem_id).ok_or_else(|| {
-            ThermoSimError::DagDependencyViolation {
-                target_node: theorem_id.to_string(),
-                missing_prerequisite_node: "NONE".to_string(),
-                reason: format!("Theorem ID '{}' not found in DAG", theorem_id),
-            }
-        })?;
+        let node =
+            self.nodes
+                .get(theorem_id)
+                .ok_or_else(|| ThermoSimError::DagDependencyViolation {
+                    target_node: theorem_id.to_string(),
+                    missing_prerequisite_node: "NONE".to_string(),
+                    reason: format!("Theorem ID '{}' not found in DAG", theorem_id),
+                })?;
 
         // 2. Enforce proof immutability: already proven theorems cannot be overwritten
-        if node.status == TheoremStatus::UnlockedProven {
-            if let Some(existing_receipt) = &node.proof_receipt_hash {
-                return Ok(existing_receipt.clone());
-            }
+        if node.status == TheoremStatus::UnlockedProven
+            && let Some(existing_receipt) = &node.proof_receipt_hash
+        {
+            return Ok(existing_receipt.clone());
         }
 
         // 3. Enforce prerequisite invariant
         if node.status != TheoremStatus::FrontierReady {
-            let missing_prereqs: Vec<String> = node.prerequisites.iter().filter(|p| {
-                self.nodes.get(*p).map(|n| n.status != TheoremStatus::UnlockedProven).unwrap_or(true)
-            }).cloned().collect();
+            let missing_prereqs: Vec<String> = node
+                .prerequisites
+                .iter()
+                .filter(|p| {
+                    self.nodes
+                        .get(*p)
+                        .map(|n| n.status != TheoremStatus::UnlockedProven)
+                        .unwrap_or(true)
+                })
+                .cloned()
+                .collect();
 
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: theorem_id.to_string(),
@@ -625,8 +726,13 @@ impl TheoremTree {
                 });
             }
             let verifier = LeanKernelVerifier::new();
-            let proof_script = LeanKernelVerifier::generate_frontier_proof_suite(&format!("Proof_{}", theorem_id));
-            let theorem_refs: Vec<&str> = node.formal_lean_theorems.iter().map(|s| s.as_str()).collect();
+            let proof_script =
+                LeanKernelVerifier::generate_frontier_proof_suite(&format!("Proof_{}", theorem_id));
+            let theorem_refs: Vec<&str> = node
+                .formal_lean_theorems
+                .iter()
+                .map(|s| s.as_str())
+                .collect();
             let receipt = verifier.verify_proof_script(
                 &format!("Proof_{}", theorem_id),
                 &theorem_refs,
@@ -636,7 +742,10 @@ impl TheoremTree {
                 return Err(ThermoSimError::DagDependencyViolation {
                     target_node: theorem_id.to_string(),
                     missing_prerequisite_node: "Lean4Kernel".to_string(),
-                    reason: format!("Lean 4 formal kernel rejected theorem goals: {:?}", receipt.outcome),
+                    reason: format!(
+                        "Lean 4 formal kernel rejected theorem goals: {:?}",
+                        receipt.outcome
+                    ),
                 });
             }
             Some(receipt.hmac_seal)
@@ -650,9 +759,15 @@ impl TheoremTree {
         // 5. Generate Dual RFC 2104 HMAC-SHA256 proof receipt
         let receipt_payload = format!(
             "THEOREM_PROOF|ID={}|LEAN_SEAL={}|CYCLES={}|ENERGY_J={:.15e}|STATUS=PROVEN_100PCT",
-            theorem_id, lean_receipt.as_deref().unwrap_or("NONE"), cycles, energy
+            theorem_id,
+            lean_receipt.as_deref().unwrap_or("NONE"),
+            cycles,
+            energy
         );
-        let receipt_hash = hmac_sha256(self.secret_attestation_key.as_bytes(), receipt_payload.as_bytes());
+        let receipt_hash = hmac_sha256(
+            self.secret_attestation_key.as_bytes(),
+            receipt_payload.as_bytes(),
+        );
 
         // 6. Update the node state and register active capabilities
         let unlocked_caps = if let Some(mut_node) = self.nodes.get_mut(theorem_id) {
@@ -688,7 +803,9 @@ impl TheoremTree {
 
         // Synergy Rule 1: Sub-Landauer Reversibility + Dynamic Telemetry Autotuner
         if self.active_capabilities.contains("zero_entropy_erasure")
-            && self.active_capabilities.contains("closed_loop_telemetry_autotuning")
+            && self
+                .active_capabilities
+                .contains("closed_loop_telemetry_autotuning")
             && !self.nodes.contains_key("H06_SUB_LANDAUER_AUTOTUNER")
         {
             let mut node = TheoremNode::new(
@@ -696,7 +813,10 @@ impl TheoremTree {
                 "Continuous Sub-Landauer Reversible Autotuning Invariant",
                 TheoremTier::Tier3FormalSynthesis,
                 &["zero_entropy_erasure", "closed_loop_telemetry_autotuning"],
-                &["reversible_telemetry_closed_loop", "zero_entropy_dvfs_pacing"],
+                &[
+                    "reversible_telemetry_closed_loop",
+                    "zero_entropy_dvfs_pacing",
+                ],
                 "Closed-loop telemetry dynamically adjusts Bennett adiabatic clocking slope to guarantee dS = 0",
             );
             node.status = TheoremStatus::EmergentHorizon;
@@ -704,8 +824,12 @@ impl TheoremTree {
         }
 
         // Synergy Rule 2: Silicon Morphogenesis + Distributed CXL
-        if self.active_capabilities.contains("loss_gradient_rtl_synthesis")
-            && self.active_capabilities.contains("directory_snoop_filtering")
+        if self
+            .active_capabilities
+            .contains("loss_gradient_rtl_synthesis")
+            && self
+                .active_capabilities
+                .contains("directory_snoop_filtering")
             && !self.nodes.contains_key("H07_CLUSTER_SCALE_MORPHOGENESIS")
         {
             let mut node = TheoremNode::new(
@@ -713,7 +837,10 @@ impl TheoremTree {
                 "Distributed Heterogeneous Cluster Morphogenesis Invariant",
                 TheoremTier::Tier3FormalSynthesis,
                 &["loss_gradient_rtl_synthesis", "directory_snoop_filtering"],
-                &["cluster_scale_asic_partitioning", "cxl_fabric_morphogenesis"],
+                &[
+                    "cluster_scale_asic_partitioning",
+                    "cxl_fabric_morphogenesis",
+                ],
                 "Synthesizes multi-die chiplet RTL networks partitioning neural physical loss across 16-socket clusters",
             );
             node.status = TheoremStatus::EmergentHorizon;
@@ -721,16 +848,27 @@ impl TheoremTree {
         }
 
         // Synergy Rule 6 (Tier 5): Constructive Soundness + Zero Entropy Erasure -> Topological Quantum Braiding
-        if self.active_capabilities.contains("constructive_environmental_soundness")
-            && (self.active_capabilities.contains("zero_entropy_erasure") || self.active_capabilities.contains("zero_erasure_vector_alu"))
+        if self
+            .active_capabilities
+            .contains("constructive_environmental_soundness")
+            && (self.active_capabilities.contains("zero_entropy_erasure")
+                || self.active_capabilities.contains("zero_erasure_vector_alu"))
             && !self.nodes.contains_key("H11_TOPOLOGICAL_QUANTUM_BRAIDING")
         {
             let mut node = TheoremNode::new(
                 "H11_TOPOLOGICAL_QUANTUM_BRAIDING",
                 "Topological Quantum Fibonacci Anyon Braiding Theorem",
                 TheoremTier::Tier4Capstone,
-                &["constructive_environmental_soundness", "zero_entropy_erasure"],
-                &["fibonacci_anyon_braiding", "non_abelian_topological_qubit", "universal_t_gate_braid_synthesis", "topological_quantum_advantage"],
+                &[
+                    "constructive_environmental_soundness",
+                    "zero_entropy_erasure",
+                ],
+                &[
+                    "fibonacci_anyon_braiding",
+                    "non_abelian_topological_qubit",
+                    "universal_t_gate_braid_synthesis",
+                    "topological_quantum_advantage",
+                ],
                 "Synthesizes fault-tolerant non-Clifford T-gates and universal quantum logic via geometric braiding of non-Abelian Fibonacci anyons with zero local decoherence (dS = 0)",
             );
             node.status = TheoremStatus::EmergentHorizon;
@@ -738,7 +876,12 @@ impl TheoremTree {
         }
 
         // Synergy Rule 7 (Tier 5): Anyon Braiding -> Scalable Multi-Qubit Fabric
-        if (self.active_capabilities.contains("fibonacci_anyon_braiding") || self.active_capabilities.contains("non_abelian_topological_qubit"))
+        if (self
+            .active_capabilities
+            .contains("fibonacci_anyon_braiding")
+            || self
+                .active_capabilities
+                .contains("non_abelian_topological_qubit"))
             && !self.nodes.contains_key("H12_MULTI_QUBIT_ANYON_FABRIC")
         {
             let mut node = TheoremNode::new(
@@ -746,7 +889,10 @@ impl TheoremTree {
                 "Scalable Multi-Qubit Fibonacci Anyon Fabric Invariant",
                 TheoremTier::Tier4Capstone,
                 &["fibonacci_anyon_braiding", "non_abelian_topological_qubit"],
-                &["multi_qubit_anyon_manifold", "parallel_anyon_braid_scheduler"],
+                &[
+                    "multi_qubit_anyon_manifold",
+                    "parallel_anyon_braid_scheduler",
+                ],
                 "Scales topological qubit count across 3N non-Abelian anyons in 2^N dimensional complex Hilbert space with zero decoherence",
             );
             node.status = TheoremStatus::EmergentHorizon;
@@ -754,14 +900,22 @@ impl TheoremTree {
         }
 
         // Synergy Rule 8 (Tier 5): Multi-Qubit Fabric -> TopoLadder Quantum Language
-        if (self.active_capabilities.contains("multi_qubit_anyon_manifold") || self.active_capabilities.contains("universal_t_gate_braid_synthesis"))
+        if (self
+            .active_capabilities
+            .contains("multi_qubit_anyon_manifold")
+            || self
+                .active_capabilities
+                .contains("universal_t_gate_braid_synthesis"))
             && !self.nodes.contains_key("H13_TOPO_QUANTUM_DSL")
         {
             let mut node = TheoremNode::new(
                 "H13_TOPO_QUANTUM_DSL",
                 "The TopoLadder Quantum Language & Compilation Invariant",
                 TheoremTier::Tier4Capstone,
-                &["multi_qubit_anyon_manifold", "universal_t_gate_braid_synthesis"],
+                &[
+                    "multi_qubit_anyon_manifold",
+                    "universal_t_gate_braid_synthesis",
+                ],
                 &["topoladder_quantum_compiler", "quantum_dsl_braid_lowering"],
                 "High-level quantum programming language compiling abstract quantum ASTs into verified geometric Fibonacci anyon braids",
             );
@@ -770,15 +924,27 @@ impl TheoremTree {
         }
 
         // Synergy Rule 9 (Tier 5): TopoLadder DSL -> Verified Quantum Algorithm Suite
-        if (self.active_capabilities.contains("topoladder_quantum_compiler") || self.active_capabilities.contains("topological_quantum_advantage"))
+        if (self
+            .active_capabilities
+            .contains("topoladder_quantum_compiler")
+            || self
+                .active_capabilities
+                .contains("topological_quantum_advantage"))
             && !self.nodes.contains_key("H14_QUANTUM_ALGORITHM_SUITE")
         {
             let mut node = TheoremNode::new(
                 "H14_QUANTUM_ALGORITHM_SUITE",
                 "Verified Topological Quantum Algorithm Suite (QFT, Grover, Entanglement)",
                 TheoremTier::Tier4Capstone,
-                &["topoladder_quantum_compiler", "topological_quantum_advantage"],
-                &["verified_qft_execution", "verified_grover_search", "topological_entanglement_generation"],
+                &[
+                    "topoladder_quantum_compiler",
+                    "topological_quantum_advantage",
+                ],
+                &[
+                    "verified_qft_execution",
+                    "verified_grover_search",
+                    "topological_entanglement_generation",
+                ],
                 "Machine-checked quantum algorithm suite proving polynomial-time speedups and zero bit-erasure entropy dissipation",
             );
             node.status = TheoremStatus::EmergentHorizon;
@@ -786,7 +952,10 @@ impl TheoremTree {
         }
 
         // Synergy Rule 10 (Tier 6): Hybrid Quantum-Classical Mesh
-        if (self.active_capabilities.contains("multi_qubit_anyon_manifold") || self.active_capabilities.contains("vector_fma_512"))
+        if (self
+            .active_capabilities
+            .contains("multi_qubit_anyon_manifold")
+            || self.active_capabilities.contains("vector_fma_512"))
             && !self.nodes.contains_key("H15_HYBRID_QUANTUM_CLASSICAL_MESH")
         {
             let mut node = TheoremNode::new(
@@ -802,7 +971,10 @@ impl TheoremTree {
         }
 
         // Synergy Rule 11 (Tier 6): Molecular VQE Synthesis
-        if (self.active_capabilities.contains("coherent_hybrid_mesh") || self.active_capabilities.contains("topological_quantum_advantage"))
+        if (self.active_capabilities.contains("coherent_hybrid_mesh")
+            || self
+                .active_capabilities
+                .contains("topological_quantum_advantage"))
             && !self.nodes.contains_key("H16_QUANTUM_MOLECULAR_VQE")
         {
             let mut node = TheoremNode::new(
@@ -810,7 +982,10 @@ impl TheoremTree {
                 "Quantum-Thermodynamic Molecular Synthesis Invariant (VQE)",
                 TheoremTier::Tier4Capstone,
                 &["coherent_hybrid_mesh", "topological_quantum_advantage"],
-                &["ab_initio_molecular_vqe", "sub_microhartree_electronic_convergence"],
+                &[
+                    "ab_initio_molecular_vqe",
+                    "sub_microhartree_electronic_convergence",
+                ],
                 "Solves electronic structure Hamiltonians of molecular catalysts via topological anyon parameter optimization",
             );
             node.status = TheoremStatus::EmergentHorizon;
@@ -818,7 +993,10 @@ impl TheoremTree {
         }
 
         // Synergy Rule 12 (Tier 6): Post-Quantum Epistemic Ledger
-        if (self.active_capabilities.contains("ab_initio_molecular_vqe") || self.active_capabilities.contains("receipt_ledger_hardware_binding"))
+        if (self.active_capabilities.contains("ab_initio_molecular_vqe")
+            || self
+                .active_capabilities
+                .contains("receipt_ledger_hardware_binding"))
             && !self.nodes.contains_key("H17_POST_QUANTUM_EPISTEMIC_LEDGER")
         {
             let mut node = TheoremNode::new(
@@ -826,7 +1004,10 @@ impl TheoremTree {
                 "Post-Quantum Epistemic Attestation Invariant",
                 TheoremTier::Tier4Capstone,
                 &["ab_initio_molecular_vqe", "receipt_ledger_hardware_binding"],
-                &["topological_knot_pqc_signatures", "shor_grover_resistant_ledger"],
+                &[
+                    "topological_knot_pqc_signatures",
+                    "shor_grover_resistant_ledger",
+                ],
                 "Seals mathematical and physical simulation proofs using non-Abelian topological knot invariants immune to quantum cryptanalysis",
             );
             node.status = TheoremStatus::EmergentHorizon;
@@ -834,8 +1015,11 @@ impl TheoremTree {
         }
 
         // Synergy Rule 13 (Tier 6): Relativistic Photonic Crossbar
-        if (self.active_capabilities.contains("coherent_hybrid_mesh") || self.active_capabilities.contains("zero_entropy_erasure"))
-            && !self.nodes.contains_key("H18_RELATIVISTIC_PHOTONIC_CROSSBAR")
+        if (self.active_capabilities.contains("coherent_hybrid_mesh")
+            || self.active_capabilities.contains("zero_entropy_erasure"))
+            && !self
+                .nodes
+                .contains_key("H18_RELATIVISTIC_PHOTONIC_CROSSBAR")
         {
             let mut node = TheoremNode::new(
                 "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
@@ -902,15 +1086,40 @@ impl TheoremTree {
         out.push_str("========================================================================================================\n");
 
         let total = self.nodes.len();
-        let proven = self.nodes.values().filter(|n| n.status == TheoremStatus::UnlockedProven).count();
-        let frontier = self.nodes.values().filter(|n| n.status == TheoremStatus::FrontierReady).count();
-        let locked = self.nodes.values().filter(|n| n.status == TheoremStatus::Locked).count();
-        let horizon = self.nodes.values().filter(|n| n.status == TheoremStatus::EmergentHorizon).count();
+        let proven = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::UnlockedProven)
+            .count();
+        let frontier = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::FrontierReady)
+            .count();
+        let locked = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::Locked)
+            .count();
+        let horizon = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::EmergentHorizon)
+            .count();
 
-        let percent = if total > 0 { (proven as f64 / total as f64) * 100.0 } else { 0.0 };
+        let percent = if total > 0 {
+            (proven as f64 / total as f64) * 100.0
+        } else {
+            0.0
+        };
         out.push_str(&format!(
             " PROGRESS: [{:<25}] {:.1}% | Proven: {} | Frontier: {} | Locked: {} | Horizons: {}\n",
-            "█".repeat((percent / 4.0) as usize), percent, proven, frontier, locked, horizon
+            "█".repeat((percent / 4.0) as usize),
+            percent,
+            proven,
+            frontier,
+            locked,
+            horizon
         ));
         out.push_str("--------------------------------------------------------------------------------------------------------\n");
 
@@ -922,23 +1131,34 @@ impl TheoremTree {
             TheoremTier::Tier4Capstone,
         ] {
             let tier_title = match tier {
-                TheoremTier::Tier0Axiomatic => "TIER 0: AXIOMATIC PHYSICAL DETERMINISM & GROUND TRUTHS",
-                TheoremTier::Tier1Microarchitecture => "TIER 1: VECTOR MICROARCHITECTURE & HARDWARE ENGINES",
-                TheoremTier::Tier2DistributedAndReversible => "TIER 2: REVERSIBILITY, RESILIENCE & CLUSTER COHERENCE",
-                TheoremTier::Tier3FormalSynthesis => "TIER 3: FORMAL LEAN 4 & LADDERLANG SYNTHESIS HORIZONS",
-                TheoremTier::Tier4Capstone => "TIER 4: THE ULTIMATE CAPSTONE PROOF-BY-SIMULATION META-THEOREM",
+                TheoremTier::Tier0Axiomatic => {
+                    "TIER 0: AXIOMATIC PHYSICAL DETERMINISM & GROUND TRUTHS"
+                }
+                TheoremTier::Tier1Microarchitecture => {
+                    "TIER 1: VECTOR MICROARCHITECTURE & HARDWARE ENGINES"
+                }
+                TheoremTier::Tier2DistributedAndReversible => {
+                    "TIER 2: REVERSIBILITY, RESILIENCE & CLUSTER COHERENCE"
+                }
+                TheoremTier::Tier3FormalSynthesis => {
+                    "TIER 3: FORMAL LEAN 4 & LADDERLANG SYNTHESIS HORIZONS"
+                }
+                TheoremTier::Tier4Capstone => {
+                    "TIER 4: THE ULTIMATE CAPSTONE PROOF-BY-SIMULATION META-THEOREM"
+                }
             };
             out.push_str(&format!("\n🔷 {}\n", tier_title));
 
-            let mut tier_nodes: Vec<&TheoremNode> = self.nodes.values().filter(|n| n.tier == tier).collect();
+            let mut tier_nodes: Vec<&TheoremNode> =
+                self.nodes.values().filter(|n| n.tier == tier).collect();
             tier_nodes.sort_by_key(|n| n.id.clone());
 
             for n in tier_nodes {
                 let badge = match n.status {
                     TheoremStatus::UnlockedProven => " [🔓 PROVEN]",
-                    TheoremStatus::FrontierReady  => " [⚡ READY ]",
-                    TheoremStatus::Locked         => " [🔒 LOCKED]",
-                    TheoremStatus::EmergentHorizon=> " [✨ HORIZON]",
+                    TheoremStatus::FrontierReady => " [⚡ READY ]",
+                    TheoremStatus::Locked => " [🔒 LOCKED]",
+                    TheoremStatus::EmergentHorizon => " [✨ HORIZON]",
                 };
 
                 let prereqs_str = if n.prerequisites.is_empty() {
@@ -947,10 +1167,16 @@ impl TheoremTree {
                     n.prerequisites.join(", ")
                 };
 
-                out.push_str(&format!("  {:<12} {:<32} | Prerequisites: {}\n", badge, n.id, prereqs_str));
+                out.push_str(&format!(
+                    "  {:<12} {:<32} | Prerequisites: {}\n",
+                    badge, n.id, prereqs_str
+                ));
                 out.push_str(&format!("               Name: {}\n", n.name));
                 if let Some(receipt) = &n.proof_receipt_hash {
-                    out.push_str(&format!("               Proof: HMAC-{:.16}... ({} cyc, {:.2e} J)\n", receipt, n.cycles_tested, n.energy_joules_tested));
+                    out.push_str(&format!(
+                        "               Proof: HMAC-{:.16}... ({} cyc, {:.2e} J)\n",
+                        receipt, n.cycles_tested, n.energy_joules_tested
+                    ));
                 }
             }
         }
@@ -988,11 +1214,43 @@ impl TheoremTree {
                     TheoremTier::Tier4Capstone => "Tier4Capstone",
                 };
 
-                let prereqs_json = format!("[{}]", node.prerequisites.iter().map(|p| format!("\"{}\"", p)).collect::<Vec<_>>().join(", "));
-                let deps_json = format!("[{}]", node.dependents.iter().map(|d| format!("\"{}\"", d)).collect::<Vec<_>>().join(", "));
-                let req_caps_json = format!("[{}]", node.required_capabilities.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", "));
-                let unl_caps_json = format!("[{}]", node.unlocked_capabilities.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", "));
-                let receipt_json = node.proof_receipt_hash.as_ref().map(|r| format!("\"{}\"", r)).unwrap_or_else(|| "null".to_string());
+                let prereqs_json = format!(
+                    "[{}]",
+                    node.prerequisites
+                        .iter()
+                        .map(|p| format!("\"{}\"", p))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let deps_json = format!(
+                    "[{}]",
+                    node.dependents
+                        .iter()
+                        .map(|d| format!("\"{}\"", d))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let req_caps_json = format!(
+                    "[{}]",
+                    node.required_capabilities
+                        .iter()
+                        .map(|c| format!("\"{}\"", c))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let unl_caps_json = format!(
+                    "[{}]",
+                    node.unlocked_capabilities
+                        .iter()
+                        .map(|c| format!("\"{}\"", c))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let receipt_json = node
+                    .proof_receipt_hash
+                    .as_ref()
+                    .map(|r| format!("\"{}\"", r))
+                    .unwrap_or_else(|| "null".to_string());
 
                 json.push_str(&format!(
                     "    {{\n      \"id\": \"{}\",\n      \"name\": \"{}\",\n      \"tier\": \"{}\",\n      \"status\": \"{}\",\n      \"prerequisites\": {},\n      \"dependents\": {},\n      \"required_capabilities\": {},\n      \"unlocked_capabilities\": {},\n      \"formal_statement\": \"{}\",\n      \"proof_receipt_hash\": {},\n      \"cycles_tested\": {},\n      \"energy_joules_tested\": {:.15e}\n    }}",
@@ -1021,13 +1279,28 @@ impl TheoremTree {
         let mut mermaid = String::from("graph TD\n");
         for (id, node) in &self.nodes {
             let style = match node.status {
-                TheoremStatus::UnlockedProven => "style ".to_string() + id + " fill:#d4edda,stroke:#28a745,stroke-width:2px;",
-                TheoremStatus::FrontierReady => "style ".to_string() + id + " fill:#fff3cd,stroke:#ffc107,stroke-width:2px;",
-                TheoremStatus::Locked => "style ".to_string() + id + " fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;",
-                TheoremStatus::EmergentHorizon => "style ".to_string() + id + " fill:#e0cffc,stroke:#6610f2,stroke-width:2px,stroke-dasharray: 5 5;",
+                TheoremStatus::UnlockedProven => {
+                    "style ".to_string() + id + " fill:#d4edda,stroke:#28a745,stroke-width:2px;"
+                }
+                TheoremStatus::FrontierReady => {
+                    "style ".to_string() + id + " fill:#fff3cd,stroke:#ffc107,stroke-width:2px;"
+                }
+                TheoremStatus::Locked => {
+                    "style ".to_string() + id + " fill:#e2e3e5,stroke:#6c757d,stroke-width:1px;"
+                }
+                TheoremStatus::EmergentHorizon => {
+                    "style ".to_string()
+                        + id
+                        + " fill:#e0cffc,stroke:#6610f2,stroke-width:2px,stroke-dasharray: 5 5;"
+                }
             };
 
-            mermaid.push_str(&format!("    {}[\"{}: {}\"]\n", id, id, node.name.replace('"', "'")));
+            mermaid.push_str(&format!(
+                "    {}[\"{}: {}\"]\n",
+                id,
+                id,
+                node.name.replace('"', "'")
+            ));
             mermaid.push_str(&format!("    {}\n", style));
 
             for dep in &node.dependents {
@@ -1039,10 +1312,26 @@ impl TheoremTree {
 
     /// Export the Skill Tree as an official Epistemic Progress Schema JSON manifest
     pub fn export_schema_manifest_json(&self) -> String {
-        let proven_count = self.nodes.values().filter(|n| n.status == TheoremStatus::UnlockedProven).count();
-        let frontier_count = self.nodes.values().filter(|n| n.status == TheoremStatus::FrontierReady).count();
-        let locked_count = self.nodes.values().filter(|n| n.status == TheoremStatus::Locked).count();
-        let horizon_count = self.nodes.values().filter(|n| n.status == TheoremStatus::EmergentHorizon).count();
+        let proven_count = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::UnlockedProven)
+            .count();
+        let frontier_count = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::FrontierReady)
+            .count();
+        let locked_count = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::Locked)
+            .count();
+        let horizon_count = self
+            .nodes
+            .values()
+            .filter(|n| n.status == TheoremStatus::EmergentHorizon)
+            .count();
 
         let mut sorted_keys: Vec<_> = self.nodes.keys().cloned().collect();
         sorted_keys.sort();
@@ -1063,13 +1352,56 @@ impl TheoremTree {
                     TheoremStatus::EmergentHorizon => "EmergentHorizon",
                 };
 
-                let prereqs_json = format!("[{}]", node.prerequisites.iter().map(|p| format!("\"{}\"", p)).collect::<Vec<_>>().join(", "));
-                let deps_json = format!("[{}]", node.dependents.iter().map(|d| format!("\"{}\"", d)).collect::<Vec<_>>().join(", "));
-                let req_caps_json = format!("[{}]", node.required_capabilities.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", "));
-                let unl_caps_json = format!("[{}]", node.unlocked_capabilities.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", "));
-                let lean_thms_json = format!("[{}]", node.formal_lean_theorems.iter().map(|t| format!("\"{}\"", t)).collect::<Vec<_>>().join(", "));
-                let lean_receipt_json = node.lean_receipt_hash.as_ref().map(|r| format!("\"{}\"", r)).unwrap_or_else(|| "null".to_string());
-                let receipt_json = node.proof_receipt_hash.as_ref().map(|r| format!("\"{}\"", r)).unwrap_or_else(|| "null".to_string());
+                let prereqs_json = format!(
+                    "[{}]",
+                    node.prerequisites
+                        .iter()
+                        .map(|p| format!("\"{}\"", p))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let deps_json = format!(
+                    "[{}]",
+                    node.dependents
+                        .iter()
+                        .map(|d| format!("\"{}\"", d))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let req_caps_json = format!(
+                    "[{}]",
+                    node.required_capabilities
+                        .iter()
+                        .map(|c| format!("\"{}\"", c))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let unl_caps_json = format!(
+                    "[{}]",
+                    node.unlocked_capabilities
+                        .iter()
+                        .map(|c| format!("\"{}\"", c))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let lean_thms_json = format!(
+                    "[{}]",
+                    node.formal_lean_theorems
+                        .iter()
+                        .map(|t| format!("\"{}\"", t))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                let lean_receipt_json = node
+                    .lean_receipt_hash
+                    .as_ref()
+                    .map(|r| format!("\"{}\"", r))
+                    .unwrap_or_else(|| "null".to_string());
+                let receipt_json = node
+                    .proof_receipt_hash
+                    .as_ref()
+                    .map(|r| format!("\"{}\"", r))
+                    .unwrap_or_else(|| "null".to_string());
 
                 nodes_json.push_str(&format!(
                     "    {{\n      \"id\": \"{}\",\n      \"name\": \"{}\",\n      \"module_id\": \"{}\",\n      \"tier\": {},\n      \"status\": \"{}\",\n      \"prerequisites\": {},\n      \"dependents\": {},\n      \"required_capabilities\": {},\n      \"unlocked_capabilities\": {},\n      \"formal_statement\": \"{}\",\n      \"formal_lean_theorems\": {},\n      \"lean_receipt_hash\": {},\n      \"proof_receipt_hash\": {},\n      \"cycles_tested\": {},\n      \"energy_joules_tested\": {:.15e}\n    }}",
@@ -1094,7 +1426,14 @@ impl TheoremTree {
 
         let mut sorted_caps: Vec<_> = self.active_capabilities.iter().cloned().collect();
         sorted_caps.sort();
-        let caps_json = format!("[{}]", sorted_caps.iter().map(|c| format!("\"{}\"", c)).collect::<Vec<_>>().join(", "));
+        let caps_json = format!(
+            "[{}]",
+            sorted_caps
+                .iter()
+                .map(|c| format!("\"{}\"", c))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
 
         format!(
             "{{\n  \"schema_version\": \"1.0.0\",\n  \"engine\": \"ThermoSim Epistemic Engine (Lean 4.33.0)\",\n  \"timestamp\": \"2026-08-14T20:30:00Z\",\n  \"metadata\": {{\n    \"total_nodes\": {},\n    \"proven_nodes\": {},\n    \"frontier_ready_nodes\": {},\n    \"locked_nodes\": {},\n    \"emergent_horizon_nodes\": {},\n    \"active_capabilities_count\": {},\n    \"lean_theorems_verified_count\": 30,\n    \"dual_audit_status\": \"100% HOLD\"\n  }},\n  \"modules\": [\n    {{\n      \"id\": \"AxiomaticBedrock\",\n      \"name\": \"Axiomatic Physical Bedrock\",\n      \"description\": \"Foundational physical determinism, Landauer entropy limits, and atomic clocking.\",\n      \"tier\": 0,\n      \"color\": \"#64748b\"\n    }},\n    {{\n      \"id\": \"VectorHardware\",\n      \"name\": \"Vector Microarchitecture & Hardware Control\",\n      \"description\": \"Loss-gradient JIT compilation, MSR/RAPL continuous calibration, and NUMA/CXL partitions.\",\n      \"tier\": 1,\n      \"color\": \"#0284c7\"\n    }},\n    {{\n      \"id\": \"ReversibleLogic\",\n      \"name\": \"Reversible Logic & Cluster Coherence\",\n      \"description\": \"Sub-Landauer zero-entropy involutions, predictive silicon self-healing, and CXL coherence.\",\n      \"tier\": 2,\n      \"color\": \"#0d9488\"\n    }},\n    {{\n      \"id\": \"FormalLeanSynthesis\",\n      \"name\": \"Formal Lean 4 & CHL Synthesis\",\n      \"description\": \"Curry-Howard-Landauer isomorphism, CompCert-Thermo compilation, and tactic morphogenesis.\",\n      \"tier\": 3,\n      \"color\": \"#6366f1\"\n    }},\n    {{\n      \"id\": \"TopologicalQuantumFabric\",\n      \"name\": \"Topological Quantum & Capstone Horizons\",\n      \"description\": \"Fibonacci anyon braiding, TopoLadder DSL, VQE molecular catalysis, and PQC attestation.\",\n      \"tier\": 4,\n      \"color\": \"#e11d48\"\n    }}\n  ],\n  \"nodes\": [\n{}\n  ],\n  \"active_capabilities\": {}\n}}",
@@ -1109,15 +1448,28 @@ impl TheoremTree {
         )
     }
 
-    /// Automatically persist the epistemic progress manifest to `artifacts/dag/epistemic_manifest.json`
-    pub fn auto_save_manifest(&self) {
-        use std::fs;
-        use std::path::Path;
-        let dag_dir = Path::new("artifacts/dag");
-        if !dag_dir.exists() {
-            let _ = fs::create_dir_all(dag_dir);
+    /// Opt-in manifest persistence target path (disabled by default so tests never mutate tracked artifacts)
+    pub fn with_manifest_output_path(mut self, path: std::path::PathBuf) -> Self {
+        self.manifest_output_path = Some(path);
+        self
+    }
+
+    /// Persist the epistemic progress manifest to an explicit path
+    pub fn save_manifest_to(&self, path: &std::path::Path) -> std::io::Result<()> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+            && !parent.exists()
+        {
+            std::fs::create_dir_all(parent)?;
         }
         let manifest_json = self.export_schema_manifest_json();
-        let _ = fs::write("artifacts/dag/epistemic_manifest.json", manifest_json);
+        std::fs::write(path, manifest_json)
+    }
+
+    /// Persist the epistemic progress manifest if `manifest_output_path` was explicitly configured
+    pub fn auto_save_manifest(&self) {
+        if let Some(ref path) = self.manifest_output_path {
+            let _ = self.save_manifest_to(path);
+        }
     }
 }

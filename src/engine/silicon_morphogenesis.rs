@@ -45,7 +45,10 @@ impl SiliconMorphogenesisEngine {
     ) -> SynthesizedAsicModule {
         let workload = [0.8, 0.85, 0.95];
         let _act = self.graph_rag.neural_net.forward_pass(&workload);
-        let _loss = self.graph_rag.neural_net.backpropagate_physics_loss(target_ops_per_watt);
+        let _loss = self
+            .graph_rag
+            .neural_net
+            .backpropagate_physics_loss(target_ops_per_watt);
 
         let stages = if vector_width_bits >= 512 { 5 } else { 3 };
         let area_mm2 = (vector_width_bits as f64) * 0.0032;
@@ -82,9 +85,19 @@ impl SiliconMorphogenesisEngine {
                      end\n\
                  end\n\
              endmodule\n",
-            module_name, vector_width_bits, stages, area_mm2, peak_power_w,
-            module_name, vector_width_bits - 1, vector_width_bits - 1, vector_width_bits - 1,
-            vector_width_bits - 1, stages - 1, stages - 1, stages - 1
+            module_name,
+            vector_width_bits,
+            stages,
+            area_mm2,
+            peak_power_w,
+            module_name,
+            vector_width_bits - 1,
+            vector_width_bits - 1,
+            vector_width_bits - 1,
+            vector_width_bits - 1,
+            stages - 1,
+            stages - 1,
+            stages - 1
         );
 
         self.total_synthesized_asics_count += 1;

@@ -60,8 +60,11 @@ impl StreamQuantizationEngine {
     /// Step the streaming engine on an incoming byte token in guaranteed O(1) CPU time (<100ns)
     pub fn step_stream_token(&mut self, token: u8) -> Result<ConePathNode, ThermoSimError> {
         // Step 1: Discrete 256-bit rotation and tag mixing (ROL(byte) ^ tag)
-        let tag = (token as u64) | ((token as u64) << 8) | ((token as u64) << 16) | ((token as u64) << 24);
-        
+        let tag = (token as u64)
+            | ((token as u64) << 8)
+            | ((token as u64) << 16)
+            | ((token as u64) << 24);
+
         self.cone_address[0] = self.cone_address[0].rotate_left(8) ^ tag;
         self.cone_address[1] = self.cone_address[1].rotate_left(8) ^ self.cone_address[0];
         self.cone_address[2] = self.cone_address[2].rotate_left(8) ^ self.cone_address[1];
@@ -82,7 +85,10 @@ impl StreamQuantizationEngine {
     }
 
     /// Evaluate an entire continuous stream and verify Ladderlang linear quantization (3n - 1 bound)
-    pub fn evaluate_stream(&mut self, stream_data: &[u8]) -> Result<StreamQuantizationReport, ThermoSimError> {
+    pub fn evaluate_stream(
+        &mut self,
+        stream_data: &[u8],
+    ) -> Result<StreamQuantizationReport, ThermoSimError> {
         let n = stream_data.len();
         if n == 0 {
             return Err(ThermoSimError::DagDependencyViolation {

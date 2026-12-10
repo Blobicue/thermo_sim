@@ -3,10 +3,10 @@
 //! Models 1 MB L2 Cache (12-cycle latency ~2.85 ns) and 96 MB L3 3D V-Cache (44-cycle latency ~10.47 ns).
 //! Maintains physical line backing storage, LRU replacement, and Infinity Fabric bus contention latency penalties.
 
-use std::collections::HashMap;
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
 use crate::components::l1_cache::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
+use std::collections::HashMap;
 
 /// L2 Cache Line Count (16,384 lines of 64 bytes = 1 MB)
 pub const L2_CACHE_LINE_COUNT: usize = 16_384;
@@ -85,14 +85,26 @@ impl L2Cache1M {
             });
         }
 
-        let current_state = self.mesi_states.get(line_index).cloned().unwrap_or(MesiState::Invalid);
+        let current_state = self
+            .mesi_states
+            .get(line_index)
+            .cloned()
+            .unwrap_or(MesiState::Invalid);
         if current_state == MesiState::Invalid {
-            let next_state = if is_shared { MesiState::Shared } else { MesiState::Exclusive };
+            let next_state = if is_shared {
+                MesiState::Shared
+            } else {
+                MesiState::Exclusive
+            };
             self.line_valid[line_index] = true;
             self.mesi_states[line_index] = next_state;
         }
 
-        let data = self.storage.get(&line_index).cloned().unwrap_or([false; 512]);
+        let data = self
+            .storage
+            .get(&line_index)
+            .cloned()
+            .unwrap_or([false; 512]);
         let energy = Joules(1.2e-12 * (read_duration.0 * f_clock.0));
         Ok((data, energy))
     }
@@ -150,7 +162,11 @@ impl L3VCache96M {
             });
         }
 
-        let out_bits = self.storage.get(&line_index).cloned().unwrap_or([false; 512]);
+        let out_bits = self
+            .storage
+            .get(&line_index)
+            .cloned()
+            .unwrap_or([false; 512]);
         // L3 Read Energy ~35.0 pJ per line
         Ok((out_bits, Joules(3.50e-11)))
     }
@@ -181,6 +197,7 @@ impl MemoryHierarchyController {
 
     /// Fetch a cache line, trying L1 first, falling back to L2 on miss, and L3 on L2 miss
     /// Accounting for Infinity Fabric bus contention latency penalty on misses.
+    #[allow(clippy::too_many_arguments)]
     pub fn fetch_line(
         &mut self,
         l1_index: usize,
@@ -205,7 +222,9 @@ impl MemoryHierarchyController {
         if !force_l2_miss {
             // L1 Miss, L2 Cache Hit (12 cycles + bus cycles)
             let is_dirty = self.l2.mesi_states.get(l2_index) == Some(&MesiState::Modified);
-            let (data, energy) = self.l2.read_line(l2_index, duration, f_clock, force_l1_miss)?;
+            let (data, energy) = self
+                .l2
+                .read_line(l2_index, duration, f_clock, force_l1_miss)?;
             let l2_latency = Seconds(self.l2.min_access_latency(f_clock).0 + bus_contention_delay);
             // Writeback energy only if line was modified (dirty writeback ~2.5 pJ)
             let writeback_energy = if is_dirty { 2.5e-12 } else { 0.0 };
@@ -215,7 +234,8 @@ impl MemoryHierarchyController {
         // L1 & L2 Miss, L3 3D V-Cache Hit (44 cycles + 8 bus contention cycles = 52 cycles total)
         let (data, energy) = self.l3.read_line(l3_index, duration, f_clock)?;
         let l3_bus_contention_cycles = 8.0;
-        let l3_latency = Seconds(self.l3.min_access_latency(f_clock).0 + (l3_bus_contention_cycles / f_clock.0));
+        let l3_latency =
+            Seconds(self.l3.min_access_latency(f_clock).0 + (l3_bus_contention_cycles / f_clock.0));
         let writeback_energy = 5.0e-12; // DRAM fill writeback energy
 
         self.l1.write_line(l1_index, data, Joules(1.0e-15))?;

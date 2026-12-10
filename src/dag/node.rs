@@ -73,8 +73,9 @@ impl DagNodeId {
             | DagNodeId::Mem303L2Cache1M
             | DagNodeId::Mem304L3VCache96M => DagLevel::Level3AluAndMemory,
 
-            DagNodeId::Core401CoreModule7800X3D
-            | DagNodeId::Proc402MultiCoreProcessor7800X3D => DagLevel::Level4ProcessorAssembly,
+            DagNodeId::Core401CoreModule7800X3D | DagNodeId::Proc402MultiCoreProcessor7800X3D => {
+                DagLevel::Level4ProcessorAssembly
+            }
 
             DagNodeId::Compiler501BitSlicePipelineRouter => DagLevel::Level5CompilerRouter,
         }
@@ -83,8 +84,12 @@ impl DagNodeId {
     pub fn name(&self) -> &'static str {
         match self {
             DagNodeId::Phys001LandauerLimit => "NODE_PHYS_001 (Landauer Bound E >= k_B T ln 2)",
-            DagNodeId::Phys002BoltzmannTyranny => "NODE_PHYS_002 (Boltzmann Tyranny S >= 60 mV/dec)",
-            DagNodeId::Phys003DielectricBreakdown => "NODE_PHYS_003 (Oxide Breakdown E_ox <= 10^7 V/cm)",
+            DagNodeId::Phys002BoltzmannTyranny => {
+                "NODE_PHYS_002 (Boltzmann Tyranny S >= 60 mV/dec)"
+            }
+            DagNodeId::Phys003DielectricBreakdown => {
+                "NODE_PHYS_003 (Oxide Breakdown E_ox <= 10^7 V/cm)"
+            }
             DagNodeId::Phys004RcWireDelay => "NODE_PHYS_004 (RC Wire Delay τ = R*C)",
             DagNodeId::Phys005SenseAmpThreshold => "NODE_PHYS_005 (Sense Amp ΔV >= 80 mV)",
             DagNodeId::Phys006PackageTdpCeiling => "NODE_PHYS_006 (Package TDP Limit P <= 120 W)",
@@ -94,15 +99,21 @@ impl DagNodeId {
             DagNodeId::Logic201Inverter => "NODE_LOGIC_201 (CmosInverter)",
             DagNodeId::Logic202Nand2 => "NODE_LOGIC_202 (CmosNand2)",
             DagNodeId::Logic203Nor2 => "NODE_LOGIC_203 (CmosNor2)",
-            DagNodeId::Logic204FanOutDriveController => "NODE_LOGIC_204 (FanOutDriveController <= 16)",
+            DagNodeId::Logic204FanOutDriveController => {
+                "NODE_LOGIC_204 (FanOutDriveController <= 16)"
+            }
             DagNodeId::Logic205ZmmRegister512 => "NODE_LOGIC_205 (ZmmRegister512 Vector Slate)",
             DagNodeId::Alu301VpAlu512 => "NODE_ALU_301 (VpAlu512 SIMD Vector Engine)",
             DagNodeId::Mem302L1DataCache32K => "NODE_MEM_302 (L1DataCache32K 4-cycle)",
             DagNodeId::Mem303L2Cache1M => "NODE_MEM_303 (L2Cache1M 12-cycle)",
             DagNodeId::Mem304L3VCache96M => "NODE_MEM_304 (L3VCache96M 44-cycle 3D V-Cache)",
             DagNodeId::Core401CoreModule7800X3D => "NODE_CORE_401 (CoreModule7800X3D)",
-            DagNodeId::Proc402MultiCoreProcessor7800X3D => "NODE_PROC_402 (MultiCoreProcessor7800X3D)",
-            DagNodeId::Compiler501BitSlicePipelineRouter => "NODE_COMPILER_501 (BitSlicePipelineRouter)",
+            DagNodeId::Proc402MultiCoreProcessor7800X3D => {
+                "NODE_PROC_402 (MultiCoreProcessor7800X3D)"
+            }
+            DagNodeId::Compiler501BitSlicePipelineRouter => {
+                "NODE_COMPILER_501 (BitSlicePipelineRouter)"
+            }
         }
     }
 }

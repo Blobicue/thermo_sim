@@ -29,7 +29,10 @@ impl MultiQubitTopologicalRegister {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "MultiQubitTopologicalRegister".to_string(),
                 missing_prerequisite_node: "num_qubits".to_string(),
-                reason: format!("Supported qubit count is 1..=16 (requested: {})", num_qubits),
+                reason: format!(
+                    "Supported qubit count is 1..=16 (requested: {})",
+                    num_qubits
+                ),
             });
         }
 
@@ -48,12 +51,19 @@ impl MultiQubitTopologicalRegister {
     }
 
     /// Apply a single-qubit unitary gate (synthesized from anyon braiding) to target qubit
-    pub fn apply_single_qubit_unitary(&mut self, target_qubit: usize, u: &UnitaryMatrix2x2) -> Result<(), ThermoSimError> {
+    pub fn apply_single_qubit_unitary(
+        &mut self,
+        target_qubit: usize,
+        u: &UnitaryMatrix2x2,
+    ) -> Result<(), ThermoSimError> {
         if target_qubit >= self.num_qubits {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "MultiQubitRegister".to_string(),
                 missing_prerequisite_node: format!("QubitIndex:{}", target_qubit),
-                reason: format!("Target qubit {} exceeds register size {}", target_qubit, self.num_qubits),
+                reason: format!(
+                    "Target qubit {} exceeds register size {}",
+                    target_qubit, self.num_qubits
+                ),
             });
         }
 
@@ -94,8 +104,14 @@ impl MultiQubitTopologicalRegister {
         let inv_sqrt_2 = 1.0 / 2.0_f64.sqrt();
         let u_h = UnitaryMatrix2x2 {
             m: [
-                [Complex64::new(inv_sqrt_2, 0.0), Complex64::new(inv_sqrt_2, 0.0)],
-                [Complex64::new(inv_sqrt_2, 0.0), Complex64::new(-inv_sqrt_2, 0.0)],
+                [
+                    Complex64::new(inv_sqrt_2, 0.0),
+                    Complex64::new(inv_sqrt_2, 0.0),
+                ],
+                [
+                    Complex64::new(inv_sqrt_2, 0.0),
+                    Complex64::new(-inv_sqrt_2, 0.0),
+                ],
             ],
         };
         self.apply_single_qubit_unitary(target_qubit, &u_h)
@@ -113,8 +129,15 @@ impl MultiQubitTopologicalRegister {
     }
 
     /// Apply a Controlled-NOT (CNOT) Entangling Gate between control and target qubits
-    pub fn apply_cnot(&mut self, ctrl_qubit: usize, target_qubit: usize) -> Result<(), ThermoSimError> {
-        if ctrl_qubit >= self.num_qubits || target_qubit >= self.num_qubits || ctrl_qubit == target_qubit {
+    pub fn apply_cnot(
+        &mut self,
+        ctrl_qubit: usize,
+        target_qubit: usize,
+    ) -> Result<(), ThermoSimError> {
+        if ctrl_qubit >= self.num_qubits
+            || target_qubit >= self.num_qubits
+            || ctrl_qubit == target_qubit
+        {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "MultiQubitRegister".to_string(),
                 missing_prerequisite_node: format!("CNOT({}, {})", ctrl_qubit, target_qubit),

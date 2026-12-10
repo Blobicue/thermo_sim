@@ -11,8 +11,8 @@
 use crate::components::zmm_register::ZmmRegister512;
 use crate::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
 use crate::formal::topological_quantum::{Complex64, UnitaryMatrix2x2};
-use crate::types::units::Kelvin;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::Kelvin;
 
 /// A coherent hybrid execution frame binding classical registers to quantum anyon registers
 #[derive(Debug, Clone)]
@@ -46,7 +46,10 @@ impl HybridQuantumClassicalMesh {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "HybridQuantumClassicalMesh".to_string(),
                 missing_prerequisite_node: "num_qubits".to_string(),
-                reason: format!("Supported qubit count is 1..=16 (requested: {})", num_qubits),
+                reason: format!(
+                    "Supported qubit count is 1..=16 (requested: {})",
+                    num_qubits
+                ),
             });
         }
         Ok(Self {
@@ -76,8 +79,7 @@ impl HybridQuantumClassicalMesh {
     ) -> Result<(), ThermoSimError> {
         let n = self.num_qubits.min(8);
 
-        for q in 0..n {
-            let theta = param_zmm[q];
+        for (q, &theta) in param_zmm.iter().enumerate().take(n) {
             // Parametric Z-rotation: R_z(theta) = diag(e^{-i*theta/2}, e^{i*theta/2})
             let u_rot = UnitaryMatrix2x2 {
                 m: [
@@ -85,7 +87,9 @@ impl HybridQuantumClassicalMesh {
                     [Complex64::zero(), Complex64::from_polar(1.0, theta / 2.0)],
                 ],
             };
-            frame.quantum_register.apply_single_qubit_unitary(q, &u_rot)?;
+            frame
+                .quantum_register
+                .apply_single_qubit_unitary(q, &u_rot)?;
         }
 
         frame.total_hybrid_cycles += self.cxl_latency_cycles;
@@ -98,8 +102,8 @@ impl HybridQuantumClassicalMesh {
     pub fn read_probabilities_to_zmm(&self, frame: &HybridExecutionFrame) -> [f64; 8] {
         let mut out = [0.0; 8];
         let n = (1 << self.num_qubits).min(8);
-        for i in 0..n {
-            out[i] = frame.quantum_register.state_probability(i);
+        for (i, slot) in out.iter_mut().enumerate().take(n) {
+            *slot = frame.quantum_register.state_probability(i);
         }
         out
     }

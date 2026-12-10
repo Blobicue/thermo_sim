@@ -3,9 +3,9 @@
 //! Maps information-theoretic flows, thermodynamic entropy transfers, and computability abstractions
 //! between primary physical nodes.
 
-use std::collections::{HashMap, VecDeque};
-use crate::types::errors::ThermoSimError;
 use crate::dag::node::DagNodeId;
+use crate::types::errors::ThermoSimError;
+use std::collections::{HashMap, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SemanticCategory {
@@ -71,7 +71,9 @@ pub struct SemanticDag {
 
 impl Default for SemanticDag {
     fn default() -> Self {
-        let mut dag = Self { nodes: HashMap::new() };
+        let mut dag = Self {
+            nodes: HashMap::new(),
+        };
         dag.build_master_semantic_dag();
         dag
     }
@@ -261,7 +263,9 @@ impl SemanticDag {
 
         let mut queue = VecDeque::new();
         for (id, &deg) in &in_degree {
-            if deg == 0 { queue.push_back(id.clone()); }
+            if deg == 0 {
+                queue.push_back(id.clone());
+            }
         }
 
         let mut sorted = Vec::new();
@@ -271,7 +275,9 @@ impl SemanticDag {
                 for n in neighbors {
                     let d = in_degree.get_mut(n).unwrap();
                     *d -= 1;
-                    if *d == 0 { queue.push_back(n.clone()); }
+                    if *d == 0 {
+                        queue.push_back(n.clone());
+                    }
                 }
             }
         }

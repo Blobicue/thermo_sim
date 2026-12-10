@@ -2,9 +2,9 @@
 //!
 //! Enforces strict physical dependency contracts from Level 0 (Physics) to Level 5 (Compiler Router).
 
-use std::collections::{HashMap, HashSet, VecDeque};
-use crate::types::errors::ThermoSimError;
 use crate::dag::node::*;
+use crate::types::errors::ThermoSimError;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Debug, Clone)]
 pub struct PhysicsDag {
@@ -30,20 +30,38 @@ impl PhysicsDag {
     fn build_master_physics_dag(&mut self) {
         // Level 0: Physics (No dependencies)
         self.add_node(PhysicsDagNode::new(DagNodeId::Phys001LandauerLimit, vec![]));
-        self.add_node(PhysicsDagNode::new(DagNodeId::Phys002BoltzmannTyranny, vec![]));
-        self.add_node(PhysicsDagNode::new(DagNodeId::Phys003DielectricBreakdown, vec![]));
+        self.add_node(PhysicsDagNode::new(
+            DagNodeId::Phys002BoltzmannTyranny,
+            vec![],
+        ));
+        self.add_node(PhysicsDagNode::new(
+            DagNodeId::Phys003DielectricBreakdown,
+            vec![],
+        ));
         self.add_node(PhysicsDagNode::new(DagNodeId::Phys004RcWireDelay, vec![]));
-        self.add_node(PhysicsDagNode::new(DagNodeId::Phys005SenseAmpThreshold, vec![]));
-        self.add_node(PhysicsDagNode::new(DagNodeId::Phys006PackageTdpCeiling, vec![]));
+        self.add_node(PhysicsDagNode::new(
+            DagNodeId::Phys005SenseAmpThreshold,
+            vec![],
+        ));
+        self.add_node(PhysicsDagNode::new(
+            DagNodeId::Phys006PackageTdpCeiling,
+            vec![],
+        ));
 
         // Level 1: Semiconductor Devices
         self.add_node(PhysicsDagNode::new(
             DagNodeId::Dev101NmosTransistor,
-            vec![DagNodeId::Phys002BoltzmannTyranny, DagNodeId::Phys003DielectricBreakdown],
+            vec![
+                DagNodeId::Phys002BoltzmannTyranny,
+                DagNodeId::Phys003DielectricBreakdown,
+            ],
         ));
         self.add_node(PhysicsDagNode::new(
             DagNodeId::Dev102PmosTransistor,
-            vec![DagNodeId::Phys002BoltzmannTyranny, DagNodeId::Phys003DielectricBreakdown],
+            vec![
+                DagNodeId::Phys002BoltzmannTyranny,
+                DagNodeId::Phys003DielectricBreakdown,
+            ],
         ));
         self.add_node(PhysicsDagNode::new(
             DagNodeId::Dev103SramCell6T,
@@ -58,7 +76,10 @@ impl PhysicsDag {
         // Level 2: CMOS Logic & Registers
         self.add_node(PhysicsDagNode::new(
             DagNodeId::Logic201Inverter,
-            vec![DagNodeId::Dev101NmosTransistor, DagNodeId::Dev102PmosTransistor],
+            vec![
+                DagNodeId::Dev101NmosTransistor,
+                DagNodeId::Dev102PmosTransistor,
+            ],
         ));
         self.add_node(PhysicsDagNode::new(
             DagNodeId::Logic202Nand2,
@@ -112,7 +133,10 @@ impl PhysicsDag {
         ));
         self.add_node(PhysicsDagNode::new(
             DagNodeId::Mem303L2Cache1M,
-            vec![DagNodeId::Mem302L1DataCache32K, DagNodeId::Phys004RcWireDelay],
+            vec![
+                DagNodeId::Mem302L1DataCache32K,
+                DagNodeId::Phys004RcWireDelay,
+            ],
         ));
         self.add_node(PhysicsDagNode::new(
             DagNodeId::Mem304L3VCache96M,
@@ -211,17 +235,23 @@ impl PhysicsDag {
                 continue;
             }
 
-            let node = self.nodes.get(&curr_id).ok_or_else(|| ThermoSimError::DagDependencyViolation {
-                target_node: target_id.name().to_string(),
-                missing_prerequisite_node: curr_id.name().to_string(),
-                reason: "Node missing from physical DAG!".to_string(),
-            })?;
+            let node =
+                self.nodes
+                    .get(&curr_id)
+                    .ok_or_else(|| ThermoSimError::DagDependencyViolation {
+                        target_node: target_id.name().to_string(),
+                        missing_prerequisite_node: curr_id.name().to_string(),
+                        reason: "Node missing from physical DAG!".to_string(),
+                    })?;
 
             if !node.is_valid {
                 return Err(ThermoSimError::DagDependencyViolation {
                     target_node: target_id.name().to_string(),
                     missing_prerequisite_node: curr_id.name().to_string(),
-                    reason: format!("Prerequisite node '{}' is currently INVALID due to physical law refusal!", curr_id.name()),
+                    reason: format!(
+                        "Prerequisite node '{}' is currently INVALID due to physical law refusal!",
+                        curr_id.name()
+                    ),
                 });
             }
 
@@ -248,11 +278,11 @@ impl PhysicsDag {
                     continue;
                 }
                 for dep in &node.dependencies {
-                    if let Some(dep_node) = current_nodes.get(dep) {
-                        if !dep_node.is_valid {
-                            self.nodes.get_mut(node_id).unwrap().is_valid = false;
-                            changed = true;
-                        }
+                    if let Some(dep_node) = current_nodes.get(dep)
+                        && !dep_node.is_valid
+                    {
+                        self.nodes.get_mut(node_id).unwrap().is_valid = false;
+                        changed = true;
                     }
                 }
             }
@@ -280,7 +310,10 @@ impl PhysicsDag {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: target_id.name().to_string(),
                 missing_prerequisite_node: "DANGLING_NODE".to_string(),
-                reason: format!("DAG contains {} unreferenced dangling nodes!", self.nodes.len() - visited.len()),
+                reason: format!(
+                    "DAG contains {} unreferenced dangling nodes!",
+                    self.nodes.len() - visited.len()
+                ),
             });
         }
 

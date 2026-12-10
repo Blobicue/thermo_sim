@@ -14,7 +14,7 @@ pub struct ClusterNodeState {
 
 #[derive(Debug, Clone)]
 pub struct DistributedCxlFabric {
-    pub total_sockets_count: usize, // e.g. 4 sockets
+    pub total_sockets_count: usize,                  // e.g. 4 sockets
     pub cxl_pool_total_bandwidth_bytes_per_sec: f64, // 256.0 GB/s PCIe 6.0 x32 CXL Fabric
     pub cluster_nodes: Vec<ClusterNodeState>,
     pub total_cluster_reduction_barriers_count: usize,
@@ -49,10 +49,7 @@ impl DistributedCxlFabric {
 
     /// Execute a zero-copy cluster-wide parallel vector reduction barrier
     /// Returns (total_latency_cycles, total_energy_joules)
-    pub fn execute_cluster_vector_reduction(
-        &mut self,
-        cluster_mask: u64,
-    ) -> (u64, f64) {
+    pub fn execute_cluster_vector_reduction(&mut self, cluster_mask: u64) -> (u64, f64) {
         let active_sockets = cluster_mask.count_ones() as usize;
         let active_count = active_sockets.max(1);
 

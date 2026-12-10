@@ -4,9 +4,9 @@
 //! (4,096 arrays of physical 6T SRAM cells). Models 4-cycle access latency (~0.95 ns),
 //! bitline differential sensing, and cache read timeouts.
 
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
 use crate::components::sram_cell::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// L1 Data Cache Line Count (512 lines of 64 bytes = 32 KB)
 pub const L1_CACHE_LINE_COUNT: usize = 512;
@@ -92,7 +92,7 @@ impl L1DataCache32K {
             let bit = line.cells[i].read_bitline(discharge_time)?;
             out_bits[i] = bit;
             // Sense amplifier read energy ~4.5 pJ per line
-            total_read_energy += 8.79e-15; 
+            total_read_energy += 8.79e-15;
         }
 
         Ok((out_bits, Joules(total_read_energy)))

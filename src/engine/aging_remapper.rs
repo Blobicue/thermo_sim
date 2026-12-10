@@ -28,16 +28,19 @@ impl Default for SiliconAgingRemapper {
         let mut wear_table = HashMap::new();
         let mut map = [0usize; 32];
         for i in 0..64 {
-            wear_table.insert(i, PhysicalSlateWearState {
-                physical_slate_id: i,
-                cumulative_active_cycles: 0,
-                accumulated_temperature_k: 300.0,
-                bti_threshold_drift_volts: 0.0,
-                is_quarantined_for_cooling: false,
-            });
+            wear_table.insert(
+                i,
+                PhysicalSlateWearState {
+                    physical_slate_id: i,
+                    cumulative_active_cycles: 0,
+                    accumulated_temperature_k: 300.0,
+                    bti_threshold_drift_volts: 0.0,
+                    is_quarantined_for_cooling: false,
+                },
+            );
         }
-        for i in 0..32 {
-            map[i] = i; // Initial 1:1 mapping
+        for (i, slot) in map.iter_mut().enumerate() {
+            *slot = i; // Initial 1:1 mapping
         }
 
         Self {
@@ -85,12 +88,14 @@ impl SiliconAgingRemapper {
         for (id, state) in self.slate_wear_table.iter_mut() {
             if *id != phys_id && state.is_quarantined_for_cooling {
                 // Exponential Newton cooling towards ambient 300K
-                state.accumulated_temperature_k = (state.accumulated_temperature_k * 0.95 + 300.0 * 0.05).max(300.0);
+                state.accumulated_temperature_k =
+                    (state.accumulated_temperature_k * 0.95 + 300.0 * 0.05).max(300.0);
 
                 // Physical BTI relaxation occurs only once temperature drops below 310 K
                 if state.accumulated_temperature_k <= 310.0 {
                     let recovery_rate = 5.0e-5 * (cycles as f64).powf(0.15);
-                    state.bti_threshold_drift_volts = (state.bti_threshold_drift_volts - recovery_rate).max(0.0);
+                    state.bti_threshold_drift_volts =
+                        (state.bti_threshold_drift_volts - recovery_rate).max(0.0);
                     if state.bti_threshold_drift_volts < self.threshold_drift_limit_volts * 0.5 {
                         // Un-quarantine once healed below 50% threshold limit
                         state.is_quarantined_for_cooling = false;
@@ -105,11 +110,12 @@ impl SiliconAgingRemapper {
             let mut lowest_drift = f64::MAX;
 
             for i in 32..64 {
-                if let Some(candidate) = self.slate_wear_table.get(&i) {
-                    if !candidate.is_quarantined_for_cooling && candidate.bti_threshold_drift_volts < lowest_drift {
-                        lowest_drift = candidate.bti_threshold_drift_volts;
-                        best_target = Some(i);
-                    }
+                if let Some(candidate) = self.slate_wear_table.get(&i)
+                    && !candidate.is_quarantined_for_cooling
+                    && candidate.bti_threshold_drift_volts < lowest_drift
+                {
+                    lowest_drift = candidate.bti_threshold_drift_volts;
+                    best_target = Some(i);
                 }
             }
 

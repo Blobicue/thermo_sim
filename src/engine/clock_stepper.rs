@@ -3,10 +3,10 @@
 //! Forces all processor, memory, and physical transistor operations to be evaluated
 //! relative to a single indivisible CPU clock cycle (tau_cycle = 1 / f_clock).
 
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
-use crate::engine::multi_core::*;
 use crate::engine::isa::*;
+use crate::engine::multi_core::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 #[derive(Debug, Clone)]
 pub struct CycleExecutionTelemetry {
@@ -69,7 +69,8 @@ impl Default for ClockCycleEngine {
             aging_remapper: crate::engine::aging_remapper::SiliconAgingRemapper::new(),
             distributed_cxl: crate::components::distributed_cxl::DistributedCxlFabric::new(),
             morphogenesis: crate::engine::silicon_morphogenesis::SiliconMorphogenesisEngine::new(),
-            thermo_complexity: crate::engine::thermo_complexity::ThermodynamicComplexityAnalyzer::new(),
+            thermo_complexity:
+                crate::engine::thermo_complexity::ThermodynamicComplexityAnalyzer::new(),
             current_cycle: 0,
             current_time: Seconds(0.0),
             pc: 0,
@@ -112,104 +113,198 @@ impl ClockCycleEngine {
         } else if let Some(instr) = self.current_instruction.clone() {
             // Execute instruction state transition logic
             match instr.opcode {
-                ThermoOpcode::VecAnd { dest_reg, src1_reg, src2_reg } => {
+                ThermoOpcode::VecAnd {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
                     let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
                     let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
                     let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpand(
-                        &r1, &r2, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                        &r1,
+                        &r2,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::VecXor { dest_reg, src1_reg, src2_reg } => {
+                ThermoOpcode::VecXor {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
                     let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
                     let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
                     let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpxor(
-                        &r1, &r2, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                        &r1,
+                        &r2,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::VecOr { dest_reg, src1_reg, src2_reg } => {
+                ThermoOpcode::VecOr {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
                     let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
                     let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
                     let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpor(
-                        &r1, &r2, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                        &r1,
+                        &r2,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::VecSll { dest_reg, src_reg, shift_bits } => {
+                ThermoOpcode::VecSll {
+                    dest_reg,
+                    src_reg,
+                    shift_bits,
+                } => {
                     let r = self.processor.cores[0].zmm_registers[src_reg].clone();
                     let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpsll(
-                        &r, shift_bits, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                        &r,
+                        shift_bits,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::VecSrl { dest_reg, src_reg, shift_bits } => {
+                ThermoOpcode::VecSrl {
+                    dest_reg,
+                    src_reg,
+                    shift_bits,
+                } => {
                     let r = self.processor.cores[0].zmm_registers[src_reg].clone();
                     let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpsrl(
-                        &r, shift_bits, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                        &r,
+                        shift_bits,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::VecFma { dest_reg, src1_reg, src2_reg, src3_reg } => {
+                ThermoOpcode::VecFma {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                    src3_reg,
+                } => {
                     let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
                     let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
                     let r3 = self.processor.cores[0].zmm_registers[src3_reg].clone();
                     let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpfma(
-                        &r1, &r2, &r3, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                        &r1,
+                        &r2,
+                        &r3,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::VecBlend { dest_reg, src1_reg, src2_reg, mask_reg } => {
+                ThermoOpcode::VecBlend {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                    mask_reg,
+                } => {
                     let r1 = self.processor.cores[0].zmm_registers[src1_reg].clone();
                     let r2 = self.processor.cores[0].zmm_registers[src2_reg].clone();
                     let rm = self.processor.cores[0].zmm_registers[mask_reg].clone();
                     let (res, e_dyn, _) = self.processor.cores[0].alu.execute_vpblend(
-                        &r1, &r2, &rm, self.processor.cores[0].v_dd, self.processor.cores[0].f_clock,
+                        &r1,
+                        &r2,
+                        &rm,
+                        self.processor.cores[0].v_dd,
+                        self.processor.cores[0].f_clock,
                     )?;
                     self.processor.cores[0].zmm_registers[dest_reg] = res;
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::LoadL1 { dest_reg, cache_line_idx } => {
+                ThermoOpcode::LoadL1 {
+                    dest_reg,
+                    cache_line_idx,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
-                        cache_line_idx, 0, 0, false, false, Seconds(1.0e-8), f_clock,
+                        cache_line_idx,
+                        0,
+                        0,
+                        false,
+                        false,
+                        Seconds(1.0e-8),
+                        f_clock,
                     )?;
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(data, Joules(1.0e-15));
                     cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
-                ThermoOpcode::LoadL2 { dest_reg, cache_line_idx } => {
+                ThermoOpcode::LoadL2 {
+                    dest_reg,
+                    cache_line_idx,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
-                        cache_line_idx, cache_line_idx, 0, true, false, Seconds(1.0e-8), f_clock,
+                        cache_line_idx,
+                        cache_line_idx,
+                        0,
+                        true,
+                        false,
+                        Seconds(1.0e-8),
+                        f_clock,
                     )?;
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(data, Joules(1.0e-15));
                     cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
-                ThermoOpcode::LoadL3 { dest_reg, cache_line_idx } => {
+                ThermoOpcode::LoadL3 {
+                    dest_reg,
+                    cache_line_idx,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (data, _, e_dyn) = self.processor.cores[0].memory.fetch_line(
-                        cache_line_idx, cache_line_idx, cache_line_idx, true, true, Seconds(1.0e-8), f_clock,
+                        cache_line_idx,
+                        cache_line_idx,
+                        cache_line_idx,
+                        true,
+                        true,
+                        Seconds(1.0e-8),
+                        f_clock,
                     )?;
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(data, Joules(1.0e-15));
                     cycle_dynamic_energy += e_dyn.0 + 1.0e-15;
                 }
-                ThermoOpcode::StoreL1 { src_reg, cache_line_idx } => {
+                ThermoOpcode::StoreL1 {
+                    src_reg,
+                    cache_line_idx,
+                } => {
                     let data = self.processor.cores[0].zmm_registers[src_reg].bits;
-                    let _ = self.processor.cores[0].memory.l1.write_line(cache_line_idx, data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].memory.l1.write_line(
+                        cache_line_idx,
+                        data,
+                        Joules(1.0e-15),
+                    );
                     self.processor.broadcast_invalidation(0, cache_line_idx);
                     cycle_dynamic_energy += 1.0e-15;
                 }
-                ThermoOpcode::DramLoad { dest_reg, dram_addr } => {
+                ThermoOpcode::DramLoad {
+                    dest_reg,
+                    dram_addr,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (cycles, e_dyn) = self.dram.access_memory(dram_addr, false, f_clock)?;
                     let dram_data = [true; 512]; // 64-byte payload
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(dram_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(dram_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
@@ -224,7 +319,8 @@ impl ClockCycleEngine {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (cycles, e_dyn) = self.nvme.read_page(lba, f_clock)?;
                     let nvme_data = [true; 512]; // 4KB page chunk payload
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(nvme_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(nvme_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
@@ -235,7 +331,11 @@ impl ClockCycleEngine {
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::GpuMmaFP16 { dest_reg, src1_reg, src2_reg } => {
+                ThermoOpcode::GpuMmaFP16 {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let bits1 = self.processor.cores[0].zmm_registers[src1_reg].bits;
                     let bits2 = self.processor.cores[0].zmm_registers[src2_reg].bits;
@@ -253,46 +353,69 @@ impl ClockCycleEngine {
                         gpu_res_bits[i] = out[i] > 0.0;
                     }
 
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(gpu_res_bits, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(gpu_res_bits, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::PchDmiTransfer { dest_reg, payload_bytes } => {
+                ThermoOpcode::PchDmiTransfer {
+                    dest_reg,
+                    payload_bytes,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (cycles, e_dyn) = self.pch.transfer_dmi_payload(payload_bytes, f_clock)?;
                     let pch_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(pch_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(pch_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::UsbHostTransfer { dest_reg, payload_bytes } => {
+                ThermoOpcode::UsbHostTransfer {
+                    dest_reg,
+                    payload_bytes,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
                     let (cycles, e_dyn) = self.usb_nic.transfer_usb_data(payload_bytes, f_clock)?;
                     let usb_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(usb_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(usb_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::NicPacketDma { dest_reg, frame_bytes } => {
+                ThermoOpcode::NicPacketDma {
+                    dest_reg,
+                    frame_bytes,
+                } => {
                     let f_clock = self.processor.cores[0].f_clock;
-                    let (cycles, e_dyn) = self.usb_nic.transfer_nic_dma_packet(frame_bytes, f_clock)?;
+                    let (cycles, e_dyn) =
+                        self.usb_nic.transfer_nic_dma_packet(frame_bytes, f_clock)?;
                     let nic_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(nic_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(nic_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += cycles.saturating_sub(1);
                     cycle_dynamic_energy += e_dyn.0;
                 }
-                ThermoOpcode::GraphRagQuery { dest_reg, target_subsystem_id } => {
-                    let _res = self.graph_rag.query_hardware_topology(target_subsystem_id, &[])?;
+                ThermoOpcode::GraphRagQuery {
+                    dest_reg,
+                    target_subsystem_id,
+                } => {
+                    let _res = self
+                        .graph_rag
+                        .query_hardware_topology(target_subsystem_id, &[])?;
                     let _workload = [0.5, 0.8, 0.9];
                     let _nn_act = self.graph_rag.neural_net.forward_pass(&_workload);
                     let _loss = self.graph_rag.neural_net.backpropagate_physics_loss(1.5e11);
 
                     let rag_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(rag_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(rag_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 41; // 42 total cycles
                     cycle_dynamic_energy += 1.2e-9;
                 }
-                ThermoOpcode::SemanticQuery { dest_reg, intent_id } => {
+                ThermoOpcode::SemanticQuery {
+                    dest_reg,
+                    intent_id,
+                } => {
                     let sem_id = match intent_id {
                         8 => crate::dag::semantic::SemanticNodeId::Sem008ComputeBoundMatrixMath,
                         9 => crate::dag::semantic::SemanticNodeId::Sem009SpatialMemoryPrefetch,
@@ -302,71 +425,117 @@ impl ClockCycleEngine {
                     };
                     let _res = self.graph_rag.query_semantic_hardware_intent(sem_id)?;
                     let sem_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(sem_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(sem_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 23; // 24 total cycles
                     cycle_dynamic_energy += 8.5e-10;
                 }
-                ThermoOpcode::CxlMemoryPoolTransfer { dest_reg, pool_addr } => {
-                    let (latency, energy, _) = self.cxl_mesh.perform_memory_access(0, pool_addr, false);
+                ThermoOpcode::CxlMemoryPoolTransfer {
+                    dest_reg,
+                    pool_addr,
+                } => {
+                    let (latency, energy, _) =
+                        self.cxl_mesh.perform_memory_access(0, pool_addr, false);
                     let cxl_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(cxl_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(cxl_data, Joules(1.0e-15));
                     if latency > 1 {
                         self.stall_cycles_remaining += latency - 1;
                     }
                     cycle_dynamic_energy += energy;
                 }
-                ThermoOpcode::NumaRemoteAccess { dest_reg, remote_addr } => {
-                    let (latency, energy, _) = self.cxl_mesh.perform_memory_access(0, remote_addr, false);
+                ThermoOpcode::NumaRemoteAccess {
+                    dest_reg,
+                    remote_addr,
+                } => {
+                    let (latency, energy, _) =
+                        self.cxl_mesh.perform_memory_access(0, remote_addr, false);
                     let numa_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(numa_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(numa_data, Joules(1.0e-15));
                     if latency > 1 {
                         self.stall_cycles_remaining += latency - 1;
                     }
                     cycle_dynamic_energy += energy;
                 }
-                ThermoOpcode::ReversibleVecTransform { dest_reg, src1_reg, src2_reg, control_reg } => {
+                ThermoOpcode::ReversibleVecTransform {
+                    dest_reg,
+                    src1_reg,
+                    src2_reg,
+                    control_reg,
+                } => {
                     let mut b_src1 = self.processor.cores[0].zmm_registers[src1_reg].bits;
                     let mut b_src2 = self.processor.cores[0].zmm_registers[src2_reg].bits;
                     let b_ctrl = self.processor.cores[0].zmm_registers[control_reg].bits;
-                    let (e_diss, _) = self.reversible_gates.execute_fredkin_cswap_512(&b_ctrl, &mut b_src1, &mut b_src2);
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(b_src1, e_diss);
+                    let (e_diss, _) = self.reversible_gates.execute_fredkin_cswap_512(
+                        &b_ctrl,
+                        &mut b_src1,
+                        &mut b_src2,
+                    );
+                    let _ =
+                        self.processor.cores[0].zmm_registers[dest_reg].write_bits(b_src1, e_diss);
                     cycle_dynamic_energy += e_diss.0;
                 }
-                ThermoOpcode::DynamicSiliconRemap { physical_slate_src, .. } => {
-                    let (_, remapped) = self.aging_remapper.record_activity_and_check_remapping(physical_slate_src, 1, 320.0);
+                ThermoOpcode::DynamicSiliconRemap {
+                    physical_slate_src, ..
+                } => {
+                    let (_, remapped) = self.aging_remapper.record_activity_and_check_remapping(
+                        physical_slate_src,
+                        1,
+                        320.0,
+                    );
                     if remapped {
                         cycle_dynamic_energy += 1.5e-12;
                     }
                 }
                 ThermoOpcode::ClusterReductionBarrier { cluster_mask, .. } => {
-                    let (latency, energy) = self.distributed_cxl.execute_cluster_vector_reduction(cluster_mask);
+                    let (latency, energy) = self
+                        .distributed_cxl
+                        .execute_cluster_vector_reduction(cluster_mask);
                     if latency > 1 {
                         self.stall_cycles_remaining += latency - 1;
                     }
                     cycle_dynamic_energy += energy;
                 }
-                ThermoOpcode::MorphogenesisSynthesize { workload_id, dest_verilog_ptr } => {
-                    let _module = self.morphogenesis.synthesize_workload_asic(&format!("AsicModule_{}", workload_id), 512, 1.5e11);
+                ThermoOpcode::MorphogenesisSynthesize {
+                    workload_id,
+                    dest_verilog_ptr,
+                } => {
+                    let _module = self.morphogenesis.synthesize_workload_asic(
+                        &format!("AsicModule_{}", workload_id),
+                        512,
+                        1.5e11,
+                    );
                     let synth_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_verilog_ptr].write_bits(synth_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_verilog_ptr]
+                        .write_bits(synth_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 63; // 64 total cycles
                     cycle_dynamic_energy += 2.5e-9;
                 }
-                ThermoOpcode::ComputeThermoEntropyCost { problem_class, dest_reg } => {
+                ThermoOpcode::ComputeThermoEntropyCost {
+                    problem_class,
+                    dest_reg,
+                } => {
                     let p_class = match problem_class {
                         0 => crate::engine::thermo_complexity::ThermoComplexityClass::SubLandauerReversible,
                         1 => crate::engine::thermo_complexity::ThermoComplexityClass::PThermodynamic,
                         2 => crate::engine::thermo_complexity::ThermoComplexityClass::NPThermodynamic,
                         _ => crate::engine::thermo_complexity::ThermoComplexityClass::ExpThermodynamic,
                     };
-                    let metrics = self.thermo_complexity.analyze_algorithm_complexity(p_class, 100);
+                    let metrics = self
+                        .thermo_complexity
+                        .analyze_algorithm_complexity(p_class, 100);
                     let cost_data = [true; 512];
-                    let _ = self.processor.cores[0].zmm_registers[dest_reg].write_bits(cost_data, Joules(1.0e-15));
+                    let _ = self.processor.cores[0].zmm_registers[dest_reg]
+                        .write_bits(cost_data, Joules(1.0e-15));
                     self.stall_cycles_remaining += 17; // 18 total cycles
                     cycle_dynamic_energy += metrics.total_dissipated_energy_joules.min(1.0e-8);
                 }
                 ThermoOpcode::Jnz { reg, .. } => {
-                    let _ = self.processor.cores[0].zmm_registers[reg].bits.iter().any(|&b| b);
+                    let _ = self.processor.cores[0].zmm_registers[reg]
+                        .bits
+                        .iter()
+                        .any(|&b| b);
                 }
                 ThermoOpcode::Nop | ThermoOpcode::Halt => {}
             }
@@ -393,7 +562,10 @@ impl ClockCycleEngine {
     }
 
     /// Execute a custom `ThermoProgram` cycle-by-cycle to completion
-    pub fn run_program(&mut self, program: &ThermoProgram) -> Result<ExecutionReport, ThermoSimError> {
+    pub fn run_program(
+        &mut self,
+        program: &ThermoProgram,
+    ) -> Result<ExecutionReport, ThermoSimError> {
         self.pc = 0;
         let mut executed_instr_count = 0;
         // 3-Stage Pipeline Write Window: [EX stage (1 cycle ago), MEM stage (2 cycles ago), WB stage (3 cycles ago)]
@@ -407,14 +579,24 @@ impl ClockCycleEngine {
 
             // Check RAW (Read-After-Write) hazard across full 3-stage pipeline window (EX, MEM, WB)
             let raw_stall_cycles = match &instr.opcode {
-                ThermoOpcode::VecAnd { src1_reg, src2_reg, .. }
-                | ThermoOpcode::VecXor { src1_reg, src2_reg, .. }
-                | ThermoOpcode::VecOr { src1_reg, src2_reg, .. } => {
+                ThermoOpcode::VecAnd {
+                    src1_reg, src2_reg, ..
+                }
+                | ThermoOpcode::VecXor {
+                    src1_reg, src2_reg, ..
+                }
+                | ThermoOpcode::VecOr {
+                    src1_reg, src2_reg, ..
+                } => {
                     let r1 = Some(*src1_reg);
                     let r2 = Some(*src2_reg);
-                    if pipeline_write_window[0].is_some() && (pipeline_write_window[0] == r1 || pipeline_write_window[0] == r2) {
+                    if pipeline_write_window[0].is_some()
+                        && (pipeline_write_window[0] == r1 || pipeline_write_window[0] == r2)
+                    {
                         2 // 2-cycle stall for EX-stage dependency without forwarding
-                    } else if pipeline_write_window[1].is_some() && (pipeline_write_window[1] == r1 || pipeline_write_window[1] == r2) {
+                    } else if pipeline_write_window[1].is_some()
+                        && (pipeline_write_window[1] == r1 || pipeline_write_window[1] == r2)
+                    {
                         1 // 1-cycle stall for MEM-stage dependency
                     } else {
                         0
@@ -446,11 +628,17 @@ impl ClockCycleEngine {
             // Dynamic 2-bit Saturating Counter Branch Target Buffer (BTB) prediction & state machine update
             let is_branch_mispredicted = match &instr.opcode {
                 ThermoOpcode::Jnz { reg, target_pc } => {
-                    let branch_taken = self.processor.cores[0].zmm_registers[*reg].bits.iter().any(|&b| b);
+                    let branch_taken = self.processor.cores[0].zmm_registers[*reg]
+                        .bits
+                        .iter()
+                        .any(|&b| b);
                     let current_pc = self.pc;
-                    let predictor_state = self.branch_predictor_2bit.entry(current_pc).or_insert_with(|| {
-                        if *target_pc <= current_pc { 2 } else { 1 } // Default: 10 (Weakly Taken) for loops, 01 (Weakly Not-Taken) for forward
-                    });
+                    let predictor_state = self
+                        .branch_predictor_2bit
+                        .entry(current_pc)
+                        .or_insert_with(|| {
+                            if *target_pc <= current_pc { 2 } else { 1 } // Default: 10 (Weakly Taken) for loops, 01 (Weakly Not-Taken) for forward
+                        });
                     let predict_taken = *predictor_state >= 2;
 
                     // Update 2-bit saturating counter state: 00 <-> 01 <-> 10 <-> 11
@@ -465,7 +653,8 @@ impl ClockCycleEngine {
                 _ => false,
             };
 
-            let latency = instr.execution_latency_cycles_with_mispredict(is_branch_mispredicted) + raw_stall_cycles;
+            let latency = instr.execution_latency_cycles_with_mispredict(is_branch_mispredicted)
+                + raw_stall_cycles;
 
             // Shift pipeline write window
             let next_dest = match &instr.opcode {
@@ -495,7 +684,10 @@ impl ClockCycleEngine {
             // Advance program counter: for Jnz, jump if branch taken, otherwise advance by 1
             match &instr.opcode {
                 ThermoOpcode::Jnz { reg, target_pc } => {
-                    let branch_taken = self.processor.cores[0].zmm_registers[*reg].bits.iter().any(|&b| b);
+                    let branch_taken = self.processor.cores[0].zmm_registers[*reg]
+                        .bits
+                        .iter()
+                        .any(|&b| b);
                     if branch_taken {
                         self.pc = *target_pc;
                     } else {

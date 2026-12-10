@@ -3,14 +3,14 @@
 //! Models DDR5-6000 timing parameters (CL30-38-38-96), row buffer hits vs conflicts,
 //! bank activation power (E_act), tRAS row active bounds, and tREFI refresh stalls.
 
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// DDR5-6000 Timing Specifications
 pub const DDR5_FREQ_HZ: f64 = 3.0e9; // 3000 MHz clock rate (DDR5-6000 MT/s)
-pub const DDR5_CL_CYCLES: u64 = 30;  // CAS Latency (10.0 ns)
+pub const DDR5_CL_CYCLES: u64 = 30; // CAS Latency (10.0 ns)
 pub const DDR5_T_RCD_CYCLES: u64 = 38; // Row to Column Delay (12.67 ns)
-pub const DDR5_T_RP_CYCLES: u64 = 38;  // Row Precharge Delay (12.67 ns)
+pub const DDR5_T_RP_CYCLES: u64 = 38; // Row Precharge Delay (12.67 ns)
 pub const DDR5_T_RAS_CYCLES: u64 = 96; // Minimum Row Active Time (32.0 ns)
 pub const DDR5_TREFI_INTERVAL_NS: f64 = 7800.0; // Refresh Interval (7.8 microseconds)
 
@@ -105,11 +105,7 @@ impl Ddr5MemoryController {
         let cpu_cycles = (latency_ns * 1.0e-9 * cpu_f_clock.0).ceil() as u64;
 
         // Energy model: 1.25 nJ per 64-byte burst read/write + 0.45 nJ bank activate
-        let energy_joules = if is_hit {
-            1.25e-9
-        } else {
-            1.25e-9 + 0.45e-9
-        };
+        let energy_joules = if is_hit { 1.25e-9 } else { 1.25e-9 + 0.45e-9 };
 
         // Update Bank State
         self.banks[bank_idx].open_row = Some(row_idx);

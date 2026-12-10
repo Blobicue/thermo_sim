@@ -69,7 +69,9 @@ impl ScpAttestationEngine {
             .ledger
             .last()
             .map(|r| r.signature_hash.clone())
-            .unwrap_or_else(|| "0000000000000000000000000000000000000000000000000000000000000000".to_string());
+            .unwrap_or_else(|| {
+                "0000000000000000000000000000000000000000000000000000000000000000".to_string()
+            });
 
         let receipt_id = format!("SCP_REC_{:06}", self.ledger.len() + 1);
 
@@ -105,7 +107,8 @@ impl ScpAttestationEngine {
 
     /// Audit the entire ledger chain to verify zero tampering or silent truth conversion
     pub fn verify_ledger_integrity(&self) -> bool {
-        let mut prev_hash = "0000000000000000000000000000000000000000000000000000000000000000".to_string();
+        let mut prev_hash =
+            "0000000000000000000000000000000000000000000000000000000000000000".to_string();
 
         for receipt in &self.ledger {
             if receipt.previous_receipt_hash != prev_hash {
@@ -124,7 +127,8 @@ impl ScpAttestationEngine {
                 receipt.is_physically_verified
             );
 
-            let expected_hash = hmac_sha256(self.secret_key.as_bytes(), expected_payload.as_bytes());
+            let expected_hash =
+                hmac_sha256(self.secret_key.as_bytes(), expected_payload.as_bytes());
             if receipt.signature_hash != expected_hash {
                 return false;
             }

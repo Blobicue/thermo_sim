@@ -3,8 +3,8 @@
 //! Models USB 3.2 Gen 2x2 (20 Gbps) host PHY controller delay, packet framing,
 //! and 10GbE Network Interface Card (NIC) PCIe DMA packet transfer latency.
 
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// USB 3.2 Gen 2x2 Throughput (20 Gbps = 2.5 GB/s)
 pub const USB32_BANDWIDTH_BYTES_PER_SEC: f64 = 2.5e9;

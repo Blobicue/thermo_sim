@@ -3,12 +3,12 @@
 //! Unifies 32 ZMM registers, VpAlu512 SIMD vector ALU engine, Memory Hierarchy Controller
 //! (L1/L2/L3 V-Cache), and DVFS unit into a single physical execution pipeline.
 
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
-use crate::physics::constants::*;
-use crate::components::zmm_register::*;
 use crate::components::alu_vector::*;
 use crate::components::l2_l3_cache::*;
+use crate::components::zmm_register::*;
+use crate::physics::constants::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 #[derive(Debug, Clone)]
 pub struct CoreTelemetry {
@@ -67,7 +67,9 @@ impl CoreModule7800X3D {
         pmos.temp = self.temp;
         // ~1,000,000 active logic transistors per core die
         let gate_count = 1_000_000.0;
-        let static_p = (nmos.calculate_static_leakage_power(self.v_dd).0 + pmos.calculate_static_leakage_power(self.v_dd).0) * (gate_count / 2.0);
+        let static_p = (nmos.calculate_static_leakage_power(self.v_dd).0
+            + pmos.calculate_static_leakage_power(self.v_dd).0)
+            * (gate_count / 2.0);
         Watts(static_p)
     }
 
@@ -77,23 +79,30 @@ impl CoreModule7800X3D {
         let reg1 = self.zmm_registers[1].clone(); // Tag1
 
         // T0: Execute VPANDD to generate Redex Mask in ZMM2
-        let (redex_mask, e_t0, p_t0) = self.alu.execute_vpand(&reg0, &reg1, self.v_dd, self.f_clock)?;
+        let (redex_mask, e_t0, p_t0) =
+            self.alu
+                .execute_vpand(&reg0, &reg1, self.v_dd, self.f_clock)?;
         self.zmm_registers[2] = redex_mask.clone();
 
         // T1: Execute VPXORD to shift De Bruijn indices in ZMM3
         let reg3 = self.zmm_registers[3].clone();
-        let (db_shifted, e_t1, p_t1) = self.alu.execute_vpxor(&reg3, &redex_mask, self.v_dd, self.f_clock)?;
+        let (db_shifted, e_t1, p_t1) =
+            self.alu
+                .execute_vpxor(&reg3, &redex_mask, self.v_dd, self.f_clock)?;
         self.zmm_registers[3] = db_shifted;
 
         // T2: Re-bind root tags in ZMM0
-        let (tag0_next, e_t2, p_t2) = self.alu.execute_vpor(&reg0, &redex_mask, self.v_dd, self.f_clock)?;
+        let (tag0_next, e_t2, p_t2) =
+            self.alu
+                .execute_vpor(&reg0, &redex_mask, self.v_dd, self.f_clock)?;
         self.zmm_registers[0] = tag0_next;
 
         let static_power = self.calculate_core_static_leakage_power();
         let dynamic_power = Watts((p_t0.0 + p_t1.0 + p_t2.0) / 3.0);
         let step_power = Watts(dynamic_power.0 + static_power.0);
-        
-        let step_energy = Joules((e_t0.0 + e_t1.0 + e_t2.0) + (static_power.0 * (3.0 / self.f_clock.0)));
+
+        let step_energy =
+            Joules((e_t0.0 + e_t1.0 + e_t2.0) + (static_power.0 * (3.0 / self.f_clock.0)));
 
         self.total_energy_joules += step_energy.0;
         self.executed_cycles += 3;

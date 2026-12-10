@@ -3,8 +3,8 @@
 //! Models 32-thread SIMT Warps, 16x16 FP16 Tensor Core MMA units,
 //! and HBM3e 1,024-bit wide PHY bus bandwidth (1.2 TB/s).
 
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// HBM3e Memory Bandwidth (1.2 TB/s)
 pub const HBM3E_BANDWIDTH_BYTES_PER_SEC: f64 = 1.2e12;
@@ -68,6 +68,11 @@ impl GpuTensorCoreAccelerator {
         self.total_hbm_bytes_transferred += 2048;
         self.total_energy_joules += energy_joules;
 
-        Ok((out_matrix, cpu_cycles, Joules(energy_joules), Watts(power_watts)))
+        Ok((
+            out_matrix,
+            cpu_cycles,
+            Joules(energy_joules),
+            Watts(power_watts),
+        ))
     }
 }

@@ -3,18 +3,31 @@
 //! Compiles bijective information-preserving computational ASTs into reversible vector slates,
 //! guaranteeing zero logical bit erasures (ΔS = 0) and sub-Landauer thermodynamic dissipation.
 
-use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
 use crate::components::reversible_gate::ReversibleGateEngine;
+use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
 use crate::types::errors::ThermoSimError;
 
 pub const REVERSIBLE_SCRATCH_REG: usize = 31; // Dedicated ZMM register for reversible intermediate scratch
 
 #[derive(Debug, Clone)]
 pub enum ReversibleAstNode {
-    ReversibleCswap { control_reg: usize, reg_a: usize, reg_b: usize },
-    ReversibleCcnot { reg_a: usize, reg_b: usize, target_c: usize },
-    ReversiblePermute { reg: usize, shift_amount: usize },
-    BennettChargeRecovery { reg: usize },
+    ReversibleCswap {
+        control_reg: usize,
+        reg_a: usize,
+        reg_b: usize,
+    },
+    ReversibleCcnot {
+        reg_a: usize,
+        reg_b: usize,
+        target_c: usize,
+    },
+    ReversiblePermute {
+        reg: usize,
+        shift_amount: usize,
+    },
+    BennettChargeRecovery {
+        reg: usize,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -47,7 +60,11 @@ impl ReversibleJitCompiler {
 
         for node in nodes {
             match node {
-                ReversibleAstNode::ReversibleCswap { control_reg, reg_a, reg_b } => {
+                ReversibleAstNode::ReversibleCswap {
+                    control_reg,
+                    reg_a,
+                    reg_b,
+                } => {
                     // Bijective CSWAP preserving BOTH registers without bit erasure:
                     // execute_vpblend(src1, src2, mask) -> if mask { src1 } else { src2 }
                     // 1. scratch = (control ? reg_b : reg_a)
@@ -71,7 +88,11 @@ impl ReversibleJitCompiler {
                         src2_reg: REVERSIBLE_SCRATCH_REG,
                     }));
                 }
-                ReversibleAstNode::ReversibleCcnot { reg_a, reg_b, target_c } => {
+                ReversibleAstNode::ReversibleCcnot {
+                    reg_a,
+                    reg_b,
+                    target_c,
+                } => {
                     // Bijective CCNOT: target_c ^= (reg_a & reg_b) without erasing target_c:
                     // 1. scratch = (reg_a & reg_b)
                     instructions.push(ThermoInstruction::new(ThermoOpcode::VecAnd {

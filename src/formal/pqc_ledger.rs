@@ -60,16 +60,31 @@ impl PqcEpistemicLedger {
             let generator_idx = if b % 2 == 0 { 1 } else { 2 };
             let sign = if (b >> 1) % 2 == 0 { 1 } else { -1 };
             braid_signature.push(generator_idx * sign);
-            if i >= 16 { break; } // 16-braid canonical signature word
+            if i >= 16 {
+                break;
+            } // 16-braid canonical signature word
         }
 
         // Compute Topological Knot Hash: Braid sequence concatenated with HMAC
-        let braid_str = braid_signature.iter().map(|g| g.to_string()).collect::<Vec<_>>().join("_");
-        let knot_payload = format!("KNOT_INVARIANT|{}|DOMAIN={}|CLAIM={}|BRAID={}", cert_id, claim_domain, claim_summary, braid_str);
+        let braid_str = braid_signature
+            .iter()
+            .map(|g| g.to_string())
+            .collect::<Vec<_>>()
+            .join("_");
+        let knot_payload = format!(
+            "KNOT_INVARIANT|{}|DOMAIN={}|CLAIM={}|BRAID={}",
+            cert_id, claim_domain, claim_summary, braid_str
+        );
         let knot_hash = hmac_sha256(self.master_pqc_key.as_bytes(), knot_payload.as_bytes());
 
-        let final_seal_payload = format!("PQC_SEAL|{}|KNOT={}|EVIDENCE={}", cert_id, knot_hash, raw_evidence_payload);
-        let lattice_seal = hmac_sha256(self.master_pqc_key.as_bytes(), final_seal_payload.as_bytes());
+        let final_seal_payload = format!(
+            "PQC_SEAL|{}|KNOT={}|EVIDENCE={}",
+            cert_id, knot_hash, raw_evidence_payload
+        );
+        let lattice_seal = hmac_sha256(
+            self.master_pqc_key.as_bytes(),
+            final_seal_payload.as_bytes(),
+        );
 
         let cert = PqcAttestationCertificate {
             certificate_id: cert_id,
@@ -88,9 +103,18 @@ impl PqcEpistemicLedger {
     /// Verify the cryptographic and topological integrity of the entire PQC ledger
     pub fn verify_ledger_integrity(&self) -> bool {
         for cert in &self.certificates {
-            let braid_str = cert.braid_word_signature.iter().map(|g| g.to_string()).collect::<Vec<_>>().join("_");
-            let knot_payload = format!("KNOT_INVARIANT|{}|DOMAIN={}|CLAIM={}|BRAID={}", cert.certificate_id, cert.claim_domain, cert.claim_summary, braid_str);
-            let expected_knot_hash = hmac_sha256(self.master_pqc_key.as_bytes(), knot_payload.as_bytes());
+            let braid_str = cert
+                .braid_word_signature
+                .iter()
+                .map(|g| g.to_string())
+                .collect::<Vec<_>>()
+                .join("_");
+            let knot_payload = format!(
+                "KNOT_INVARIANT|{}|DOMAIN={}|CLAIM={}|BRAID={}",
+                cert.certificate_id, cert.claim_domain, cert.claim_summary, braid_str
+            );
+            let expected_knot_hash =
+                hmac_sha256(self.master_pqc_key.as_bytes(), knot_payload.as_bytes());
 
             if cert.topological_knot_hash != expected_knot_hash {
                 return false;

@@ -3,8 +3,8 @@
 //! Models the motherboard Platform Controller Hub (Southbridge), Direct Media Interface
 //! (DMI 4.0 x8 @ 15.75 GB/s), PCIe Root Complex topology, and eSPI/LPC bus latency.
 
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// DMI 4.0 x8 Bus Link Throughput (15.75 GB/s)
 pub const DMI4_BANDWIDTH_BYTES_PER_SEC: f64 = 15.75e9;

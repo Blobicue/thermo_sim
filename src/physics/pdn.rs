@@ -4,8 +4,8 @@
 //! Equivalent Series Resistance (R_esr = 2.5 mΩ), Equivalent Series Inductance (L_esl = 0.1 nH),
 //! current derivative transient (di/dt), and VRM PID loop voltage recovery.
 
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// Minimum allowable operating supply voltage before digital brownout occurs (0.95 V)
 pub const MIN_OPERATING_VDD_THRESHOLD: f64 = 0.95;
@@ -32,11 +32,11 @@ impl Default for PowerDeliveryNetwork {
     fn default() -> Self {
         Self {
             nominal_v_dd: Volts(1.10),
-            trace_inductance: 0.5e-9,  // 0.5 nH
-            dec_capacitance: 10.0e-6,  // 10 µF
-            r_esr: 0.0025,             // 2.5 mΩ
-            l_esl: 0.1e-9,             // 0.1 nH
-            last_current_draw: 5.0,    // 5.0 A baseline current
+            trace_inductance: 0.5e-9, // 0.5 nH
+            dec_capacitance: 10.0e-6, // 10 µF
+            r_esr: 0.0025,            // 2.5 mΩ
+            l_esl: 0.1e-9,            // 0.1 nH
+            last_current_draw: 5.0,   // 5.0 A baseline current
             q_deficit: 0.0,
         }
     }

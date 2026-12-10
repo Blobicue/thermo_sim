@@ -4,25 +4,34 @@
 //! and the Hardware Topology Graph RAG, synthesizing minimally dissipative AVX-512 vector machine code
 //! with dynamic register liveness allocation and pipeline RAW hazard avoidance.
 
-use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
 use crate::engine::graph_rag::HardwareTopologyGraphRag;
-use crate::types::units::Watts;
+use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
 use crate::types::errors::ThermoSimError;
+use crate::types::units::Watts;
 use std::collections::HashSet;
 
 #[derive(Debug, Clone)]
 pub enum ExprAst {
     ConstantVector([u64; 8]),
     Variable(usize), // ZMM register index or input variable
-    MemoryLoad { cache_line_idx: usize },
+    MemoryLoad {
+        cache_line_idx: usize,
+    },
     Add(Box<ExprAst>, Box<ExprAst>),
     Sub(Box<ExprAst>, Box<ExprAst>),
     Mul(Box<ExprAst>, Box<ExprAst>),
-    Fma { a: Box<ExprAst>, b: Box<ExprAst>, c: Box<ExprAst> },
+    Fma {
+        a: Box<ExprAst>,
+        b: Box<ExprAst>,
+        c: Box<ExprAst>,
+    },
     BitwiseAnd(Box<ExprAst>, Box<ExprAst>),
     BitwiseOr(Box<ExprAst>, Box<ExprAst>),
     BitwiseXor(Box<ExprAst>, Box<ExprAst>),
-    MatrixMultiply { a: Box<ExprAst>, b: Box<ExprAst> },
+    MatrixMultiply {
+        a: Box<ExprAst>,
+        b: Box<ExprAst>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -97,7 +106,10 @@ impl ThermodynamicJitCompiler {
         // Query Graph RAG & Neural Backprop to initialize optimal thermodynamic physical state
         let _workload = [0.7, 0.8, 0.9];
         let _act = self.graph_rag.neural_net.forward_pass(&_workload);
-        let physics_loss = self.graph_rag.neural_net.backpropagate_physics_loss(self.target_ops_per_watt);
+        let physics_loss = self
+            .graph_rag
+            .neural_net
+            .backpropagate_physics_loss(self.target_ops_per_watt);
 
         if physics_loss > 1.0 {
             return Err(ThermoSimError::ThermalBudgetExceeded {

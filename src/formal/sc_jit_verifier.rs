@@ -3,12 +3,12 @@
 //! Proves 100% bit-exact parity between the simulated 512-bit ZMM vector execution engine
 //! and real host CPU 64-byte word execution across randomized operand streams with fail-closed rejection.
 
-use std::time::Instant;
-use crate::engine::thermo_jit::{ExprAst, ThermodynamicJitCompiler};
 use crate::engine::clock_stepper::ClockCycleEngine;
+use crate::engine::thermo_jit::{ExprAst, ThermodynamicJitCompiler};
 use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
-use crate::types::units::Joules;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::Joules;
+use std::time::Instant;
 
 /// Audit Receipt for a Host JIT Bit-Exactness Verification run
 #[derive(Debug, Clone)]
@@ -27,9 +27,14 @@ pub struct IndependentJitVerifier;
 
 impl IndependentJitVerifier {
     /// Execute an exhaustive randomized trial suite testing AST compilation vs native host execution
-    pub fn verify_jit_bit_exactness(seed: u64, num_trials: usize) -> Result<JitVerificationReceipt, ThermoSimError> {
+    pub fn verify_jit_bit_exactness(
+        seed: u64,
+        num_trials: usize,
+    ) -> Result<JitVerificationReceipt, ThermoSimError> {
         let start = Instant::now();
-        let mut prng_state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let mut prng_state = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let mut bit_exact_matches = 0;
         let mut bit_deviations = 0;
         let mut failure_reason = None;
@@ -152,10 +157,15 @@ impl IndependentJitVerifier {
         let outcome = if bit_deviations == 0 && bit_exact_matches == num_trials {
             BenchmarkOutcome::Hold
         } else {
-            BenchmarkOutcome::Break(failure_reason.unwrap_or_else(|| "Bit deviations observed".to_string()))
+            BenchmarkOutcome::Break(
+                failure_reason.unwrap_or_else(|| "Bit deviations observed".to_string()),
+            )
         };
 
-        let hmac_seal = format!("{:x}", seed.wrapping_mul(1099511628211) ^ (bit_exact_matches as u64));
+        let hmac_seal = format!(
+            "{:x}",
+            seed.wrapping_mul(1099511628211) ^ (bit_exact_matches as u64)
+        );
 
         Ok(JitVerificationReceipt {
             verification_id: format!("JIT_VERIFY_S{:04}_N{}", seed, num_trials),

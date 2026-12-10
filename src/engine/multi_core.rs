@@ -3,10 +3,10 @@
 //! Scales CoreModule7800X3D across all 8 physical cores (16 threads) sharing the 96 MB 3D V-Cache.
 //! Manages parallel bit-plane execution, Infinity Fabric bus contention, static leakage power, and package TDP thermal limits.
 
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
 use crate::components::l2_l3_cache::*;
 use crate::engine::core_module::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// Total Number of Physical Cores (8 Cores)
 pub const NUM_PHYSICAL_CORES: usize = 8;
@@ -65,7 +65,8 @@ impl MultiCoreProcessor7800X3D {
 
         // Step dynamic 2D spatial die cooling system
         let dt = Seconds(3.0 / self.cores[0].f_clock.0);
-        self.cooling_system.step_spatial_thermal_mass(&core_powers, Kelvin(300.15), dt);
+        self.cooling_system
+            .step_spatial_thermal_mass(&core_powers, Kelvin(300.15), dt);
 
         for (i, core) in self.cores.iter_mut().enumerate() {
             core.temp = self.cooling_system.die_heatmap.core_temperatures[i];
@@ -114,10 +115,7 @@ impl MultiCoreProcessor7800X3D {
     }
 
     /// Calculate PCIe 6.0 / CXL 3.0 inter-socket fabric latency & transfer energy
-    pub fn calculate_interconnect_transfer_cost(
-        &self,
-        bytes_transferred: usize,
-    ) -> (u64, Joules) {
+    pub fn calculate_interconnect_transfer_cost(&self, bytes_transferred: usize) -> (u64, Joules) {
         // PCIe 6.0 Flit latency: 24 clock cycles base
         let latency_cycles = 24u64 + ((bytes_transferred / 64) as u64 * 4);
         // CXL 3.0 transfer energy: 9.6 pJ / byte

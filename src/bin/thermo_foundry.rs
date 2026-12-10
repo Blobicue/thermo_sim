@@ -5,8 +5,10 @@
 
 use std::env;
 use std::fs;
-use thermo_sim::foundry::industrial_engine::{FoundryRequest, FoundryTargetType, ThermodynamicFoundry};
 use thermo_sim::engine::theorem_tree::TheoremTree;
+use thermo_sim::foundry::industrial_engine::{
+    FoundryRequest, FoundryTargetType, ThermodynamicFoundry,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
@@ -16,7 +18,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match command {
         "build" => {
-            let target_str = args.get(2).map(|s| s.as_str()).unwrap_or("streaming-predictor");
+            let target_str = args
+                .get(2)
+                .map(|s| s.as_str())
+                .unwrap_or("streaming-predictor");
 
             let target_type = match target_str {
                 "streaming-predictor" | "stream" => FoundryTargetType::StreamingPredictor,
@@ -33,27 +38,57 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 num_vector_lanes: 8,
             };
 
-            println!("========================================================================================================");
-            println!("                          THERMOSIM AUTONOMOUS INDUSTRIAL FOUNDRY PIPELINE                              ");
-            println!("========================================================================================================");
+            println!(
+                "========================================================================================================"
+            );
+            println!(
+                "                          THERMOSIM AUTONOMOUS INDUSTRIAL FOUNDRY PIPELINE                              "
+            );
+            println!(
+                "========================================================================================================"
+            );
             println!("[*] INGESTING INTENT: Target = {:?}", request.target_type);
             println!("[*] LAYER 1: Compiling Semantic Intent to Formal Lean 4 Type Class AST...");
-            println!("[*] LAYER 2: Synthesizing Reversible Bijective Circuit Pipeline (CompCert-Thermo, dS = 0)...");
-            println!("[*] LAYER 3: Executing Lean-Tactic Silicon Morphogenesis (Verilog RTL + Timing Closure)...");
-            println!("[*] LAYER 4: Executing Constructive Proof-by-Simulation Gatekeeper (OMEGA Verification)...");
+            println!(
+                "[*] LAYER 2: Synthesizing Reversible Bijective Circuit Pipeline (CompCert-Thermo, dS = 0)..."
+            );
+            println!(
+                "[*] LAYER 3: Executing Lean-Tactic Silicon Morphogenesis (Verilog RTL + Timing Closure)..."
+            );
+            println!(
+                "[*] LAYER 4: Executing Constructive Proof-by-Simulation Gatekeeper (OMEGA Verification)..."
+            );
 
             let artifact = foundry.manufacture(&request)?;
 
-            println!("\n  [+] MANUFACTURING SUCCESS: Artifact '{}' Formally Verified & Synthesized!", artifact.artifact_id);
-            println!("  [+] Timing Closure Slack : {:.2} ps (PASS)", artifact.timing_slack_ps);
-            println!("  [+] Dynamic Power Est    : {:.3} Watts", artifact.dynamic_power_watts);
-            println!("  [+] Genesis Certificate  : HMAC-{:.16}...", artifact.proof_genesis_certificate.hmac_genesis_signature);
-            println!("  [+] Provided Capabilities: {:?}", artifact.provided_capabilities);
+            println!(
+                "\n  [+] MANUFACTURING SUCCESS: Artifact '{}' Formally Verified & Synthesized!",
+                artifact.artifact_id
+            );
+            println!(
+                "  [+] Timing Closure Slack : {:.2} ps (PASS)",
+                artifact.timing_slack_ps
+            );
+            println!(
+                "  [+] Dynamic Power Est    : {:.3} Watts",
+                artifact.dynamic_power_watts
+            );
+            println!(
+                "  [+] Genesis Certificate  : HMAC-{:.16}...",
+                artifact.proof_genesis_certificate.hmac_genesis_signature
+            );
+            println!(
+                "  [+] Provided Capabilities: {:?}",
+                artifact.provided_capabilities
+            );
 
             // Export to artifacts/foundry/
             fs::create_dir_all("artifacts/foundry")?;
             let verilog_file = format!("artifacts/foundry/{}.v", artifact.artifact_id);
-            let cert_file = format!("artifacts/foundry/{}_genesis_cert.json", artifact.artifact_id);
+            let cert_file = format!(
+                "artifacts/foundry/{}_genesis_cert.json",
+                artifact.artifact_id
+            );
 
             fs::write(&verilog_file, &artifact.synthesizable_verilog_rtl)?;
             let cert_json = format!(
@@ -72,37 +107,63 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("[+] Exported Genesis Certificate to: {}", cert_file);
 
             // Dynamically Ingest into Theorem Skill Tree!
-            println!("\n[*] Dynamically ingesting newly manufactured deliverable into Theorem Skill-Tree...");
+            println!(
+                "\n[*] Dynamically ingesting newly manufactured deliverable into Theorem Skill-Tree..."
+            );
             let mut tree = TheoremTree::new();
             tree.ingest_manufactured_artifact(
                 &artifact.artifact_id,
                 &format!("Industrial Deliverable: {:?}", artifact.target_type),
-                &artifact.provided_capabilities.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+                &artifact
+                    .provided_capabilities
+                    .iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>(),
                 &artifact.proof_genesis_certificate.hmac_genesis_signature,
             );
 
             let new_horizons = tree.pulse_dynamic_heartbeat();
-            println!("  [+] Ingestion Complete! Active Capabilities in Tree: {}", tree.active_capabilities.len());
+            println!(
+                "  [+] Ingestion Complete! Active Capabilities in Tree: {}",
+                tree.active_capabilities.len()
+            );
             if !new_horizons.is_empty() {
-                println!("  [✨] DYNAMIC EMERGENT HORIZONS DISCOVERED ({}):", new_horizons.len());
+                println!(
+                    "  [✨] DYNAMIC EMERGENT HORIZONS DISCOVERED ({}):",
+                    new_horizons.len()
+                );
                 for h in new_horizons {
                     println!("       * {:<32} | {}", h.id, h.name);
                 }
             }
-            println!("========================================================================================================");
+            println!(
+                "========================================================================================================"
+            );
         }
         "inspect" => {
-            let cert_path = args.get(2).ok_or("Usage: thermo_foundry inspect <CERT_JSON_PATH>")?;
+            let cert_path = args
+                .get(2)
+                .ok_or("Usage: thermo_foundry inspect <CERT_JSON_PATH>")?;
             let content = fs::read_to_string(cert_path)?;
-            println!("========================================================================================================");
-            println!("                          GENESIS PROOF CERTIFICATE INSPECTOR                                           ");
-            println!("========================================================================================================");
+            println!(
+                "========================================================================================================"
+            );
+            println!(
+                "                          GENESIS PROOF CERTIFICATE INSPECTOR                                           "
+            );
+            println!(
+                "========================================================================================================"
+            );
             println!("{}", content);
-            println!("========================================================================================================");
+            println!(
+                "========================================================================================================"
+            );
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file>]");
-            println!("Available Presets: streaming-predictor, sub-landauer-alu, cluster-cxl-mesh, packet-classifier");
+            println!(
+                "Available Presets: streaming-predictor, sub-landauer-alu, cluster-cxl-mesh, packet-classifier"
+            );
         }
     }
 

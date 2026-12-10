@@ -3,12 +3,12 @@
 //! Independently verifies that synthesized Verilog RTL modules and logic circuits
 //! match the exact Boolean specification of formal AST propositions across all 2^k input valuations.
 
-use std::collections::HashMap;
-use std::time::Instant;
 use crate::components::reversible_gate::ReversibleGateType;
 use crate::formal::chl_isomorphism::{ChlIsomorphismEngine, LeanPropAst};
 use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
 use crate::types::errors::ThermoSimError;
+use std::collections::HashMap;
+use std::time::Instant;
 
 /// Audit Receipt for a Verilog RTL Semantic Verification run
 #[derive(Debug, Clone)]
@@ -84,15 +84,9 @@ impl IndependentVerilogVerifier {
                             (in_a, in_b)
                         }
                     }
-                    ReversibleGateType::ToffoliCCNot => {
-                        (in_a ^ (ctrl && in_b), in_b)
-                    }
-                    ReversibleGateType::FeynmanCNot => {
-                        (in_a ^ ctrl, in_b)
-                    }
-                    ReversibleGateType::BennettClocking => {
-                        (in_a, in_b)
-                    }
+                    ReversibleGateType::ToffoliCCNot => (in_a ^ (ctrl && in_b), in_b),
+                    ReversibleGateType::FeynmanCNot => (in_a ^ ctrl, in_b),
+                    ReversibleGateType::BennettClocking => (in_a, in_b),
                 };
 
                 registers[stage.target_a_reg] = out_a;
@@ -122,10 +116,15 @@ impl IndependentVerilogVerifier {
         let outcome = if mismatch_rows == 0 && matching_rows == num_rows {
             BenchmarkOutcome::Hold
         } else {
-            BenchmarkOutcome::Break(failure_reason.unwrap_or_else(|| "Truth table mismatches detected".to_string()))
+            BenchmarkOutcome::Break(
+                failure_reason.unwrap_or_else(|| "Truth table mismatches detected".to_string()),
+            )
         };
 
-        let hmac_seal = format!("{:x}", (k as u64).wrapping_mul(0x517cc1b727220a95) ^ (matching_rows as u64));
+        let hmac_seal = format!(
+            "{:x}",
+            (k as u64).wrapping_mul(0x517cc1b727220a95) ^ (matching_rows as u64)
+        );
 
         Ok(VerilogVerificationReceipt {
             module_name: module_name.to_string(),
@@ -146,10 +145,18 @@ impl IndependentVerilogVerifier {
             LeanPropAst::False => false,
             LeanPropAst::Var(name) => *env.get(name).unwrap_or(&false),
             LeanPropAst::Not(inner) => !Self::eval_prop_ast(inner, env),
-            LeanPropAst::And(left, right) => Self::eval_prop_ast(left, env) && Self::eval_prop_ast(right, env),
-            LeanPropAst::Or(left, right) => Self::eval_prop_ast(left, env) || Self::eval_prop_ast(right, env),
-            LeanPropAst::Implies(left, right) => !Self::eval_prop_ast(left, env) || Self::eval_prop_ast(right, env),
-            LeanPropAst::Iff(left, right) => Self::eval_prop_ast(left, env) == Self::eval_prop_ast(right, env),
+            LeanPropAst::And(left, right) => {
+                Self::eval_prop_ast(left, env) && Self::eval_prop_ast(right, env)
+            }
+            LeanPropAst::Or(left, right) => {
+                Self::eval_prop_ast(left, env) || Self::eval_prop_ast(right, env)
+            }
+            LeanPropAst::Implies(left, right) => {
+                !Self::eval_prop_ast(left, env) || Self::eval_prop_ast(right, env)
+            }
+            LeanPropAst::Iff(left, right) => {
+                Self::eval_prop_ast(left, env) == Self::eval_prop_ast(right, env)
+            }
         }
     }
 

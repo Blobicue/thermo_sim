@@ -3,12 +3,13 @@
 //! Executes the 512-bit parallel bit-sliced calculator directly on THIS PC's actual
 //! physical CPU hardware using native x86_64 SIMD instructions and RDTSC cycle counters.
 
-use std::arch::x86_64::*;
+#[cfg(target_arch = "x86_64")]
+use std::arch::x86_64::{_mm_lfence, _rdtsc};
 use std::io::Write;
-use thermo_sim::engine::isa::*;
-use thermo_sim::engine::clock_stepper::*;
-use thermo_sim::engine::proof_certificate::*;
 use thermo_sim::dag::graph::*;
+use thermo_sim::engine::clock_stepper::*;
+use thermo_sim::engine::isa::*;
+use thermo_sim::engine::proof_certificate::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("===============================================================================");
@@ -24,12 +25,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let calc_program = ThermoProgram::new(
         "Bit-Sliced 512-Channel Primitive Gate Calculator",
         vec![
-            ThermoInstruction::new(ThermoOpcode::LoadL1 { dest_reg: 0, cache_line_idx: 0 }),
-            ThermoInstruction::new(ThermoOpcode::LoadL2 { dest_reg: 1, cache_line_idx: 1 }),
-            ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 0, src2_reg: 1 }),
-            ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 3, src1_reg: 0, src2_reg: 1 }),
-            ThermoInstruction::new(ThermoOpcode::VecOr { dest_reg: 4, src1_reg: 2, src2_reg: 3 }),
-            ThermoInstruction::new(ThermoOpcode::StoreL1 { src_reg: 4, cache_line_idx: 2 }),
+            ThermoInstruction::new(ThermoOpcode::LoadL1 {
+                dest_reg: 0,
+                cache_line_idx: 0,
+            }),
+            ThermoInstruction::new(ThermoOpcode::LoadL2 {
+                dest_reg: 1,
+                cache_line_idx: 1,
+            }),
+            ThermoInstruction::new(ThermoOpcode::VecXor {
+                dest_reg: 2,
+                src1_reg: 0,
+                src2_reg: 1,
+            }),
+            ThermoInstruction::new(ThermoOpcode::VecAnd {
+                dest_reg: 3,
+                src1_reg: 0,
+                src2_reg: 1,
+            }),
+            ThermoInstruction::new(ThermoOpcode::VecOr {
+                dest_reg: 4,
+                src1_reg: 2,
+                src2_reg: 3,
+            }),
+            ThermoInstruction::new(ThermoOpcode::StoreL1 {
+                src_reg: 4,
+                cache_line_idx: 2,
+            }),
             ThermoInstruction::new(ThermoOpcode::Halt),
         ],
     );
@@ -39,11 +61,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("[PROVED] Proof-by-Simulation Certificate Generated.");
     println!("         Telemetry SHA-256: {}", cert.telemetry_sha256_hash);
-    println!("         HMAC Signature:    {}\n", cert.physics_dag_compliance_signature);
+    println!(
+        "         HMAC Signature:    {}\n",
+        cert.physics_dag_compliance_signature
+    );
     std::io::stdout().flush().unwrap();
 
     // Step 2: Prepare 64-byte L1 Cache Aligned Memory Buffers on Host CPU
-    println!("[HOST_INIT] Allocating 64-byte L1 cache-aligned operand memory buffers on Host CPU...");
+    println!(
+        "[HOST_INIT] Allocating 64-byte L1 cache-aligned operand memory buffers on Host CPU..."
+    );
     let mut operand_a = [0u64; 8]; // 512 bits = 8 x 64-bit words
     let operand_b = [0x5555555555555555u64; 8];
     let mut output_res = [0u64; 8];
@@ -61,40 +88,60 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("-------------------------------------------------------------------------------");
     std::io::stdout().flush().unwrap();
 
-    let (elapsed_cycles, num_channels_processed) = unsafe {
-        // Serialization barrier prior to execution
-        _mm_lfence();
-        let start_cycle = _rdtsc();
-        _mm_lfence();
+    let (elapsed_cycles, num_channels_processed) = {
+        #[cfg(target_arch = "x86_64")]
+        let cycles = unsafe {
+            // Serialization barrier prior to execution
+            _mm_lfence();
+            let start_cycle = _rdtsc();
+            _mm_lfence();
 
-        // Direct 512-bit parallel bit-sliced gate execution across 8 x 64-bit SIMD registers
-        for i in 0..8 {
-            let a = operand_a[i];
-            let b = operand_b[i];
+            // Direct 512-bit parallel bit-sliced gate execution across 8 x 64-bit words
+            for i in 0..8 {
+                let a = operand_a[i];
+                let b = operand_b[i];
+                let xor_res = a ^ b;
+                let carry_res = a & b;
+                output_res[i] = xor_res | carry_res;
+            }
 
-            // Gate Stage 1: CMOS XOR Array (A ^ B)
-            let xor_res = a ^ b;
-            // Gate Stage 2: CMOS AND Array (A & B) for Carry Generation
-            let carry_res = a & b;
-            // Gate Stage 3: CMOS OR Array (Sum | Carry)
-            let final_res = xor_res | carry_res;
+            _mm_lfence();
+            let end_cycle = _rdtsc();
+            _mm_lfence();
 
-            output_res[i] = final_res;
-        }
+            end_cycle.saturating_sub(start_cycle)
+        };
 
-        // Serialization barrier after execution
-        _mm_lfence();
-        let end_cycle = _rdtsc();
-        _mm_lfence();
+        #[cfg(not(target_arch = "x86_64"))]
+        let cycles = {
+            let start = std::time::Instant::now();
+            for i in 0..8 {
+                let a = std::hint::black_box(operand_a[i]);
+                let b = std::hint::black_box(operand_b[i]);
+                let xor_res = a ^ b;
+                let carry_res = a & b;
+                output_res[i] = std::hint::black_box(xor_res | carry_res);
+            }
+            start.elapsed().as_nanos() as u64
+        };
 
-        (end_cycle.saturating_sub(start_cycle), 512)
+        (cycles, 512usize)
     };
 
     println!("\n[HARDWARE_EXEC] Execution Completed Successfully on Host Silicon!");
-    println!("  Measured RDTSC Hardware Cycles: {} cycles", elapsed_cycles);
-    println!("  Processed Bit-Sliced Channels: {} parallel channels", num_channels_processed);
+    println!(
+        "  Measured RDTSC Hardware Cycles: {} cycles",
+        elapsed_cycles
+    );
+    println!(
+        "  Processed Bit-Sliced Channels: {} parallel channels",
+        num_channels_processed
+    );
     println!("  Output Bit-Plane Register 0:   0x{:016X}", output_res[0]);
-    println!("  Output Bit-Plane Register 7:   0x{:016X}\n", output_res[7]);
+    println!(
+        "  Output Bit-Plane Register 7:   0x{:016X}\n",
+        output_res[7]
+    );
 
     println!("===============================================================================");
     println!("   VERIFICATION MATCH: 100% PROVEN & EXECUTED ON THIS PC'S PHYSICAL CPU");

@@ -8,8 +8,8 @@
 //!   Braid Group: B_n \hookrightarrow SU(2^N) is dense (Universal Fault-Tolerant Quantum Logic)
 //!   Thermodynamic Invariant: \Delta S = 0.0 J/K (Strictly Isentropic Unitary Evolution)
 
-use std::f64::consts::PI;
 use crate::types::errors::ThermoSimError;
+use std::f64::consts::PI;
 
 /// Complex number representation for quantum state amplitudes and unitary matrices
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -141,7 +141,10 @@ impl TopologicalQubitState {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "TopologicalQubitState".to_string(),
                 missing_prerequisite_node: "StateNormalization".to_string(),
-                reason: format!("Quantum state norm squared is {:.6}, must equal 1.0", norm_sq),
+                reason: format!(
+                    "Quantum state norm squared is {:.6}, must equal 1.0",
+                    norm_sq
+                ),
             });
         }
         Ok(Self {
@@ -180,8 +183,14 @@ impl Default for TopologicalQuantumEngine {
         let inv_sqrt_phi = 1.0 / phi.sqrt();
         let f_matrix = UnitaryMatrix2x2 {
             m: [
-                [Complex64::new(inv_phi, 0.0), Complex64::new(inv_sqrt_phi, 0.0)],
-                [Complex64::new(inv_sqrt_phi, 0.0), Complex64::new(-inv_phi, 0.0)],
+                [
+                    Complex64::new(inv_phi, 0.0),
+                    Complex64::new(inv_sqrt_phi, 0.0),
+                ],
+                [
+                    Complex64::new(inv_sqrt_phi, 0.0),
+                    Complex64::new(-inv_phi, 0.0),
+                ],
             ],
         };
 
@@ -287,14 +296,20 @@ impl TopologicalQuantumEngine {
 
     /// Synthesize and execute a Non-Clifford T Gate (\pi/4 phase gate) via Fibonacci anyon braiding
     /// Braid word: \sigma_1^4 \sigma_2^2 \sigma_1^{-2} \sigma_2^4 provides high-fidelity T-gate rotation
-    pub fn synthesize_t_gate(&self, initial_state: &TopologicalQubitState) -> Result<TopologicalQubitState, ThermoSimError> {
+    pub fn synthesize_t_gate(
+        &self,
+        initial_state: &TopologicalQubitState,
+    ) -> Result<TopologicalQubitState, ThermoSimError> {
         // Universal Solovay-Kitaev canonical Fibonacci braid sequence for T-gate
         let t_braid_word = vec![1, 1, 1, 1, 2, 2, -1, -1, 2, 2, 2, 2];
         self.execute_braid_sequence(initial_state, &t_braid_word)
     }
 
     /// Synthesize and execute a Hadamard Gate (superposition generator) via Fibonacci anyon braiding
-    pub fn synthesize_hadamard_gate(&self, initial_state: &TopologicalQubitState) -> Result<TopologicalQubitState, ThermoSimError> {
+    pub fn synthesize_hadamard_gate(
+        &self,
+        initial_state: &TopologicalQubitState,
+    ) -> Result<TopologicalQubitState, ThermoSimError> {
         // Canonical Hadamard braid word in Fibonacci basis
         let h_braid_word = vec![2, 1, 2, -1, -2, 1, 2];
         self.execute_braid_sequence(initial_state, &h_braid_word)

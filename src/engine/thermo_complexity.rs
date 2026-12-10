@@ -49,9 +49,7 @@ impl ThermodynamicComplexityAnalyzer {
         input_size_n: usize,
     ) -> ComplexityMetrics {
         let (erased_bits, dissipated_joules) = match class {
-            ThermoComplexityClass::SubLandauerReversible => {
-                (0u64, 1.2e-18 * (input_size_n as f64))
-            }
+            ThermoComplexityClass::SubLandauerReversible => (0u64, 1.2e-18 * (input_size_n as f64)),
             ThermoComplexityClass::PThermodynamic => {
                 let n = input_size_n as f64;
                 let bits = (n * (n.max(2.0)).log2()) as u64;

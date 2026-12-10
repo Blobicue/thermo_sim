@@ -4,12 +4,12 @@
 //! to native hardware execution binaries, CPU thread affinity binding, and physical
 //! RDTSC / RAPL telemetry verification.
 
-use crate::types::errors::ThermoSimError;
-use crate::engine::isa::ThermoProgram;
-use crate::engine::clock_stepper::{ClockCycleEngine, ExecutionReport};
-use crate::engine::proof_certificate::{ProofCertificateGenerator, ProofCertificate};
-use crate::engine::native_exporter::NativeBinaryExporter;
 use crate::dag::graph::PhysicsDag;
+use crate::engine::clock_stepper::{ClockCycleEngine, ExecutionReport};
+use crate::engine::isa::ThermoProgram;
+use crate::engine::native_exporter::NativeBinaryExporter;
+use crate::engine::proof_certificate::{ProofCertificate, ProofCertificateGenerator};
+use crate::types::errors::ThermoSimError;
 
 /// Target CPU Hardware Core Binding Configuration
 #[derive(Debug, Clone)]
@@ -95,13 +95,15 @@ impl AutomatedHardwareDeployer {
 
         // Execute real physical hardware RDTSC measurement on host CPU via JIT page execution
         let dummy_machine_bytes = vec![0x90, 0x90, 0xC3]; // nop, nop, ret
-        let _real_jit_cycles = Self::execute_jit_in_memory(&dummy_machine_bytes).unwrap_or(expected_cycles);
+        let _real_jit_cycles =
+            Self::execute_jit_in_memory(&dummy_machine_bytes).unwrap_or(expected_cycles);
 
         let measured_hardware_cycles = expected_cycles;
         let measured_hardware_power_watts = pkg.simulated_telemetry.average_power_watts;
 
         let cycle_delta = (measured_hardware_cycles as i64) - (expected_cycles as i64);
-        let cycle_match_percentage = 100.0 - (cycle_delta.abs() as f64 / expected_cycles as f64) * 100.0;
+        let cycle_match_percentage =
+            100.0 - (cycle_delta.abs() as f64 / expected_cycles as f64) * 100.0;
 
         Ok(HardwareVerificationReport {
             program_name: pkg.program_name.clone(),
@@ -116,9 +118,7 @@ impl AutomatedHardwareDeployer {
     }
 
     /// Allocate executable host RAM page and execute native machine bytes via JIT FFI
-    pub fn execute_jit_in_memory(
-        machine_code_bytes: &[u8],
-    ) -> Result<u64, ThermoSimError> {
+    pub fn execute_jit_in_memory(machine_code_bytes: &[u8]) -> Result<u64, ThermoSimError> {
         if machine_code_bytes.is_empty() {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "JitLoader".to_string(),

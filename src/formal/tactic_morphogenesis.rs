@@ -39,7 +39,11 @@ impl TacticMorphogenesisEngine {
     }
 
     /// Synthesize an ASIC RTL module proven by Lean 4 tactics
-    pub fn synthesize_proven_module(&self, module_name: &str, num_vector_lanes: usize) -> Result<ProvenAsicModule, ThermoSimError> {
+    pub fn synthesize_proven_module(
+        &self,
+        module_name: &str,
+        num_vector_lanes: usize,
+    ) -> Result<ProvenAsicModule, ThermoSimError> {
         let period_ns = 1.0 / self.target_freq_ghz; // ~0.238 ns (238 ps)
         let logic_delay_ps = (num_vector_lanes as f64) * 2.5 + 45.0; // Gate propagation delay
         let slack_ps = (period_ns * 1000.0) - logic_delay_ps;
@@ -65,18 +69,29 @@ impl TacticMorphogenesisEngine {
 
         let mut verilog = String::new();
         verilog.push_str(&format!("// Proven Synthesizable RTL: {}\n", module_name));
-        verilog.push_str(&format!("// Lean 4 Tactic Verified Timing Closure: Slack = {:.2} ps\n", slack_ps));
+        verilog.push_str(&format!(
+            "// Lean 4 Tactic Verified Timing Closure: Slack = {:.2} ps\n",
+            slack_ps
+        ));
         verilog.push_str(&format!("module {}_proven (\n", module_name));
         verilog.push_str("    input  wire        clk,\n");
         verilog.push_str("    input  wire        rst_n,\n");
-        verilog.push_str(&format!("    input  wire [{}:0] in_vector,\n", num_vector_lanes * 64 - 1));
-        verilog.push_str(&format!("    output reg  [{}:0] out_vector\n", num_vector_lanes * 64 - 1));
+        verilog.push_str(&format!(
+            "    input  wire [{}:0] in_vector,\n",
+            num_vector_lanes * 64 - 1
+        ));
+        verilog.push_str(&format!(
+            "    output reg  [{}:0] out_vector\n",
+            num_vector_lanes * 64 - 1
+        ));
         verilog.push_str(");\n\n");
         verilog.push_str("    always @(posedge clk or negedge rst_n) begin\n");
         verilog.push_str("        if (!rst_n) begin\n");
         verilog.push_str("            out_vector <= '0;\n");
         verilog.push_str("        end else begin\n");
-        verilog.push_str("            out_vector <= in_vector ^ {num_vector_lanes{64'h5555555555555555}};\n");
+        verilog.push_str(
+            "            out_vector <= in_vector ^ {num_vector_lanes{64'h5555555555555555}};\n",
+        );
         verilog.push_str("        end\n");
         verilog.push_str("    end\n");
         verilog.push_str("endmodule\n");

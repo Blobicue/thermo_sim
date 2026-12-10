@@ -8,7 +8,9 @@
 use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
 use crate::formal::chl_isomorphism::LeanPropAst;
 use crate::formal::compcert_thermo::CompCertThermoCompiler;
-use crate::formal::proof_by_simulation::{ConstructiveProofBySimulationEngine, MasterGenesisCertificate};
+use crate::formal::proof_by_simulation::{
+    ConstructiveProofBySimulationEngine, MasterGenesisCertificate,
+};
 use crate::formal::tactic_morphogenesis::TacticMorphogenesisEngine;
 use crate::types::errors::ThermoSimError;
 
@@ -85,7 +87,10 @@ impl ThermodynamicFoundry {
     }
 
     /// Execute the complete 4-layer autonomous manufacturing pipeline
-    pub fn manufacture(&mut self, request: &FoundryRequest) -> Result<ManufacturedArtifact, ThermoSimError> {
+    pub fn manufacture(
+        &mut self,
+        request: &FoundryRequest,
+    ) -> Result<ManufacturedArtifact, ThermoSimError> {
         let (artifact_name, formal_ast, program, caps) = match &request.target_type {
             FoundryTargetType::StreamingPredictor => {
                 let name = "aether_stream_predictor_512";
@@ -93,11 +98,22 @@ impl ThermodynamicFoundry {
                     Box::new(LeanPropAst::Var("StreamToken_t".to_string())),
                     Box::new(LeanPropAst::Var("ConePath_t+1".to_string())),
                 );
-                let prog = ThermoProgram::new(name, vec![
-                    ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::Halt),
-                ]);
+                let prog = ThermoProgram::new(
+                    name,
+                    vec![
+                        ThermoInstruction::new(ThermoOpcode::VecAnd {
+                            dest_reg: 1,
+                            src1_reg: 0,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::VecXor {
+                            dest_reg: 2,
+                            src1_reg: 1,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::Halt),
+                    ],
+                );
                 let capabilities = vec![
                     "o1_stream_prediction".to_string(),
                     "cone_compositional_path_mapping".to_string(),
@@ -107,14 +123,31 @@ impl ThermodynamicFoundry {
             FoundryTargetType::SubLandauerVectorAlu => {
                 let name = "sub_landauer_reversible_alu_512";
                 let prop = LeanPropAst::Iff(
-                    Box::new(LeanPropAst::And(Box::new(LeanPropAst::Var("A".to_string())), Box::new(LeanPropAst::Var("B".to_string())))),
-                    Box::new(LeanPropAst::And(Box::new(LeanPropAst::Var("B".to_string())), Box::new(LeanPropAst::Var("A".to_string())))),
+                    Box::new(LeanPropAst::And(
+                        Box::new(LeanPropAst::Var("A".to_string())),
+                        Box::new(LeanPropAst::Var("B".to_string())),
+                    )),
+                    Box::new(LeanPropAst::And(
+                        Box::new(LeanPropAst::Var("B".to_string())),
+                        Box::new(LeanPropAst::Var("A".to_string())),
+                    )),
                 );
-                let prog = ThermoProgram::new(name, vec![
-                    ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::Halt),
-                ]);
+                let prog = ThermoProgram::new(
+                    name,
+                    vec![
+                        ThermoInstruction::new(ThermoOpcode::VecAnd {
+                            dest_reg: 1,
+                            src1_reg: 0,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::VecXor {
+                            dest_reg: 2,
+                            src1_reg: 1,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::Halt),
+                    ],
+                );
                 let capabilities = vec![
                     "zero_erasure_vector_alu".to_string(),
                     "bijective_fredkin_toffoli_execution".to_string(),
@@ -127,10 +160,16 @@ impl ThermodynamicFoundry {
                     Box::new(LeanPropAst::Var("CXL_Flit_Header".to_string())),
                     Box::new(LeanPropAst::Var("Directory_Snoop_Mask".to_string())),
                 );
-                let prog = ThermoProgram::new(name, vec![
-                    ThermoInstruction::new(ThermoOpcode::ClusterReductionBarrier { cluster_mask: 0xFFFF, reduction_op: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::Halt),
-                ]);
+                let prog = ThermoProgram::new(
+                    name,
+                    vec![
+                        ThermoInstruction::new(ThermoOpcode::ClusterReductionBarrier {
+                            cluster_mask: 0xFFFF,
+                            reduction_op: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::Halt),
+                    ],
+                );
                 let capabilities = vec![
                     "cxl_mesh_crossbar_routing".to_string(),
                     "hardware_directory_snoop_filtering".to_string(),
@@ -143,11 +182,21 @@ impl ThermodynamicFoundry {
                     Box::new(LeanPropAst::Var("Ethernet_Header_512b".to_string())),
                     Box::new(LeanPropAst::Var("Flow_Tag_64b".to_string())),
                 );
-                let prog = ThermoProgram::new(name, vec![
-                    ThermoInstruction::new(ThermoOpcode::NicPacketDma { dest_reg: 1, frame_bytes: 1500 }),
-                    ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::Halt),
-                ]);
+                let prog = ThermoProgram::new(
+                    name,
+                    vec![
+                        ThermoInstruction::new(ThermoOpcode::NicPacketDma {
+                            dest_reg: 1,
+                            frame_bytes: 1500,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::VecAnd {
+                            dest_reg: 2,
+                            src1_reg: 1,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::Halt),
+                    ],
+                );
                 let capabilities = vec![
                     "line_rate_100gbe_packet_classification".to_string(),
                     "zero_copy_ring_buffer_dma".to_string(),
@@ -163,11 +212,22 @@ impl ThermodynamicFoundry {
                         Box::new(LeanPropAst::Var("Anyon_Tau".to_string())),
                     )),
                 );
-                let prog = ThermoProgram::new(name, vec![
-                    ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 1, src1_reg: 0, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::VecXor { dest_reg: 2, src1_reg: 1, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::Halt),
-                ]);
+                let prog = ThermoProgram::new(
+                    name,
+                    vec![
+                        ThermoInstruction::new(ThermoOpcode::VecAnd {
+                            dest_reg: 1,
+                            src1_reg: 0,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::VecXor {
+                            dest_reg: 2,
+                            src1_reg: 1,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::Halt),
+                    ],
+                );
                 let capabilities = vec![
                     "fibonacci_anyon_braiding".to_string(),
                     "non_abelian_topological_qubit".to_string(),
@@ -179,13 +239,18 @@ impl ThermodynamicFoundry {
             FoundryTargetType::CustomIntent(custom_name) => {
                 let name = custom_name.as_str();
                 let prop = LeanPropAst::True;
-                let prog = ThermoProgram::new(name, vec![
-                    ThermoInstruction::new(ThermoOpcode::VecAnd { dest_reg: 0, src1_reg: 0, src2_reg: 0 }),
-                    ThermoInstruction::new(ThermoOpcode::Halt),
-                ]);
-                let capabilities = vec![
-                    format!("{}_custom_capability", custom_name),
-                ];
+                let prog = ThermoProgram::new(
+                    name,
+                    vec![
+                        ThermoInstruction::new(ThermoOpcode::VecAnd {
+                            dest_reg: 0,
+                            src1_reg: 0,
+                            src2_reg: 0,
+                        }),
+                        ThermoInstruction::new(ThermoOpcode::Halt),
+                    ],
+                );
+                let capabilities = vec![format!("{}_custom_capability", custom_name)];
                 (name, prop, prog, capabilities)
             }
         };
@@ -195,10 +260,14 @@ impl ThermodynamicFoundry {
 
         // Layer 3: Lean-Tactic Silicon Morphogenesis (Verilog RTL synthesis with timing closure)
         self.tactic_engine.target_freq_ghz = request.target_clock_ghz;
-        let tactic_module = self.tactic_engine.synthesize_proven_module(artifact_name, request.num_vector_lanes)?;
+        let tactic_module = self
+            .tactic_engine
+            .synthesize_proven_module(artifact_name, request.num_vector_lanes)?;
 
         // Layer 4: Constructive Proof-by-Simulation Gatekeeper (OMEGA Verification)
-        let genesis_cert = self.proof_engine.prove_by_simulation(artifact_name, &program, &formal_ast)?;
+        let genesis_cert =
+            self.proof_engine
+                .prove_by_simulation(artifact_name, &program, &formal_ast)?;
 
         let artifact_id = format!("MANUF_ART_{}", artifact_name);
 

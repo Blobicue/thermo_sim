@@ -30,7 +30,7 @@ impl Default for AdiabaticAutotuner {
             target_temp_k: 300.0,
             interconnect_resistance_ohms: 50.0,
             gate_capacitance_farads: 1.0e-15, // 1 fF
-            current_rise_time_ps: 200.0, // 200 ps adiabatic rise time
+            current_rise_time_ps: 200.0,      // 200 ps adiabatic rise time
         }
     }
 }
@@ -41,8 +41,12 @@ impl AdiabaticAutotuner {
     }
 
     /// Autotune the Bennett adiabatic clock slope based on measured junction temperature
-    pub fn autotune_adiabatic_slope(&mut self, junction_temp_k: f64) -> Result<AdiabaticPacingState, ThermoSimError> {
-        if junction_temp_k > 373.15 { // > 100°C
+    pub fn autotune_adiabatic_slope(
+        &mut self,
+        junction_temp_k: f64,
+    ) -> Result<AdiabaticPacingState, ThermoSimError> {
+        if junction_temp_k > 373.15 {
+            // > 100°C
             return Err(ThermoSimError::ThermalBudgetExceeded {
                 dissipated_power: crate::types::units::Watts(180.0),
                 max_allowed_power: crate::types::units::Watts(120.0),
@@ -52,7 +56,7 @@ impl AdiabaticAutotuner {
         // Bennett Adiabatic Dissipation: E_adiabatic = (R * C / tau_rise) * C * V_dd^2
         // As tau_rise increases, E_adiabatic approaches 0.
         let v_dd = 0.75; // 750 mV
-        
+
         // Dynamically adjust rise time: higher temp -> extend rise time to suppress dissipation
         let temp_factor = (junction_temp_k / 300.0).powi(2);
         self.current_rise_time_ps = 200.0 * temp_factor;

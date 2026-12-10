@@ -2,7 +2,7 @@
 
 ## 📜 Executive Summary
 
-This document establishes the official **67% Verification / 33% Creation Work Allocation Standard** for [`thermo_sim`](file:///c:/Users/Owen/thermo_sim).
+This document establishes the official **67% Verification / 33% Creation Work Allocation Standard** for [`thermo_sim`](..).
 
 In high-reliability physical simulators and hardware synthesis systems, **unverified feature building leads to cumulative debt, silent mocks, and unhandled physical law violations**. Therefore, we mandate a strict **2:1 Verification-to-Creation Ratio**: exactly **67% of all work effort** is allocated to validation, verification, and adversarial attack swarms, while **33% of effort** is allocated to building new features.
 
@@ -66,6 +66,6 @@ sequenceDiagram
 ## 📌 Repository & Governance Integration
 
 This standard is integrated into the official `thermo_sim` governance rules:
-- Codebase Location: [`c:\Users\Owen\thermo_sim\WORK_RATIO_STANDARD.md`](file:///c:/Users/Owen/thermo_sim/WORK_RATIO_STANDARD.md)
-- Integrated Standards: [`VERIFICATION_PARADIGM.md`](file:///c:/Users/Owen/thermo_sim/VERIFICATION_PARADIGM.md), [`SUBAGENT_COGNITION_GUIDE.md`](file:///c:/Users/Owen/thermo_sim/SUBAGENT_COGNITION_GUIDE.md)
-- Artifact Path: [`work_allocation_and_verification_ratio_standard.md`](file:///C:/Users/Owen/.gemini/antigravity/brain/df569dd6-1f51-476a-990c-45ee39e170a6/work_allocation_and_verification_ratio_standard.md)
+- Codebase Location: [`WORK_RATIO_STANDARD.md`](../WORK_RATIO_STANDARD.md)
+- Integrated Standards: [`VERIFICATION_PARADIGM.md`](../VERIFICATION_PARADIGM.md), [`SUBAGENT_COGNITION_GUIDE.md`](../SUBAGENT_COGNITION_GUIDE.md)
+- Artifact Path: [`work_allocation_and_verification_ratio_standard.md`](docs/)

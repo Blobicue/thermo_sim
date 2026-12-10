@@ -12,9 +12,9 @@
 //!      over $\mathbb{F}_2^n$, parity vector consolidation, and Gray-code resynthesis.
 //!   6. T-Depth Scheduling: Dependency DAG scheduling to minimize critical-path T-depth.
 
-use std::collections::HashMap;
 use crate::formal::topoladder_lang::{TopoQProgram, TopoQStmt};
 use crate::types::errors::ThermoSimError;
+use std::collections::HashMap;
 
 /// The Clifford+T Universal Gate Set
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -183,16 +183,18 @@ impl CliffordTCircuit {
                     qubit_t_depths[*c] = max_d;
                     qubit_t_depths[*t] = max_d;
                 }
-            } else if let CliffordTGate::Toffoli(c1, c2, t) = gate {
-                if *c1 < self.num_qubits && *c2 < self.num_qubits && *t < self.num_qubits {
-                    let max_d = qubit_t_depths[*c1]
-                        .max(qubit_t_depths[*c2])
-                        .max(qubit_t_depths[*t])
-                        + 4; // Canonical Toffoli has T-depth = 4
-                    qubit_t_depths[*c1] = max_d;
-                    qubit_t_depths[*c2] = max_d;
-                    qubit_t_depths[*t] = max_d;
-                }
+            } else if let CliffordTGate::Toffoli(c1, c2, t) = gate
+                && *c1 < self.num_qubits
+                && *c2 < self.num_qubits
+                && *t < self.num_qubits
+            {
+                let max_d = qubit_t_depths[*c1]
+                    .max(qubit_t_depths[*c2])
+                    .max(qubit_t_depths[*t])
+                    + 4; // Canonical Toffoli has T-depth = 4
+                qubit_t_depths[*c1] = max_d;
+                qubit_t_depths[*c2] = max_d;
+                qubit_t_depths[*t] = max_d;
             }
         }
 
@@ -354,7 +356,9 @@ impl TGateOptimizerPipeline {
     ///   Pass 2: Commutation & diagonal phase fusion ($T \cdot T \to S$, $T \cdot T^\dagger \to I$).
     ///   Pass 3: Phase polynomial & parity vector consolidation (Amy-Mosca).
     ///   Pass 4: Final peephole gate cancellation.
-    pub fn optimize_circuit(circuit: &CliffordTCircuit) -> Result<CliffordTCircuit, ThermoSimError> {
+    pub fn optimize_circuit(
+        circuit: &CliffordTCircuit,
+    ) -> Result<CliffordTCircuit, ThermoSimError> {
         // Pass 1: Decompose high-level multi-qubit Toffoli gates into Clifford+T
         let pass1 = Self::pass_decompose_toffolis(circuit);
 
@@ -486,9 +490,9 @@ impl TGateOptimizerPipeline {
         }
 
         // Flush any remaining trailing phases
-        for q in 0..circuit.num_qubits {
-            if active_phases[q] != 0 {
-                flush_phase(q, active_phases[q], &mut out_gates);
+        for (q, &phase) in active_phases.iter().enumerate().take(circuit.num_qubits) {
+            if phase != 0 {
+                flush_phase(q, phase, &mut out_gates);
             }
         }
 
@@ -509,7 +513,9 @@ impl TGateOptimizerPipeline {
         while i < circuit.gates.len() {
             // Check if we are at the start of a {CNOT, T, S, Z} block bounded by H gates
             let mut block_end = i;
-            while block_end < circuit.gates.len() && !matches!(circuit.gates[block_end], CliffordTGate::H(_)) {
+            while block_end < circuit.gates.len()
+                && !matches!(circuit.gates[block_end], CliffordTGate::H(_))
+            {
                 block_end += 1;
             }
 
@@ -590,7 +596,11 @@ impl TGateOptimizerPipeline {
 
         for gate in gates {
             match gate {
-                CliffordTGate::T(q) | CliffordTGate::Tdg(q) | CliffordTGate::S(q) | CliffordTGate::Sdg(q) | CliffordTGate::Z(q) => {
+                CliffordTGate::T(q)
+                | CliffordTGate::Tdg(q)
+                | CliffordTGate::S(q)
+                | CliffordTGate::Sdg(q)
+                | CliffordTGate::Z(q) => {
                     let p = current_wire_parity[*q];
                     if let Some(&total_k) = parity_phases.get(&p) {
                         let already_emitted = *emitted_parities.get(&p).unwrap_or(&0);
@@ -649,9 +659,16 @@ impl TGateOptimizerPipeline {
                         (CliffordTGate::H(q1), CliffordTGate::H(q2)) if q1 == q2 => true,
                         (CliffordTGate::X(q1), CliffordTGate::X(q2)) if q1 == q2 => true,
                         (CliffordTGate::Z(q1), CliffordTGate::Z(q2)) if q1 == q2 => true,
-                        (CliffordTGate::Cnot(c1, t1), CliffordTGate::Cnot(c2, t2)) if c1 == c2 && t1 == t2 => true,
+                        (CliffordTGate::Cnot(c1, t1), CliffordTGate::Cnot(c2, t2))
+                            if c1 == c2 && t1 == t2 =>
+                        {
+                            true
+                        }
                         (CliffordTGate::Swap(a1, b1), CliffordTGate::Swap(a2, b2))
-                            if (a1 == a2 && b1 == b2) || (a1 == b2 && b1 == a2) => true,
+                            if (a1 == a2 && b1 == b2) || (a1 == b2 && b1 == a2) =>
+                        {
+                            true
+                        }
                         (CliffordTGate::T(q1), CliffordTGate::Tdg(q2)) if q1 == q2 => true,
                         (CliffordTGate::Tdg(q1), CliffordTGate::T(q2)) if q1 == q2 => true,
                         (CliffordTGate::S(q1), CliffordTGate::Sdg(q2)) if q1 == q2 => true,

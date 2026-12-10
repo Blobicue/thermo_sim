@@ -3,8 +3,8 @@
 //! Models PCIe 5.0 x4 bus lanes (15.75 GB/s), NAND Flash page read (25 us),
 //! page program (200 us), block erase (2.0 ms), FTL GC wear-leveling, and P/E cycle degradation.
 
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// PCIe 5.0 x4 Interface Throughput (15.75 GB/s)
 pub const PCIE5_BANDWIDTH_BYTES_PER_SEC: f64 = 15.75e9;
@@ -45,7 +45,11 @@ impl NvmePcie5Storage {
     }
 
     /// Perform NVMe Page Read (4KB page), returning (elapsed_cpu_cycles, energy_dissipated)
-    pub fn read_page(&mut self, _lba: usize, cpu_f_clock: Hertz) -> Result<(u64, Joules), ThermoSimError> {
+    pub fn read_page(
+        &mut self,
+        _lba: usize,
+        cpu_f_clock: Hertz,
+    ) -> Result<(u64, Joules), ThermoSimError> {
         let bus_transfer_time_sec = 4096.0 / PCIE5_BANDWIDTH_BYTES_PER_SEC;
         let nand_read_time_sec = 25.0e-6; // 25.0 microseconds NAND page read delay
         let total_time_sec = bus_transfer_time_sec + nand_read_time_sec;
@@ -60,7 +64,11 @@ impl NvmePcie5Storage {
     }
 
     /// Perform NVMe Page Program/Write (4KB page), returning (elapsed_cpu_cycles, energy_dissipated)
-    pub fn write_page(&mut self, _lba: usize, cpu_f_clock: Hertz) -> Result<(u64, Joules), ThermoSimError> {
+    pub fn write_page(
+        &mut self,
+        _lba: usize,
+        cpu_f_clock: Hertz,
+    ) -> Result<(u64, Joules), ThermoSimError> {
         let bus_transfer_time_sec = 4096.0 / PCIE5_BANDWIDTH_BYTES_PER_SEC;
         let nand_prog_time_sec = 200.0e-6; // 200.0 microseconds NAND page program delay
         let mut total_time_sec = bus_transfer_time_sec + nand_prog_time_sec;
@@ -75,7 +83,8 @@ impl NvmePcie5Storage {
             self.total_energy_joules += erase_energy.0;
 
             // Wear leveling: Switch active allocation pointer to next block
-            self.current_active_block = (self.current_active_block + 1) % self.block_pe_cycles.len();
+            self.current_active_block =
+                (self.current_active_block + 1) % self.block_pe_cycles.len();
             self.written_pages_in_current_block = 0;
             self.total_gc_pauses += 1;
         }
@@ -90,7 +99,11 @@ impl NvmePcie5Storage {
     }
 
     /// Perform NAND Flash Block Erase (256 KB block, 2.0 ms latency), incrementing P/E cycle count
-    pub fn erase_block(&mut self, block_idx: usize, cpu_f_clock: Hertz) -> Result<(u64, Joules), ThermoSimError> {
+    pub fn erase_block(
+        &mut self,
+        block_idx: usize,
+        cpu_f_clock: Hertz,
+    ) -> Result<(u64, Joules), ThermoSimError> {
         let erase_time_sec = 2.0e-3; // 2.0 milliseconds block erase delay (tBERS)
         let cpu_cycles = (erase_time_sec * cpu_f_clock.0).ceil() as u64;
         let energy_joules = 45.0e-6; // 45 microjoules per block erase

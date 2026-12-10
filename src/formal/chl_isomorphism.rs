@@ -8,9 +8,9 @@
 //!   Proof Terms  <===> Zero-Entropy Erasure Execution Trajectories (\Delta S = 0)
 //!   Types        <===> Thermodynamic Envelope Invariants (Power, Thermal, Droop)
 
-use std::collections::HashMap;
 use crate::components::reversible_gate::{ReversibleGateEngine, ReversibleGateType};
 use crate::types::errors::ThermoSimError;
+use std::collections::HashMap;
 
 /// Lean 4 Abstract Proposition Syntax Tree
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +73,10 @@ impl ChlIsomorphismEngine {
     }
 
     /// Compile a formal Lean 4 proposition AST into a bijective, reversible physical circuit
-    pub fn compile_proposition_to_circuit(&mut self, prop: &LeanPropAst) -> Result<ChlCompilationReport, ThermoSimError> {
+    pub fn compile_proposition_to_circuit(
+        &mut self,
+        prop: &LeanPropAst,
+    ) -> Result<ChlCompilationReport, ThermoSimError> {
         self.next_reg = 0;
         self.var_map.clear();
         self.initial_reg_values.clear();
@@ -95,7 +98,10 @@ impl ChlIsomorphismEngine {
         let out_reg = self.synthesize_ast_node(prop, &mut stages, &mut total_erased_bits)?;
 
         let is_sound = total_erased_bits == 0;
-        let dissipation = self.gate_engine.calculate_erasure_dissipation(is_sound, total_erased_bits as u64).0;
+        let dissipation = self
+            .gate_engine
+            .calculate_erasure_dissipation(is_sound, total_erased_bits as u64)
+            .0;
 
         Ok(ChlCompilationReport {
             proposition_ast: prop.clone(),
@@ -110,6 +116,7 @@ impl ChlIsomorphismEngine {
     }
 
     /// Recursively synthesize reversible gates for proposition nodes
+    #[allow(clippy::only_used_in_recursion)]
     fn synthesize_ast_node(
         &mut self,
         node: &LeanPropAst,

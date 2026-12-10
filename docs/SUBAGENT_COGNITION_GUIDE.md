@@ -2,7 +2,7 @@
 
 ## 📜 Executive Summary
 
-This document establishes the official **Subagent Cognition, Fresh-Context Operational Dynamics, and Agent POV Standard** for [`thermo_sim`](file:///c:/Users/Owen/thermo_sim).
+This document establishes the official **Subagent Cognition, Fresh-Context Operational Dynamics, and Agent POV Standard** for [`thermo_sim`](..).
 
 While software and physics can be specified mathematically, **agentic cognition and subagent execution mechanics** introduce unique behavioral dynamics. Understanding what it is like to be a fresh-context subagent is essential for designing resilient multi-agent auditing swarms, preventing prompt blindness, and eliminating hidden cognitive gaps.
 
@@ -69,5 +69,5 @@ Visual reading is insufficient. Subagents must validate hypothesis by running `c
 ## 📌 Repository & Governance Integration
 
 This standard is integrated into the official `thermo_sim` verification governance:
-- Artifact Path: [`subagent_cognition_and_agent_pov_standard.md`](file:///C:/Users/Owen/.gemini/antigravity/brain/df569dd6-1f51-476a-990c-45ee39e170a6/subagent_cognition_and_agent_pov_standard.md)
-- Codebase Location: [`c:\Users\Owen\thermo_sim\SUBAGENT_COGNITION_GUIDE.md`](file:///c:/Users/Owen/thermo_sim/SUBAGENT_COGNITION_GUIDE.md)
+- Artifact Path: [`subagent_cognition_and_agent_pov_standard.md`](docs/)
+- Codebase Location: [`SUBAGENT_COGNITION_GUIDE.md`](../SUBAGENT_COGNITION_GUIDE.md)

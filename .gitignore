@@ -1,3 +1,6 @@
 /target/
 *.log
 .DS_Store
+formal_lean/.lake/
+formal_lean/Generated/
+

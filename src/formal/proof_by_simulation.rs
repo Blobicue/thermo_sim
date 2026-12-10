@@ -63,7 +63,9 @@ impl ConstructiveProofBySimulationEngine {
         formal_specification: &LeanPropAst,
     ) -> Result<MasterGenesisCertificate, ThermoSimError> {
         // Step 1: Formal Curry-Howard-Landauer synthesis
-        let chl_report = self.chl_engine.compile_proposition_to_circuit(formal_specification)?;
+        let chl_report = self
+            .chl_engine
+            .compile_proposition_to_circuit(formal_specification)?;
 
         // Step 2: CompCert-Thermo verified compilation
         let compcert_artifact = self.compiler.compile_verified(formal_specification)?;

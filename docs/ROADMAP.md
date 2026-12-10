@@ -1,7 +1,7 @@
 # `thermo_sim`: Master Architecture Blueprint, Long-Term Aspirations & System Roadmap
 
-> **Authoritative Reference Document for AI Agents & Human Developers**  
-> *Last Updated: August 2026 | Version: 1.0.0 | Repository: [`c:\Users\Owen\thermo_sim`](file:///c:/Users/Owen/thermo_sim)*
+> **Historical Architecture Roadmap (v1.0.0 Snapshot)**  
+> *Originally written August 2026; superseded by root `README.md` for current crate structure and test counts.*
 
 ---
 
@@ -21,7 +21,7 @@
 
 ### Verified Base Capabilities (Commit `da83c60` / `24d6971`):
 - **Physical Target Architecture**: AMD Ryzen 7 7800X3D (8 Cores, 16 Threads, 512-bit AVX-512 SIMD vector lanes, 32KB L1, 1MB L2, 96MB 3D V-Cache).
-- **Physical Refusal Suite**: 31 unit tests covering 100% of physical refusal boundaries via [`check.ps1`](file:///c:/Users/Owen/thermo_sim/check.ps1).
+- **Physical Refusal Suite**: 31 unit tests covering 100% of physical refusal boundaries via [`check.ps1`](../check.ps1).
 - **Adversarial Audit Status**: **12 continuous rounds of subagent attack audits completed with ZERO remaining physical or microarchitectural gaps.**
 
 ### Models Implemented & Verified:
@@ -33,11 +33,11 @@
 - **Microarchitecture & MESI Coherence**: 5-stage pipeline RAW hazard lookback (EX=2, MEM=1, WB=0), 2-bit BTB saturating counter branch prediction with 14-cycle mispredict flushes, multi-core MESI states (Modified, Exclusive, Shared, Invalid), and cross-core L2 store invalidation broadcasting.
 
 ### Tooling & Library System:
-- **Agent Project Library** ([`library/projects/`](file:///c:/Users/Owen/thermo_sim/library)): Centralized registry for agent project discovery (`thermo_library` CLI).
+- **Agent Project Library** ([`library/projects/`](../library)): Centralized registry for agent project discovery (`thermo_library` CLI).
   - `001_bit_sliced_calculator`: 512-bit parallel primitive CMOS gate calculator.
   - `002_crypto_sha256_vector`: 512-bit SIMD cryptographic SHA-256 bit-plane engine.
-  - `003_systolic_matrix_alu`: 512-bit systolic matrix ALU.
-- **One-Command Mechanical Deployment** ([`deploy.ps1`](file:///c:/Users/Owen/thermo_sim/deploy.ps1)): Runs physics gate verification, generates HMAC-SHA256 proof certificates, packages AVX-512 assembly, pins CPU thread affinity to Core 0, and verifies `RDTSC` hardware cycles on physical host silicon.
+  - `004_full_system_ai_pipeline` through `015_thermodynamic_complexity_analyzer`: Heterogeneous full-system and formal benchmark projects (note: `003_systolic_matrix_alu` was retired in commit `f46495c`).
+- **One-Command Mechanical Deployment** ([`deploy.ps1`](../deploy.ps1)): Runs physics gate verification, generates HMAC-SHA256 proof certificates, packages AVX-512 assembly, pins CPU thread affinity to Core 0, and verifies `RDTSC` hardware cycles on physical host silicon.
 
 ---
 

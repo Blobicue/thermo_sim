@@ -94,7 +94,11 @@ impl CoolingSystemModel {
     ) -> Kelvin {
         let mut max_hotspot = ambient_temp.0;
         // 1. Dynamic Fan Speed Airflow Thermal Resistance Coupling: theta_HA(RPM) = 0.08 * (1500 / RPM)^0.6
-        let base_theta_ha = if self.kind == CoolerType::LiquidAio360 { 0.08 } else { 0.14 };
+        let base_theta_ha = if self.kind == CoolerType::LiquidAio360 {
+            0.08
+        } else {
+            0.14
+        };
         self.theta_ha = base_theta_ha * (1500.0 / self.fan_rpm.max(500.0)).powf(0.6);
 
         // 2. Calculate per-core spatial hotspots T_core[i] with lateral silicon heat diffusion between adjacent cores
@@ -106,8 +110,16 @@ impl CoolingSystemModel {
 
         // Apply lateral thermal diffusion across adjacent cores
         for i in 0..8 {
-            let left = if i > 0 { raw_temps[i - 1] } else { raw_temps[i] };
-            let right = if i < 7 { raw_temps[i + 1] } else { raw_temps[i] };
+            let left = if i > 0 {
+                raw_temps[i - 1]
+            } else {
+                raw_temps[i]
+            };
+            let right = if i < 7 {
+                raw_temps[i + 1]
+            } else {
+                raw_temps[i]
+            };
             let diffusion_heat = ((left - raw_temps[i]) + (right - raw_temps[i])) / 10.0;
             let final_temp = raw_temps[i] + diffusion_heat;
             self.die_heatmap.core_temperatures[i] = Kelvin(final_temp);
@@ -124,7 +136,8 @@ impl CoolingSystemModel {
         self.ihs_spreader_temp = Kelvin(self.ihs_spreader_temp.0 + delta_ihs);
 
         // 4. Coolant heat accumulation from IHS heat transfer
-        let heat_transferred_from_ihs = (self.ihs_spreader_temp.0 - self.coolant_temp.0) / self.theta_ihs_coolant;
+        let heat_transferred_from_ihs =
+            (self.ihs_spreader_temp.0 - self.coolant_temp.0) / self.theta_ihs_coolant;
         let heat_dissipated_to_air = (self.coolant_temp.0 - ambient_temp.0) / self.theta_ha;
         let _net_heat_rate = heat_transferred_from_ihs - heat_dissipated_to_air;
         let net_power = total_power - heat_dissipated_to_air;
@@ -141,7 +154,12 @@ impl CoolingSystemModel {
     }
 
     /// Step scalar thermal mass dynamics forward by dt seconds under total dissipated power
-    pub fn step_thermal_mass(&mut self, dissipated_power: Watts, ambient_temp: Kelvin, dt: Seconds) -> Kelvin {
+    pub fn step_thermal_mass(
+        &mut self,
+        dissipated_power: Watts,
+        ambient_temp: Kelvin,
+        dt: Seconds,
+    ) -> Kelvin {
         let core_p = Watts(dissipated_power.0 / 8.0);
         self.step_spatial_thermal_mass(&[core_p; 8], ambient_temp, dt)
     }

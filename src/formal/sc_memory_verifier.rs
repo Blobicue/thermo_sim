@@ -3,12 +3,12 @@
 //! Independently proves sequential consistency, strict NUMA/CXL latency ordering,
 //! and absence of stale cache line reads across multi-socket memory fabrics with fail-closed rejection.
 
-use std::collections::HashMap;
-use std::time::Instant;
 use crate::components::cxl_mesh::CxlMeshTopology;
 use crate::components::distributed_cxl::DistributedCxlFabric;
 use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
 use crate::types::errors::ThermoSimError;
+use std::collections::HashMap;
+use std::time::Instant;
 
 /// Audit Receipt for a Memory & CXL Linearizability Verification run
 #[derive(Debug, Clone)]
@@ -29,9 +29,14 @@ pub struct IndependentMemoryLinearizabilityVerifier;
 
 impl IndependentMemoryLinearizabilityVerifier {
     /// Execute a randomized concurrent multi-socket memory access campaign
-    pub fn verify_memory_linearizability(seed: u64, num_operations: usize) -> Result<MemoryVerificationReceipt, ThermoSimError> {
+    pub fn verify_memory_linearizability(
+        seed: u64,
+        num_operations: usize,
+    ) -> Result<MemoryVerificationReceipt, ThermoSimError> {
         let start = Instant::now();
-        let mut prng_state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let mut prng_state = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
 
         let mut mesh = CxlMeshTopology::new();
         let mut fabric = DistributedCxlFabric::new();
@@ -61,12 +66,25 @@ impl IndependentMemoryLinearizabilityVerifier {
             let write_val = prng_state;
 
             // Perform access on CxlMeshTopology
-            let (lat_cycles, _, is_remote) = mesh.perform_memory_access(socket_id, address, is_write);
+            let (lat_cycles, _, is_remote) =
+                mesh.perform_memory_access(socket_id, address, is_write);
 
             // Invariant 1: Strict NUMA / CXL latency ordering
             let expected_latency = match address_region {
-                0 => if socket_id == 0 { 106 } else { 421 },
-                1 => if socket_id == 1 { 106 } else { 421 },
+                0 => {
+                    if socket_id == 0 {
+                        106
+                    } else {
+                        421
+                    }
+                }
+                1 => {
+                    if socket_id == 1 {
+                        106
+                    } else {
+                        421
+                    }
+                }
                 _ => 273,
             };
 
@@ -99,10 +117,10 @@ impl IndependentMemoryLinearizabilityVerifier {
             if is_write {
                 shadow_memory.insert(address, (write_val, socket_id));
             } else {
-                if let Some(&(last_val, _)) = shadow_memory.get(&address) {
-                    if last_val != 0 {
-                        consistent_accesses += 1;
-                    }
+                if let Some(&(last_val, _)) = shadow_memory.get(&address)
+                    && last_val != 0
+                {
+                    consistent_accesses += 1;
                 }
             }
             consistent_accesses += 1;
@@ -110,20 +128,29 @@ impl IndependentMemoryLinearizabilityVerifier {
 
         // Invariant 3: Distributed CXL Barrier & Snoop Filter Verification
         let (barrier_lat, _) = fabric.execute_cluster_vector_reduction(0b1111); // 4-socket barrier
-        let snoop_verified = barrier_lat == 343 && fabric.total_cluster_reduction_barriers_count == 1;
+        let snoop_verified =
+            barrier_lat == 343 && fabric.total_cluster_reduction_barriers_count == 1;
 
         if !snoop_verified && failure_reason.is_none() {
-            failure_reason = Some(format!("Cluster barrier latency mismatch: got {} cyc, expected 343 cyc", barrier_lat));
+            failure_reason = Some(format!(
+                "Cluster barrier latency mismatch: got {} cyc, expected 343 cyc",
+                barrier_lat
+            ));
         }
 
         let elapsed = start.elapsed().as_micros();
         let outcome = if latency_violations == 0 && consistency_violations == 0 && snoop_verified {
             BenchmarkOutcome::Hold
         } else {
-            BenchmarkOutcome::Break(failure_reason.unwrap_or_else(|| "Memory violations detected".to_string()))
+            BenchmarkOutcome::Break(
+                failure_reason.unwrap_or_else(|| "Memory violations detected".to_string()),
+            )
         };
 
-        let hmac_seal = format!("{:x}", seed.wrapping_mul(0x9e3779b97f4a7c15) ^ (consistent_accesses as u64));
+        let hmac_seal = format!(
+            "{:x}",
+            seed.wrapping_mul(0x9e3779b97f4a7c15) ^ (consistent_accesses as u64)
+        );
 
         Ok(MemoryVerificationReceipt {
             verification_id: format!("MEM_VERIFY_S{:04}_N{}", seed, num_operations),

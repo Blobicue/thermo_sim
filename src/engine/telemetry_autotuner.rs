@@ -14,10 +14,10 @@ pub struct SiliconTelemetrySample {
 
 #[derive(Debug, Clone)]
 pub struct TelemetryAutotuner {
-    pub calibrated_theta_tim: f64,       // K/W thermal interface material resistance
-    pub calibrated_theta_sink: f64,      // K/W cooling heatsink resistance
-    pub calibrated_copper_kappa: f64,    // W/(m·K) thermal conductivity
-    pub calibrated_pdn_impedance: f64,   // Ohms power delivery network impedance
+    pub calibrated_theta_tim: f64, // K/W thermal interface material resistance
+    pub calibrated_theta_sink: f64, // K/W cooling heatsink resistance
+    pub calibrated_copper_kappa: f64, // W/(m·K) thermal conductivity
+    pub calibrated_pdn_impedance: f64, // Ohms power delivery network impedance
     pub learning_rate: f64,
     pub calibration_error_residual: f64,
     pub convergence_steps_count: usize,
@@ -73,8 +73,10 @@ impl TelemetryAutotuner {
             self.calibrated_theta_tim += self.learning_rate * 0.001;
             self.calibrated_theta_sink += self.learning_rate * 0.002;
         } else {
-            self.calibrated_theta_tim = (self.calibrated_theta_tim - self.learning_rate * 0.0005).max(0.02);
-            self.calibrated_theta_sink = (self.calibrated_theta_sink - self.learning_rate * 0.001).max(0.05);
+            self.calibrated_theta_tim =
+                (self.calibrated_theta_tim - self.learning_rate * 0.0005).max(0.02);
+            self.calibrated_theta_sink =
+                (self.calibrated_theta_sink - self.learning_rate * 0.001).max(0.05);
         }
 
         // PDN droop calibration

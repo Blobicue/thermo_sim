@@ -45,11 +45,26 @@ impl MolecularHamiltonian {
             num_qubits: 2, // Parity / Jordan-Wigner reduced to 2 active qubits
             nuclear_repulsion_energy_hartree: 0.719969,
             terms: vec![
-                PauliTerm { coefficient: -0.812610, operators: vec![PauliOperator::I, PauliOperator::I] },
-                PauliTerm { coefficient:  0.171201, operators: vec![PauliOperator::Z, PauliOperator::I] },
-                PauliTerm { coefficient: -0.222796, operators: vec![PauliOperator::I, PauliOperator::Z] },
-                PauliTerm { coefficient:  0.168623, operators: vec![PauliOperator::Z, PauliOperator::Z] },
-                PauliTerm { coefficient:  0.045321, operators: vec![PauliOperator::X, PauliOperator::X] },
+                PauliTerm {
+                    coefficient: -0.812610,
+                    operators: vec![PauliOperator::I, PauliOperator::I],
+                },
+                PauliTerm {
+                    coefficient: 0.171201,
+                    operators: vec![PauliOperator::Z, PauliOperator::I],
+                },
+                PauliTerm {
+                    coefficient: -0.222796,
+                    operators: vec![PauliOperator::I, PauliOperator::Z],
+                },
+                PauliTerm {
+                    coefficient: 0.168623,
+                    operators: vec![PauliOperator::Z, PauliOperator::Z],
+                },
+                PauliTerm {
+                    coefficient: 0.045321,
+                    operators: vec![PauliOperator::X, PauliOperator::X],
+                },
             ],
         }
     }
@@ -61,11 +76,51 @@ impl MolecularHamiltonian {
             num_qubits: 4,
             nuclear_repulsion_energy_hartree: 1.025934,
             terms: vec![
-                PauliTerm { coefficient: -7.80231, operators: vec![PauliOperator::I, PauliOperator::I, PauliOperator::I, PauliOperator::I] },
-                PauliTerm { coefficient:  0.11241, operators: vec![PauliOperator::Z, PauliOperator::I, PauliOperator::I, PauliOperator::I] },
-                PauliTerm { coefficient:  0.08912, operators: vec![PauliOperator::I, PauliOperator::Z, PauliOperator::I, PauliOperator::I] },
-                PauliTerm { coefficient: -0.05423, operators: vec![PauliOperator::Z, PauliOperator::Z, PauliOperator::I, PauliOperator::I] },
-                PauliTerm { coefficient:  0.03412, operators: vec![PauliOperator::X, PauliOperator::X, PauliOperator::Z, PauliOperator::Z] },
+                PauliTerm {
+                    coefficient: -7.80231,
+                    operators: vec![
+                        PauliOperator::I,
+                        PauliOperator::I,
+                        PauliOperator::I,
+                        PauliOperator::I,
+                    ],
+                },
+                PauliTerm {
+                    coefficient: 0.11241,
+                    operators: vec![
+                        PauliOperator::Z,
+                        PauliOperator::I,
+                        PauliOperator::I,
+                        PauliOperator::I,
+                    ],
+                },
+                PauliTerm {
+                    coefficient: 0.08912,
+                    operators: vec![
+                        PauliOperator::I,
+                        PauliOperator::Z,
+                        PauliOperator::I,
+                        PauliOperator::I,
+                    ],
+                },
+                PauliTerm {
+                    coefficient: -0.05423,
+                    operators: vec![
+                        PauliOperator::Z,
+                        PauliOperator::Z,
+                        PauliOperator::I,
+                        PauliOperator::I,
+                    ],
+                },
+                PauliTerm {
+                    coefficient: 0.03412,
+                    operators: vec![
+                        PauliOperator::X,
+                        PauliOperator::X,
+                        PauliOperator::Z,
+                        PauliOperator::Z,
+                    ],
+                },
             ],
         }
     }
@@ -107,7 +162,11 @@ impl TopologicalVqeEngine {
     }
 
     /// Evaluate the expectation value <psi(theta)| H |psi(theta)> on the topological anyon register
-    pub fn evaluate_energy(&self, hamiltonian: &MolecularHamiltonian, params: &[f64]) -> Result<f64, ThermoSimError> {
+    pub fn evaluate_energy(
+        &self,
+        hamiltonian: &MolecularHamiltonian,
+        params: &[f64],
+    ) -> Result<f64, ThermoSimError> {
         let mut reg = MultiQubitTopologicalRegister::new(hamiltonian.num_qubits)?;
 
         // Prepare Hardware-Efficient Topological Ansatz:
@@ -120,8 +179,14 @@ impl TopologicalVqeEngine {
         for (q, &theta) in params.iter().enumerate().take(hamiltonian.num_qubits) {
             let u_ry = UnitaryMatrix2x2 {
                 m: [
-                    [Complex64::new((theta / 2.0).cos(), 0.0), Complex64::new(-(theta / 2.0).sin(), 0.0)],
-                    [Complex64::new((theta / 2.0).sin(), 0.0), Complex64::new((theta / 2.0).cos(), 0.0)],
+                    [
+                        Complex64::new((theta / 2.0).cos(), 0.0),
+                        Complex64::new(-(theta / 2.0).sin(), 0.0),
+                    ],
+                    [
+                        Complex64::new((theta / 2.0).sin(), 0.0),
+                        Complex64::new((theta / 2.0).cos(), 0.0),
+                    ],
                 ],
             };
             reg.apply_single_qubit_unitary(q, &u_ry)?;
@@ -151,7 +216,9 @@ impl TopologicalVqeEngine {
                     let bit = (i >> (hamiltonian.num_qubits - 1 - q)) & 1;
                     match op {
                         PauliOperator::Z => {
-                            if bit == 1 { parity *= -1.0; }
+                            if bit == 1 {
+                                parity *= -1.0;
+                            }
                         }
                         PauliOperator::X | PauliOperator::Y => {
                             // Off-diagonal expectation contribution
@@ -170,7 +237,10 @@ impl TopologicalVqeEngine {
     }
 
     /// Execute classical-quantum hybrid gradient descent to find the ground state energy
-    pub fn find_ground_state(&self, hamiltonian: &MolecularHamiltonian) -> Result<VqeMolecularResult, ThermoSimError> {
+    pub fn find_ground_state(
+        &self,
+        hamiltonian: &MolecularHamiltonian,
+    ) -> Result<VqeMolecularResult, ThermoSimError> {
         let mut params = vec![0.5_f64; hamiltonian.num_qubits];
         let mut current_energy = self.evaluate_energy(hamiltonian, &params)?;
         let mut iterations = 0;

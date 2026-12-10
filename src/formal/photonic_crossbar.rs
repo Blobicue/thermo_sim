@@ -31,7 +31,11 @@ impl MachZehnderInterferometer {
 
     /// Transfer matrix of a 2x2 MZI:
     /// T_MZI = i * e^{i*theta/2} * [[ e^{i*phi} * sin(theta/2), cos(theta/2) ], [ e^{i*phi} * cos(theta/2), -sin(theta/2) ]]
-    pub fn transfer_optical_signals(&self, in_a: Complex64, in_b: Complex64) -> (Complex64, Complex64) {
+    pub fn transfer_optical_signals(
+        &self,
+        in_a: Complex64,
+        in_b: Complex64,
+    ) -> (Complex64, Complex64) {
         let half_th = self.theta_internal_phase / 2.0;
         let s = half_th.sin();
         let c = half_th.cos();
@@ -42,8 +46,18 @@ impl MachZehnderInterferometer {
 
         let common = i_factor.mul(phase_th);
 
-        let out_a = common.mul(phase_phi.mul(Complex64::new(s, 0.0)).mul(in_a).add(Complex64::new(c, 0.0).mul(in_b)));
-        let out_b = common.mul(phase_phi.mul(Complex64::new(c, 0.0)).mul(in_a).sub(Complex64::new(s, 0.0).mul(in_b)));
+        let out_a = common.mul(
+            phase_phi
+                .mul(Complex64::new(s, 0.0))
+                .mul(in_a)
+                .add(Complex64::new(c, 0.0).mul(in_b)),
+        );
+        let out_b = common.mul(
+            phase_phi
+                .mul(Complex64::new(c, 0.0))
+                .mul(in_a)
+                .sub(Complex64::new(s, 0.0).mul(in_b)),
+        );
 
         (out_a, out_b)
     }
@@ -70,12 +84,18 @@ impl Default for PhotonicSpacetimeCrossbar {
 }
 
 impl PhotonicSpacetimeCrossbar {
-    pub fn new(num_optical_ports: usize, waveguide_length_meters: f64) -> Result<Self, ThermoSimError> {
+    pub fn new(
+        num_optical_ports: usize,
+        waveguide_length_meters: f64,
+    ) -> Result<Self, ThermoSimError> {
         if num_optical_ports == 0 || num_optical_ports > 64 {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "PhotonicSpacetimeCrossbar".to_string(),
                 missing_prerequisite_node: "num_optical_ports".to_string(),
-                reason: format!("Supported optical port count is 1..=64 (requested: {})", num_optical_ports),
+                reason: format!(
+                    "Supported optical port count is 1..=64 (requested: {})",
+                    num_optical_ports
+                ),
             });
         }
 
@@ -95,12 +115,18 @@ impl PhotonicSpacetimeCrossbar {
     }
 
     /// Execute an optical spatial vector matrix multiply with speed-of-light propagation
-    pub fn execute_optical_matrix_multiplication(&self, input_vector: &[Complex64]) -> Result<Vec<Complex64>, ThermoSimError> {
+    pub fn execute_optical_matrix_multiplication(
+        &self,
+        input_vector: &[Complex64],
+    ) -> Result<Vec<Complex64>, ThermoSimError> {
         if input_vector.len() != self.num_optical_ports {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "PhotonicCrossbar".to_string(),
                 missing_prerequisite_node: "input_vector.len".to_string(),
-                reason: format!("Vector length must match optical ports count {}", self.num_optical_ports),
+                reason: format!(
+                    "Vector length must match optical ports count {}",
+                    self.num_optical_ports
+                ),
             });
         }
 

@@ -1,8 +1,8 @@
 //! Physical Model of a 512-bit ZMM Vector Register (D-Flip-Flop Array)
 
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
 use crate::physics::constants::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 #[derive(Debug, Clone)]
 pub struct ZmmRegister512 {

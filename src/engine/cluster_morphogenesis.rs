@@ -52,7 +52,10 @@ impl ClusterMorphogenesisEngine {
     }
 
     /// Synthesize a multi-socket cluster ASIC architecture and emit synthesizable RTL
-    pub fn synthesize_cluster_asic(&self, neural_layers: usize) -> Result<ClusterMorphogenesisReport, ThermoSimError> {
+    pub fn synthesize_cluster_asic(
+        &self,
+        neural_layers: usize,
+    ) -> Result<ClusterMorphogenesisReport, ThermoSimError> {
         if self.num_sockets == 0 || self.chiplets_per_socket == 0 {
             return Err(ThermoSimError::DagDependencyViolation {
                 target_node: "ClusterMorphogenesisEngine".to_string(),
@@ -71,7 +74,7 @@ impl ClusterMorphogenesisEngine {
             for c in 0..self.chiplets_per_socket {
                 let layer = (s * self.chiplets_per_socket + c) % neural_layers;
                 let area = 24.5; // 24.5 mm² per chiplet die
-                let tdp = 35.0;  // 35 Watts per chiplet die
+                let tdp = 35.0; // 35 Watts per chiplet die
                 total_area += area;
                 total_tdp += tdp;
 

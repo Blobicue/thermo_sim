@@ -3,8 +3,8 @@
 //! Includes Landauer entropy erasure bounds (with finite-time switching penalties)
 //! and interconnect RC/skin-effect propagation delay limits.
 
-use crate::types::units::*;
 use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// Boltzmann Constant (J/K)
 pub const BOLTZMANN_K: f64 = 1.380649e-23;
@@ -44,7 +44,6 @@ pub fn landauer_min_energy_freq(erased_bits: usize, temp: Kelvin, freq_hz: f64) 
     Joules(quasistatic_e_per_bit * (erased_bits as f64) * finite_time_factor)
 }
 
-
 /// Verify if a proposed energy allocation satisfies Landauer's Principle at a given switching frequency
 pub fn check_landauer_limit_freq(
     erased_bits: usize,
@@ -80,18 +79,18 @@ pub fn check_rc_propagation_delay(
     clock_period: Seconds,
 ) -> Result<(), ThermoSimError> {
     let length_mm = length.0 * 1000.0;
-    
+
     // High-frequency skin-effect resistance scaling R(f) ~ R_0 * (1 + 0.15 * sqrt(f_GHz))
     let freq_ghz = (1.0 / clock_period.0.max(1.0e-13)) / 1.0e9;
     let skin_effect_mult = 1.0 + 0.15 * freq_ghz.sqrt();
     let r_wire = 100.0 * length_mm * skin_effect_mult; // Ohms
     let c_wire = 0.2e-12 * length_mm; // Farads
-    
+
     // Repeater-buffered interconnect delay scaling: linear delay per segment
     // tau_buffered = 2.5 * sqrt(r_gate * c_gate * r_wire * c_wire)
     let r_gate = 500.0; // 5nm FinFET driver resistance (Ohms)
     let c_gate = 1.0e-15; // 5nm FinFET gate capacitance (Farads)
-    
+
     let tau_delay = 2.5 * (r_gate * c_gate * r_wire * c_wire).sqrt();
     let min_delay = Seconds(tau_delay);
 

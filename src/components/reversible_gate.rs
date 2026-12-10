@@ -10,10 +10,10 @@ pub const BOLTZMANN_K: f64 = 1.380649e-23;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReversibleGateType {
-    FredkinCSwap,   // Controlled SWAP (conserves Hamming weight of 1s and 0s)
-    ToffoliCCNot,   // Controlled-Controlled NOT (universal reversible gate)
-    FeynmanCNot,    // Controlled NOT (reversible fan-out / XOR)
-    BennettClocking,// Adiabatic reversible charge recovery
+    FredkinCSwap,    // Controlled SWAP (conserves Hamming weight of 1s and 0s)
+    ToffoliCCNot,    // Controlled-Controlled NOT (universal reversible gate)
+    FeynmanCNot,     // Controlled NOT (reversible fan-out / XOR)
+    BennettClocking, // Adiabatic reversible charge recovery
 }
 
 #[derive(Debug, Clone)]
@@ -40,7 +40,11 @@ impl ReversibleGateEngine {
 
     /// Calculate the thermodynamic entropy generation / erasure energy in Joules
     /// For reversible gates, ΔS = 0 and Landauer erasure cost is exactly 0.0 Joules.
-    pub fn calculate_erasure_dissipation(&mut self, is_reversible: bool, erased_bits: u64) -> Joules {
+    pub fn calculate_erasure_dissipation(
+        &mut self,
+        is_reversible: bool,
+        erased_bits: u64,
+    ) -> Joules {
         if is_reversible {
             // Information is conserved bijectively -> Zero Landauer dissipation!
             Joules(0.0)
@@ -61,9 +65,7 @@ impl ReversibleGateEngine {
     ) -> (Joules, bool) {
         for i in 0..512 {
             if control[i] {
-                let temp = a[i];
-                a[i] = b[i];
-                b[i] = temp;
+                std::mem::swap(&mut a[i], &mut b[i]);
             }
         }
         // Dissipates only adiabatic resistance losses, 0.0 Landauer bit erasure

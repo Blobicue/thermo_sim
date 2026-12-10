@@ -2,7 +2,7 @@
 
 ## 📜 Executive Summary
 
-This document establishes the official **Verification Paradigm, Adversarial Swarm Auditing Protocol, and Gap Taxonomy** for [`thermo_sim`](file:///c:/Users/Owen/thermo_sim).
+This document establishes the official **Verification Paradigm, Adversarial Swarm Auditing Protocol, and Gap Taxonomy** for [`thermo_sim`](..).
 
 Its purpose is to define an uncompromisable standard for physical law compliance, hardware telemetry verification, and zero-gap software engineering. Whenever a bug, mock, or physical inaccuracy is discovered, this document provides the formal **Failure Taxonomy ("Blame Matrix")** to trace the root cause and update our verification protocol.
 
@@ -10,7 +10,7 @@ Its purpose is to define an uncompromisable standard for physical law compliance
 All engineering effort follows a strict **2:1 Verification Ratio**:
 * **33% Creation**: Building new components, ISA opcodes, and pipeline features.
 * **67% Validation & Attacks**: 23% Adversarial Attack Swarms + 22% First-Principles Physics Validation + 22% Empirical Telemetry & Regression Testing.
-See [`WORK_RATIO_STANDARD.md`](file:///c:/Users/Owen/thermo_sim/WORK_RATIO_STANDARD.md) for full details.
+See [`WORK_RATIO_STANDARD.md`](../WORK_RATIO_STANDARD.md) for full details.
 
 ---
 
@@ -88,4 +88,4 @@ sequenceDiagram
 
 1. **Continuous Audit Execution**: After any feature or architecture change, run `cargo test --release` and `deploy.ps1`.
 2. **Updating the Taxonomy**: If a new type of flaw is discovered that is not covered by GAP-01 through GAP-05, this document must be updated with a new category entry.
-3. **Repository Persistence**: This standard is saved as both an artifact and in the codebase root at [`c:\Users\Owen\thermo_sim\VERIFICATION_PARADIGM.md`](file:///c:/Users/Owen/thermo_sim/VERIFICATION_PARADIGM.md).
+3. **Repository Persistence**: This standard is saved as both an artifact and in the codebase root at [`VERIFICATION_PARADIGM.md`](../VERIFICATION_PARADIGM.md).

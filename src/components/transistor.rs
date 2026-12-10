@@ -4,9 +4,9 @@
 //! dynamic oxide capacitance (EOT vs High-k), quantum tunneling leakage, sub-threshold leakage scaling,
 //! and static power dissipation.
 
-use crate::types::units::*;
-use crate::types::errors::ThermoSimError;
 use crate::physics::constants::*;
+use crate::types::errors::ThermoSimError;
+use crate::types::units::*;
 
 /// Transistor Type (NMOS or PMOS)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,11 +54,11 @@ impl ScalableTransistor {
     pub fn new_nmos_5nm() -> Self {
         Self {
             kind: TransistorType::NMOS,
-            width: Meters(50.0e-9),  // 50 nm total fin width
-            length: Meters(5.0e-9),   // 5 nm gate length
-            tox: Meters(1.2e-9),      // 1.2 nm EOT gate oxide
-            v_th: Volts(0.35),        // 0.35 V threshold
-            mobility: 0.04,           // electron mobility
+            width: Meters(50.0e-9), // 50 nm total fin width
+            length: Meters(5.0e-9), // 5 nm gate length
+            tox: Meters(1.2e-9),    // 1.2 nm EOT gate oxide
+            v_th: Volts(0.35),      // 0.35 V threshold
+            mobility: 0.04,         // electron mobility
             temp: Kelvin(ROOM_TEMP_KELVIN),
             elapsed_lifetime_ns: 100.0,
         }
@@ -72,7 +72,7 @@ impl ScalableTransistor {
             length: Meters(5.0e-9),
             tox: Meters(1.2e-9),
             v_th: Volts(0.35),
-            mobility: 0.015,          // hole mobility is lower
+            mobility: 0.015, // hole mobility is lower
             temp: Kelvin(ROOM_TEMP_KELVIN),
             elapsed_lifetime_ns: 100.0,
         }
@@ -107,7 +107,10 @@ impl ScalableTransistor {
     }
 
     /// Verify Boltzmann Tyranny limit (S >= 60 mV/dec at 300K)
-    pub fn verify_boltzmann_tyranny(&self, configured_swing_mv_per_dec: f64) -> Result<(), ThermoSimError> {
+    pub fn verify_boltzmann_tyranny(
+        &self,
+        configured_swing_mv_per_dec: f64,
+    ) -> Result<(), ThermoSimError> {
         let min_physical_swing = self.calculate_subthreshold_swing_mv_per_dec();
         if configured_swing_mv_per_dec < min_physical_swing {
             Err(ThermoSimError::BoltzmannTyrannyViolation {
@@ -136,11 +139,17 @@ impl ScalableTransistor {
 
     /// Calculate 5nm FinFET Velocity-Saturated Saturation Drain Current with DIBL and CLM:
     /// I_ds_sat = W * C_ox * v_sat * (V_gs - V_th_eff) * (1 + lambda * V_ds)
-    pub fn calculate_saturation_drain_current_ds(&self, v_gs: Volts, v_ds: Volts) -> Result<f64, ThermoSimError> {
+    pub fn calculate_saturation_drain_current_ds(
+        &self,
+        v_gs: Volts,
+        v_ds: Volts,
+    ) -> Result<f64, ThermoSimError> {
         self.verify_dielectric_breakdown(v_gs)?;
 
         // Effective V_th with Drain-Induced Barrier Lowering (DIBL) at V_ds and dynamic BTI aging
-        let bti_drift = self.calculate_bti_threshold_drift(self.elapsed_lifetime_ns).0;
+        let bti_drift = self
+            .calculate_bti_threshold_drift(self.elapsed_lifetime_ns)
+            .0;
         let v_th_eff = (self.v_th.0 + bti_drift - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
 
         if v_gs.0 < v_th_eff {
@@ -175,26 +184,33 @@ impl ScalableTransistor {
     pub fn calculate_subthreshold_leakage_current(&self, v_ds: Volts) -> f64 {
         let n = self.subthreshold_swing_factor_n();
         let v_t = (BOLTZMANN_K * self.temp.0) / ELEMENTARY_CHARGE;
-        let bti_drift = self.calculate_bti_threshold_drift(self.elapsed_lifetime_ns).0;
+        let bti_drift = self
+            .calculate_bti_threshold_drift(self.elapsed_lifetime_ns)
+            .0;
         let v_th_eff = (self.v_th.0 + bti_drift - (DIBL_COEFFICIENT * v_ds.0)).max(0.01);
-        
+
         let i_0 = 1.0e-7 * (self.width.0 / self.length.0); // reference sub-threshold current
         let temp_factor = (self.temp.0 / ROOM_TEMP_KELVIN).powi(2);
-        
+
         let exponent = -v_th_eff / (n * v_t);
         let i_sub = i_0 * temp_factor * exponent.exp() * (1.0 - (-v_ds.0 / v_t).exp());
         i_sub.max(1.0e-12)
     }
 
     /// Calculate Quantum Tunneling Gate Leakage Current (Amperes) with Breakdown Check
-    pub fn calculate_gate_tunneling_leakage_current(&self, v_gs: Volts) -> Result<f64, ThermoSimError> {
+    pub fn calculate_gate_tunneling_leakage_current(
+        &self,
+        v_gs: Volts,
+    ) -> Result<f64, ThermoSimError> {
         self.verify_dielectric_breakdown(v_gs)?;
         let e_field = v_gs.0.abs() / self.tox.0; // V/m
         let area = self.width.0 * self.length.0;
         let a_const = 1.5e-6; // Fowler-Nordheim pre-factor
         let b_const = 2.5e10; // tunneling barrier factor
-        
-        if e_field <= 0.0 { return Ok(0.0); }
+
+        if e_field <= 0.0 {
+            return Ok(0.0);
+        }
         Ok(area * a_const * (e_field * e_field) * (-b_const / e_field).exp())
     }
 
@@ -209,7 +225,7 @@ impl ScalableTransistor {
 
         let beta_pf = (q / (std::f64::consts::PI * eps_ox)).sqrt();
         let pf_exponent = ((beta_pf * q * e_field.sqrt()) - phi_b * q) / (k_b * self.temp.0);
-        
+
         let i_pf = area * e_field * 1.0e-16 * pf_exponent.exp();
         i_pf.clamp(0.0, 1.0e-6)
     }
@@ -217,7 +233,9 @@ impl ScalableTransistor {
     /// Calculate Total Static Leakage Power Dissipation P_leakage(T) = I_sub * V_ds + (I_gate + I_pf) * V_gs (Watts)
     pub fn calculate_static_leakage_power_full(&self, v_gs: Volts, v_ds: Volts) -> Watts {
         let i_sub = self.calculate_subthreshold_leakage_current(v_ds);
-        let i_gate = self.calculate_gate_tunneling_leakage_current(v_gs).unwrap_or(1.0e-6);
+        let i_gate = self
+            .calculate_gate_tunneling_leakage_current(v_gs)
+            .unwrap_or(1.0e-6);
         let i_pf = self.calculate_poole_frenkel_leakage_current(v_gs);
 
         let p_sub = i_sub * v_ds.0;
@@ -230,11 +248,15 @@ impl ScalableTransistor {
     }
 
     /// Dynamically update junction temperature based on dissipated power and thermal resistance theta_ja (K/W)
-    pub fn update_junction_temperature(&mut self, dissipated_power: Watts, ambient_temp: Kelvin, theta_ja: f64) {
+    pub fn update_junction_temperature(
+        &mut self,
+        dissipated_power: Watts,
+        ambient_temp: Kelvin,
+        theta_ja: f64,
+    ) {
         let t_junction = ambient_temp.0 + (dissipated_power.0 * theta_ja);
         self.temp = Kelvin(t_junction);
     }
-
 
     /// Calculate Dynamic Switching Capacitance including Miller Effect C_gd amplification: C_eff = C_gate + (1 + A_v) * C_gd
     pub fn total_effective_switching_capacitance(&self) -> Farads {
@@ -246,7 +268,10 @@ impl ScalableTransistor {
     }
 
     /// Calculate Intrinsic Gate Switching Delay: tau_gate = (C_eff * V_DD) / I_ds_sat
-    pub fn calculate_intrinsic_switching_delay(&self, v_dd: Volts) -> Result<Seconds, ThermoSimError> {
+    pub fn calculate_intrinsic_switching_delay(
+        &self,
+        v_dd: Volts,
+    ) -> Result<Seconds, ThermoSimError> {
         let c_eff = self.total_effective_switching_capacitance().0;
         let i_ds_sat = self.calculate_saturation_drain_current(v_dd)?;
 

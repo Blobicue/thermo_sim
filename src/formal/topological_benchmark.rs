@@ -7,9 +7,9 @@
 //!   2. Physical Anyon Model: 3 Fibonacci anyon strands per encoded logical qubit
 //!   3. Matrix Gate Operations: Hadamard, Non-Clifford T, and CNOT entangling gates
 
-use std::time::Instant;
 use crate::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
 use crate::types::errors::ThermoSimError;
+use std::time::Instant;
 
 /// Benchmark result for a specific simulated qubit count
 #[derive(Debug, Clone)]

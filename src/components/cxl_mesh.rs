@@ -15,9 +15,9 @@ pub struct CxlMeshTopology {
     pub sockets_count: usize,
     pub inter_socket_bandwidth_bytes_per_sec: f64, // 64.0 GB/s Infinity Fabric / UPI
     pub cxl_pool_bandwidth_bytes_per_sec: f64,     // 128.0 GB/s PCIe 6.0 x16 CXL 3.0
-    pub local_numa_latency_cycles: u64,           // 106 cycles (~25 ns)
-    pub remote_numa_latency_cycles: u64,          // 421 cycles (~100 ns, +75 ns penalty)
-    pub cxl_memory_pool_latency_cycles: u64,      // 273 cycles (~65 ns)
+    pub local_numa_latency_cycles: u64,            // 106 cycles (~25 ns)
+    pub remote_numa_latency_cycles: u64,           // 421 cycles (~100 ns, +75 ns penalty)
+    pub cxl_memory_pool_latency_cycles: u64,       // 273 cycles (~65 ns)
     pub cross_socket_invalidation_traffic_bytes: u64,
 }
 

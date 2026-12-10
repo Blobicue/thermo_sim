@@ -4,12 +4,12 @@
 //! emitting mechanized Lean 4 proof scripts into thermo_sim's own isolated `formal_lean` package,
 //! compiling them through the formal kernel, and enforcing fail-closed mathematical verification.
 
+use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
+use crate::types::errors::ThermoSimError;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Instant;
-use crate::formal::sc_benchmark_ledger::BenchmarkOutcome;
-use crate::types::errors::ThermoSimError;
 
 /// Audit Receipt for a Lean 4 Machine-Checked Formal Verification run
 #[derive(Debug, Clone)]
@@ -28,12 +28,14 @@ pub struct LeanVerificationReceipt {
 /// The Lean 4 Machine-Checked Kernel Verifier (Isolated to thermo_sim/formal_lean)
 pub struct LeanKernelVerifier {
     pub formal_lean_root: PathBuf,
+    pub output_dir: Option<PathBuf>,
 }
 
 impl Default for LeanKernelVerifier {
     fn default() -> Self {
         Self {
-            formal_lean_root: PathBuf::from(r"C:\Users\Owen\thermo_sim\formal_lean"),
+            formal_lean_root: Self::resolve_formal_lean_root(),
+            output_dir: None,
         }
     }
 }
@@ -41,6 +43,33 @@ impl Default for LeanKernelVerifier {
 impl LeanKernelVerifier {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Resolve `formal_lean/` portably:
+    /// 1. `THERMO_SIM_LEAN_ROOT` environment variable if set
+    /// 2. Walk up from `CARGO_MANIFEST_DIR` looking for `formal_lean`
+    /// 3. Fallback to relative `formal_lean`
+    pub fn resolve_formal_lean_root() -> PathBuf {
+        if let Ok(env_root) = std::env::var("THERMO_SIM_LEAN_ROOT") {
+            let p = PathBuf::from(env_root);
+            if !p.as_os_str().is_empty() {
+                return p;
+            }
+        }
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        for ancestor in manifest_dir.ancestors() {
+            let candidate = ancestor.join("formal_lean");
+            if candidate.is_dir() {
+                return candidate;
+            }
+        }
+        PathBuf::from("formal_lean")
+    }
+
+    /// Configure an explicit directory for generated `.lean` proof files (e.g. a temp dir in tests)
+    pub fn with_output_dir(mut self, dir: PathBuf) -> Self {
+        self.output_dir = Some(dir);
+        self
     }
 
     /// Check if the Lean 4 toolchain is installed and accessible on PATH
@@ -109,7 +138,10 @@ impl LeanKernelVerifier {
                 lean_module_path: "".to_string(),
                 lean_version: "Lean 4.33.0".to_string(),
                 theorem_names: theorem_names.iter().map(|s| s.to_string()).collect(),
-                outcome: BenchmarkOutcome::Break(format!("Lean 4 Security Refusal: Declared theorem(s) not found in script: {:?}", missing_theorems)),
+                outcome: BenchmarkOutcome::Break(format!(
+                    "Lean 4 Security Refusal: Declared theorem(s) not found in script: {:?}",
+                    missing_theorems
+                )),
                 kernel_stdout: "".to_string(),
                 kernel_stderr: format!("Missing theorem definitions: {:?}", missing_theorems),
                 execution_time_micros: start.elapsed().as_micros(),
@@ -117,21 +149,28 @@ impl LeanKernelVerifier {
             });
         }
 
-        // Target path under thermo_sim/formal_lean/Generated/<module_name>.lean
-        let generated_dir = self.formal_lean_root.join("Generated");
+        // Target path under configured output_dir or thermo_sim/formal_lean/Generated/<module_name>.lean
+        let generated_dir = self
+            .output_dir
+            .clone()
+            .unwrap_or_else(|| self.formal_lean_root.join("Generated"));
         if !generated_dir.exists() {
-            fs::create_dir_all(&generated_dir).map_err(|e| ThermoSimError::DagDependencyViolation {
-                target_node: "FormalLeanGeneratedDir".to_string(),
-                missing_prerequisite_node: "Filesystem".to_string(),
-                reason: format!("Failed to create FormalLean Generated dir: {}", e),
+            fs::create_dir_all(&generated_dir).map_err(|e| {
+                ThermoSimError::DagDependencyViolation {
+                    target_node: "FormalLeanGeneratedDir".to_string(),
+                    missing_prerequisite_node: "Filesystem".to_string(),
+                    reason: format!("Failed to create FormalLean Generated dir: {}", e),
+                }
             })?;
         }
 
         let lean_file_path = generated_dir.join(format!("{}.lean", module_name));
-        fs::write(&lean_file_path, lean_code).map_err(|e| ThermoSimError::DagDependencyViolation {
-            target_node: lean_file_path.to_string_lossy().to_string(),
-            missing_prerequisite_node: "FilesystemWrite".to_string(),
-            reason: format!("Failed to write Lean proof file: {}", e),
+        fs::write(&lean_file_path, lean_code).map_err(|e| {
+            ThermoSimError::DagDependencyViolation {
+                target_node: lean_file_path.to_string_lossy().to_string(),
+                missing_prerequisite_node: "FilesystemWrite".to_string(),
+                reason: format!("Failed to write Lean proof file: {}", e),
+            }
         })?;
 
         // Invoke Lean 4 compiler directly on the generated file using lean
@@ -150,8 +189,8 @@ impl LeanKernelVerifier {
         let elapsed = start.elapsed().as_micros();
 
         let has_warning = stderr.contains("warning:") || stdout.contains("warning:");
-        let is_verified = output.status.success() 
-            && !stderr.contains("error:") 
+        let is_verified = output.status.success()
+            && !stderr.contains("error:")
             && !stdout.contains("error:")
             && !has_warning;
 
@@ -163,7 +202,13 @@ impl LeanKernelVerifier {
             } else {
                 stdout.clone()
             };
-            BenchmarkOutcome::Break(format!("Lean 4 Kernel Proof Refusal: {}", err_msg.lines().next().unwrap_or("Unknown verification failure")))
+            BenchmarkOutcome::Break(format!(
+                "Lean 4 Kernel Proof Refusal: {}",
+                err_msg
+                    .lines()
+                    .next()
+                    .unwrap_or("Unknown verification failure")
+            ))
         };
 
         // Query Lean version string
@@ -173,7 +218,11 @@ impl LeanKernelVerifier {
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
             .unwrap_or_else(|_| "Lean 4.33.0".to_string());
 
-        let hmac_seal = format!("{:x}", (elapsed as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ (output.status.code().unwrap_or(1) as u64));
+        let hmac_seal = format!(
+            "{:x}",
+            (elapsed as u64).wrapping_mul(0x9e3779b97f4a7c15)
+                ^ (output.status.code().unwrap_or(1) as u64)
+        );
 
         Ok(LeanVerificationReceipt {
             proof_id: format!("LEAN4_PROOF_{}", module_name),
@@ -245,7 +294,6 @@ impl LeanKernelVerifier {
              theorem t_periodicity (k n : Nat) : (k + 8 * n) % 8 = k % 8 := by omega\n\
              theorem t_cancel_inverse (k : Nat) : (k + 1 + 7) % 8 = k % 8 := by omega\n\
              theorem s_cancel_inverse (k : Nat) : (k + 2 + 6) % 8 = k % 8 := by omega\n\
-
              theorem t_s_commute (k : Nat) : (k + 1 + 2) % 8 = (k + 2 + 1) % 8 := by omega\n\
              theorem t_z_commute (k : Nat) : (k + 1 + 4) % 8 = (k + 4 + 1) % 8 := by omega\n\n\
              -- 2. Inductive Clifford+T Phase Sequence Reduction (Obligation A)\n\

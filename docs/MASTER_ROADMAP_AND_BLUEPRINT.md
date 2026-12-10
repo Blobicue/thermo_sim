@@ -1,7 +1,7 @@
 # `thermo_sim`: Master Architecture Blueprint, Long-Term Strategic Roadmap & Axiomatic Foundation
 
-> **Authoritative Master Reference Document for AI Agents & Human Developers**  
-> *Version: 4.2.0 | Status: Production Verified (54/54 Physical Unit Tests, 27 Swarm Audit Rounds) | Repository: [`c:\Users\Owen\thermo_sim`](file:///c:/Users/Owen/thermo_sim)*
+> **Architecture Blueprint & Strategic Notes (v4.2.0 Archive)**  
+> *See root `README.md` for current workspace layout, feature flags, and live CI verification counts.*
 
 ---
 
@@ -82,17 +82,17 @@ graph TD
 
 | Node | Theorem Name | Module | Formal Invariant / Mathematical Guarantee |
 | :--- | :--- | :--- | :--- |
-| **T01** | **Universal Thermodynamic JIT** | [`thermo_jit.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/thermo_jit.rs) | $\Pi^* = \arg\min_\Pi \int (\mathcal{L}_{\text{dissipation}} + \lambda \mathcal{L}_{\text{latency}}) dt$ subject to $\mathcal{L}_{\text{physics}} \le 1.0$. Dynamic register allocation with zero spilling. |
-| **T02** | **Physical Refusal Invariant** | [`proof_certificate.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/proof_certificate.rs) | $\text{Verify}_{\text{HMAC}}(\text{Cert}) = \text{True} \implies \text{PROVEN=true} \in \mathcal{T}_{\text{telemetry}}$. Eliminates side-channel leakage by construction. |
-| **T03** | **Subagent Convergence** | [`WORK_RATIO_STANDARD.md`](file:///c:/Users/Owen/thermo_sim/WORK_RATIO_STANDARD.md) | $\lim_{k \to \infty} \mathcal{G}_{\text{gaps}}^{(k)} = \emptyset$ under fresh-context Red/Blue swarm auditing (67% verification ratio). |
-| **T04** | **Continuous Silicon Manifold** | [`telemetry_autotuner.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/telemetry_autotuner.rs) | Closed-loop Kalman autotuning of $\theta_{\text{TIM}}, \theta_{\text{sink}}, Z_{\text{PDN}}$ converging to $<1\%$ residual error vs live MSR/RAPL sensors. |
-| **T05** | **Semantic Homomorphism** | [`semantic.rs`](file:///c:/Users/Owen/thermo_sim/src/dag/semantic.rs) & [`graph_rag.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/graph_rag.rs) | $\Phi : \text{SemanticNodeId}(\text{Sem001}\dots\text{Sem011}) \xrightarrow{\sim} \text{Path}_{\text{GraphRAG}}(\text{Level 0} \to \text{Level 5})$. |
-| **T06** | **NUMA-CXL Partitioning** | [`cxl_mesh.rs`](file:///c:/Users/Owen/thermo_sim/src/components/cxl_mesh.rs) | Strict deterministic latency tiers: $\tau_{\text{local}}(106\text{ cyc}) < \tau_{\text{CXL\_pool}}(273\text{ cyc}) < \tau_{\text{remote\_NUMA}}(421\text{ cyc})$. |
-| **T07** | **Sub-Landauer Reversibility** | [`reversible_jit.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/reversible_jit.rs) | Bijective Fredkin CSWAP & Toffoli CCNOT vector logic operating with $\Delta S_{\text{erasure}} = 0$ ($0.0\text{ J}$ Landauer bit erasure cost). |
-| **T08** | **Silicon Self-Healing** | [`aging_remapper.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/aging_remapper.rs) | Monotonic BTI aging ($\Delta V_{\text{th}} \propto t^{0.25}$) proactively triggers reserve slate relocation ($32..64$) before bitflips occur ($20\text{ mV}$ trigger). |
-| **T09** | **Distributed CXL Coherence** | [`distributed_cxl.rs`](file:///c:/Users/Owen/thermo_sim/src/components/distributed_cxl.rs) | Directory snoop filters suppress broadcasts in $N$-socket clusters ($343\text{ cyc}$ 4-socket barrier) over $256\text{ GB/s}$ CXL 3.0 Type-3 memory. |
-| **T10** | **Silicon Morphogenesis** | [`silicon_morphogenesis.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/silicon_morphogenesis.rs) | Inverts compilation: minimizes loss gradients $\nabla_\theta \mathcal{L}_{\text{physics}}$ to synthesize custom, tape-out-ready Verilog RTL and silicon floorplans. |
-| **T11** | **Thermodynamic Complexity** | [`thermo_complexity.rs`](file:///c:/Users/Owen/thermo_sim/src/engine/thermo_complexity.rs) | Characterizes algorithms by physical entropy generation $\Delta S$ and Joule dissipation $\mathcal{K}_{\text{thermo}}(N)$: $P_{\text{thermo}} \in \mathcal{O}(N\log N)$ Joules. |
+| **T01** | **Universal Thermodynamic JIT** | [`thermo_jit.rs`](../src/engine/thermo_jit.rs) | $\Pi^* = \arg\min_\Pi \int (\mathcal{L}_{\text{dissipation}} + \lambda \mathcal{L}_{\text{latency}}) dt$ subject to $\mathcal{L}_{\text{physics}} \le 1.0$. Dynamic register allocation with zero spilling. |
+| **T02** | **Physical Refusal Invariant** | [`proof_certificate.rs`](../src/engine/proof_certificate.rs) | $\text{Verify}_{\text{HMAC}}(\text{Cert}) = \text{True} \implies \text{PROVEN=true} \in \mathcal{T}_{\text{telemetry}}$. Eliminates side-channel leakage by construction. |
+| **T03** | **Subagent Convergence** | [`WORK_RATIO_STANDARD.md`](../WORK_RATIO_STANDARD.md) | $\lim_{k \to \infty} \mathcal{G}_{\text{gaps}}^{(k)} = \emptyset$ under fresh-context Red/Blue swarm auditing (67% verification ratio). |
+| **T04** | **Continuous Silicon Manifold** | [`telemetry_autotuner.rs`](../src/engine/telemetry_autotuner.rs) | Closed-loop Kalman autotuning of $\theta_{\text{TIM}}, \theta_{\text{sink}}, Z_{\text{PDN}}$ converging to $<1\%$ residual error vs live MSR/RAPL sensors. |
+| **T05** | **Semantic Homomorphism** | [`semantic.rs`](../src/dag/semantic.rs) & [`graph_rag.rs`](../src/engine/graph_rag.rs) | $\Phi : \text{SemanticNodeId}(\text{Sem001}\dots\text{Sem011}) \xrightarrow{\sim} \text{Path}_{\text{GraphRAG}}(\text{Level 0} \to \text{Level 5})$. |
+| **T06** | **NUMA-CXL Partitioning** | [`cxl_mesh.rs`](../src/components/cxl_mesh.rs) | Strict deterministic latency tiers: $\tau_{\text{local}}(106\text{ cyc}) < \tau_{\text{CXL\_pool}}(273\text{ cyc}) < \tau_{\text{remote\_NUMA}}(421\text{ cyc})$. |
+| **T07** | **Sub-Landauer Reversibility** | [`reversible_jit.rs`](../src/engine/reversible_jit.rs) | Bijective Fredkin CSWAP & Toffoli CCNOT vector logic operating with $\Delta S_{\text{erasure}} = 0$ ($0.0\text{ J}$ Landauer bit erasure cost). |
+| **T08** | **Silicon Self-Healing** | [`aging_remapper.rs`](../src/engine/aging_remapper.rs) | Monotonic BTI aging ($\Delta V_{\text{th}} \propto t^{0.25}$) proactively triggers reserve slate relocation ($32..64$) before bitflips occur ($20\text{ mV}$ trigger). |
+| **T09** | **Distributed CXL Coherence** | [`distributed_cxl.rs`](../src/components/distributed_cxl.rs) | Directory snoop filters suppress broadcasts in $N$-socket clusters ($343\text{ cyc}$ 4-socket barrier) over $256\text{ GB/s}$ CXL 3.0 Type-3 memory. |
+| **T10** | **Silicon Morphogenesis** | [`silicon_morphogenesis.rs`](../src/engine/silicon_morphogenesis.rs) | Inverts compilation: minimizes loss gradients $\nabla_\theta \mathcal{L}_{\text{physics}}$ to synthesize custom, tape-out-ready Verilog RTL and silicon floorplans. |
+| **T11** | **Thermodynamic Complexity** | [`thermo_complexity.rs`](../src/engine/thermo_complexity.rs) | Characterizes algorithms by physical entropy generation $\Delta S$ and Joule dissipation $\mathcal{K}_{\text{thermo}}(N)$: $P_{\text{thermo}} \in \mathcal{O}(N\log N)$ Joules. |
 
 ---
 
@@ -196,11 +196,11 @@ graph LR
 
 ## 7. The 67/33 Work Allocation Standard & Verification Governance
 
-All engineering operations strictly adhere to [`WORK_RATIO_STANDARD.md`](file:///c:/Users/Owen/thermo_sim/WORK_RATIO_STANDARD.md):
+All engineering operations strictly adhere to [`WORK_RATIO_STANDARD.md`](../WORK_RATIO_STANDARD.md):
 
 $$\text{Work Allocation} = \underbrace{67\% \text{ Verification \& Attack}}_{\text{Adversarial Swarms (23\%) + Physics Validation (22\%) + Dynamic Execution (22\%)}} + \underbrace{33\% \text{ Creation}}_{\text{Feature Implementation}}$$
 
-### The 8-Category Gap Taxonomy ("Blame Matrix", [`VERIFICATION_PARADIGM.md`](file:///c:/Users/Owen/thermo_sim/VERIFICATION_PARADIGM.md)):
+### The 8-Category Gap Taxonomy ("Blame Matrix", [`VERIFICATION_PARADIGM.md`](../VERIFICATION_PARADIGM.md)):
 * **GAP-01**: Mock / Placeholder Contamination.
 * **GAP-02**: Unparsed Parameter Bypass.
 * **GAP-03**: Idle & Time-Ticking Disconnect.

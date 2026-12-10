@@ -5,10 +5,10 @@
 //! (QFT, Grover, Bell/GHZ Entanglement, VQE) into verified geometric Fibonacci anyon braid sequences
 //! executed on multi-qubit topological anyon fabrics with zero local decoherence.
 
-use std::f64::consts::PI;
 use crate::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
 use crate::formal::topological_quantum::{Complex64, UnitaryMatrix2x2};
 use crate::types::errors::ThermoSimError;
+use std::f64::consts::PI;
 
 /// High-level TopoLadder Quantum AST Statements
 #[derive(Debug, Clone, PartialEq)]
@@ -83,7 +83,10 @@ impl TopoQCompiler {
     }
 
     /// Compile and execute a TopoLadder quantum program on the topological anyon fabric
-    pub fn compile_and_execute(&self, program: &TopoQProgram) -> Result<TopoQExecutionReport, ThermoSimError> {
+    pub fn compile_and_execute(
+        &self,
+        program: &TopoQProgram,
+    ) -> Result<TopoQExecutionReport, ThermoSimError> {
         let mut reg = MultiQubitTopologicalRegister::new(program.num_qubits)?;
 
         for stmt in &program.statements {
@@ -148,7 +151,12 @@ impl TopoQCompiler {
     }
 
     /// Internal recursive Quantum Fourier Transform decomposition
-    fn execute_qft_subroutine(&self, reg: &mut MultiQubitTopologicalRegister, start: usize, count: usize) -> Result<(), ThermoSimError> {
+    fn execute_qft_subroutine(
+        &self,
+        reg: &mut MultiQubitTopologicalRegister,
+        start: usize,
+        count: usize,
+    ) -> Result<(), ThermoSimError> {
         for i in 0..count {
             let q_i = start + i;
             reg.apply_hadamard_gate(q_i)?;
@@ -172,7 +180,11 @@ impl TopoQCompiler {
     }
 
     /// Internal Grover Diffusion / Inversion-about-the-mean Operator
-    fn execute_grover_diffusion(&self, reg: &mut MultiQubitTopologicalRegister, qubits: &[usize]) -> Result<(), ThermoSimError> {
+    fn execute_grover_diffusion(
+        &self,
+        reg: &mut MultiQubitTopologicalRegister,
+        qubits: &[usize],
+    ) -> Result<(), ThermoSimError> {
         for &q in qubits {
             reg.apply_hadamard_gate(q)?;
             reg.apply_pauli_x(q)?;
