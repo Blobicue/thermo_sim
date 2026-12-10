@@ -1,0 +1,13 @@
+[package]
+name = "thermo-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency raw WebAssembly (wasm32-unknown-unknown) bindings for thermo_sim single-core and 8-core thermal-migration simulation"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+thermo-physics = { path = "../thermo-physics" }
+thermo-sim = { path = "../thermo-sim" }

@@ -192,6 +192,110 @@ impl CoolingSystemModel {
         Kelvin(max_hotspot)
     }
 
+    /// Step the 2x4 CCD 2D spatial thermal RC grid + vertical 3D V-Cache stack with finite
+    /// per-core silicon die thermal capacitance (`core_thermal_tau_s`).
+    ///
+    /// Unlike `step_2d_ccd_thermal_mesh` (which evaluates instantaneous per-core steady state),
+    /// this integrates each core's local junction temperature via first-order exponential RC
+    /// relaxation: `T_i(t + dt) = T_i(t) + (T_target_i - T_i(t)) * (1 - exp(-dt / tau))`.
+    /// This captures real silicon thermal inertia so hot cores retain residual heat and cool
+    /// gradually after a thread migrates away, while cold idle cores warm smoothly upon intake.
+    pub fn step_2d_ccd_transient_rc(
+        &mut self,
+        core_powers: &[Watts; 8],
+        vcache_power: Watts,
+        ambient_temp: Kelvin,
+        dt: Seconds,
+        core_thermal_tau_s: f64,
+    ) -> Kelvin {
+        let base_theta_ha = if self.kind == CoolerType::LiquidAio360 {
+            0.08
+        } else {
+            0.14
+        };
+        self.theta_ha = base_theta_ha * (1500.0 / self.fan_rpm.max(500.0)).powf(0.6);
+
+        let theta_vcache_vertical = 0.06_f64;
+        let base_die_temp = self.ihs_spreader_temp.0.max(ambient_temp.0);
+        let mut raw_targets = [0.0_f64; 8];
+        for i in 0..8 {
+            let core_p = core_powers[i].0;
+            let r_core_to_ihs = (self.theta_tim * 4.0) + theta_vcache_vertical;
+            raw_targets[i] = base_die_temp + (core_p * r_core_to_ihs);
+        }
+
+        // 2D lateral silicon heat diffusion across 2x4 CCD neighbors
+        let mut diffused_targets = [0.0_f64; 8];
+        for i in 0..8 {
+            let row = i / 4;
+            let col = i % 4;
+            let mut neighbor_delta = 0.0_f64;
+            let mut neighbor_count = 0.0_f64;
+            if col > 0 {
+                neighbor_delta += raw_targets[i - 1] - raw_targets[i];
+                neighbor_count += 1.0;
+            }
+            if col < 3 {
+                neighbor_delta += raw_targets[i + 1] - raw_targets[i];
+                neighbor_count += 1.0;
+            }
+            let opp_row_idx = (1 - row) * 4 + col;
+            neighbor_delta += raw_targets[opp_row_idx] - raw_targets[i];
+            neighbor_count += 1.0;
+
+            let coupling_coeff = 0.14 / neighbor_count.max(1.0);
+            diffused_targets[i] = raw_targets[i] + neighbor_delta * coupling_coeff;
+        }
+
+        // First-order exponential RC thermal mass integration per core
+        let alpha = if core_thermal_tau_s <= 0.0 {
+            1.0
+        } else {
+            1.0 - (-dt.0 / core_thermal_tau_s).exp()
+        };
+
+        let mut max_hotspot = ambient_temp.0;
+        let mut current_temps = [0.0_f64; 8];
+        for i in 0..8 {
+            let prev = self.die_heatmap.core_temperatures[i].0.max(ambient_temp.0);
+            let next = prev + (diffused_targets[i] - prev) * alpha;
+            current_temps[i] = next;
+            self.die_heatmap.core_temperatures[i] = Kelvin(next);
+            if next > max_hotspot {
+                max_hotspot = next;
+            }
+        }
+
+        // 3D V-Cache vertical stack tracks the transient mean CCD die temperature
+        let mean_core_temp = current_temps.iter().sum::<f64>() / 8.0;
+        let vcache_target = (0.65 * mean_core_temp + 0.35 * base_die_temp)
+            + (vcache_power.0 * (self.theta_tim + theta_vcache_vertical));
+        let prev_vcache = self.die_heatmap.vcache_temperature.0.max(ambient_temp.0);
+        let vcache_temp = prev_vcache + (vcache_target - prev_vcache) * alpha;
+        self.die_heatmap.vcache_temperature = Kelvin(vcache_temp);
+        if vcache_temp > max_hotspot {
+            max_hotspot = vcache_temp;
+        }
+
+        let total_power: f64 = core_powers.iter().map(|p| p.0).sum::<f64>() + vcache_power.0;
+
+        let target_ihs =
+            self.coolant_temp.0.max(ambient_temp.0) + (total_power * self.theta_ihs_coolant);
+        let delta_ihs = (target_ihs - self.ihs_spreader_temp.0) * (dt.0 / 0.05).min(1.0);
+        self.ihs_spreader_temp = Kelvin(self.ihs_spreader_temp.0 + delta_ihs);
+
+        let heat_dissipated_to_air = (self.coolant_temp.0 - ambient_temp.0) / self.theta_ha;
+        let net_power = total_power - heat_dissipated_to_air;
+        let delta_t_coolant = (net_power * dt.0) / self.thermal_capacity;
+        self.coolant_temp = Kelvin(self.coolant_temp.0 + delta_t_coolant);
+
+        let temp_c = self.coolant_temp.0 - 273.15;
+        let rpm_factor = ((temp_c - 30.0) / 40.0).clamp(0.0, 1.0);
+        self.fan_rpm = 800.0 + (1400.0 * rpm_factor);
+
+        Kelvin(max_hotspot)
+    }
+
     /// Step scalar thermal mass dynamics forward by dt seconds under total dissipated power
     pub fn step_thermal_mass(
         &mut self,

@@ -24,6 +24,9 @@ fn print_help() {
         "  run        Assemble, simulate, and optionally RTL co-simulate a `.thermo` program file"
     );
     println!(
+        "  cluster    Schedule 1–8 `.thermo` workloads on the 8-core 2x4 CCD with thermal migration"
+    );
+    println!(
         "  sim        Run cycle-discrete ClockCycleEngine simulation & export CSV/JSON/VCD traces"
     );
     println!(
@@ -47,6 +50,9 @@ fn print_help() {
     println!(
         "  thermo run examples/chacha20_quarter_round.thermo --cosim-compare --trace-csv trace.csv"
     );
+    println!(
+        "  thermo cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --thermal-stress 150 --compare"
+    );
     println!("  thermo run examples/sha256_compression_round.thermo --thermal-stress 120");
     println!(
         "  thermo sim --trace-csv artifacts/dag/sample_trace.csv --trace-json artifacts/dag/sample_trace.json"
@@ -69,6 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match subcmd {
         "run" => thermo_cli::commands::run::run(&forwarded),
+        "cluster" => thermo_cli::commands::cluster::run(&forwarded),
         "sim" => thermo_cli::commands::sim::run(&forwarded),
         "host" => thermo_cli::commands::host::run(&forwarded),
         "calibrate" => {

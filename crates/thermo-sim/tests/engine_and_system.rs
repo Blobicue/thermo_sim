@@ -1225,3 +1225,203 @@ fn test_chacha20_full_20_rounds_rfc8439_exact_block() {
         );
     }
 }
+
+#[test]
+fn test_multicore_concurrent_sha256_and_chacha20_bit_exact() {
+    use thermo_sim::engine::multi_core_scheduler::{
+        ClusterConfig, ClusterTaskSpec, MigrationPolicy, MultiCoreScheduler,
+    };
+    use thermo_sim::engine::thermo_asm::parse_thermo_assembly;
+
+    let sha_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/sha256_full_abc.thermo"),
+    )
+    .expect("read sha256_full_abc.thermo");
+    let chacha_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/chacha20_full_block.thermo"),
+    )
+    .expect("read chacha20_full_block.thermo");
+
+    let specs = vec![
+        ClusterTaskSpec {
+            name: "SHA-256".to_string(),
+            program: parse_thermo_assembly(&sha_src).unwrap(),
+            initial_core: Some(0),
+        },
+        ClusterTaskSpec {
+            name: "ChaCha20".to_string(),
+            program: parse_thermo_assembly(&chacha_src).unwrap(),
+            initial_core: Some(3),
+        },
+    ];
+
+    let cfg = ClusterConfig {
+        policy: MigrationPolicy::StaticPinned,
+        ..ClusterConfig::default()
+    };
+    let mut sched = MultiCoreScheduler::new(cfg);
+    let report = sched.run_cluster(&specs).unwrap();
+
+    assert_eq!(report.tasks.len(), 2);
+    assert_eq!(report.tasks[0].initial_core, 0);
+    assert_eq!(report.tasks[1].initial_core, 3);
+
+    let expected_sha: [u64; 8] = [
+        0xBA78_16BF,
+        0x8F01_CFEA,
+        0x4141_40DE,
+        0x5DAE_2223,
+        0xB003_61A3,
+        0x9617_7A9C,
+        0xB410_FF61,
+        0xF200_15AD,
+    ];
+    for (i, &exp) in expected_sha.iter().enumerate() {
+        assert_eq!(
+            report.tasks[0].final_l1_lines_u64.get(&(80 + i)).copied(),
+            Some(exp),
+            "Concurrent SHA-256 word H[{}] mismatch",
+            i
+        );
+    }
+
+    let expected_chacha: [u64; 16] = [
+        0xE4E7_F110,
+        0x1559_3BD1,
+        0x1FDD_0F50,
+        0xC471_20A3,
+        0xC7F4_D1C7,
+        0x0368_C033,
+        0x9AAA_2204,
+        0x4E6C_D4C3,
+        0x4664_82D2,
+        0x09AA_9F07,
+        0x05D7_C214,
+        0xA202_8BD9,
+        0xD19C_12B5,
+        0xB94E_16DE,
+        0xE883_D0CB,
+        0x4E3C_50A2,
+    ];
+    for (i, &exp) in expected_chacha.iter().enumerate() {
+        assert_eq!(
+            report.tasks[1].final_l1_lines_u64.get(&(16 + i)).copied(),
+            Some(exp),
+            "Concurrent ChaCha20 word[{}] mismatch",
+            i
+        );
+    }
+}
+
+#[test]
+fn test_multicore_thermal_aware_migration_reduces_hotspot_and_preserves_state() {
+    use thermo_sim::engine::multi_core_scheduler::{
+        ClusterConfig, ClusterTaskSpec, MigrationPolicy, MultiCoreScheduler,
+    };
+    use thermo_sim::engine::thermo_asm::parse_thermo_assembly;
+    use thermo_sim::trace_export::export_cluster_trace_csv;
+
+    let sha_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/sha256_full_abc.thermo"),
+    )
+    .unwrap();
+    let chacha_src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/chacha20_full_block.thermo"),
+    )
+    .unwrap();
+
+    let specs = vec![
+        ClusterTaskSpec {
+            name: "SHA-256".to_string(),
+            program: parse_thermo_assembly(&sha_src).unwrap(),
+            initial_core: Some(0),
+        },
+        ClusterTaskSpec {
+            name: "ChaCha20".to_string(),
+            program: parse_thermo_assembly(&chacha_src).unwrap(),
+            initial_core: Some(1),
+        },
+    ];
+
+    let cfg = ClusterConfig {
+        policy: MigrationPolicy::default_thermal_aware(),
+        thermal_stress_watts_per_active_core: 150.0,
+        ..ClusterConfig::default()
+    };
+
+    let cmp = MultiCoreScheduler::compare_static_vs_thermal_aware(&specs, cfg).unwrap();
+
+    assert!(
+        cmp.bit_exact_architectural_parity,
+        "Thermal migration must preserve 100% bit-exact SHA-256 & ChaCha20 register/L1 state!"
+    );
+    assert!(
+        cmp.thermal_aware.total_migrations > 0,
+        "Expected thermal-aware migration under 150 W active core stress"
+    );
+    assert!(cmp.thermal_aware.mesi_invalidations_broadcast > 0);
+    assert!(
+        cmp.peak_temp_reduction_k > 1.0,
+        "Expected peak hotspot reduction > 1.0 K (static={:.2} K, thermal_aware={:.2} K, delta={:.2} K)",
+        cmp.static_pinned.peak_temperature_k,
+        cmp.thermal_aware.peak_temperature_k,
+        cmp.peak_temp_reduction_k
+    );
+    assert!(
+        cmp.dvfs_throttle_reduction > 0,
+        "Expected thermal migration to cut DVFS throttle events (static={}, thermal_aware={})",
+        cmp.static_pinned.total_dvfs_throttle_events,
+        cmp.thermal_aware.total_dvfs_throttle_events
+    );
+
+    let csv = export_cluster_trace_csv(&cmp.thermal_aware);
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), cmp.thermal_aware.cycle_trace.len() + 1);
+    assert!(lines[0].contains("core0_task"));
+    assert!(lines[0].ends_with(",migrations"));
+}
+
+#[test]
+fn test_multicore_all_8_cores_busy_falls_back_to_dvfs() {
+    use thermo_sim::engine::multi_core_scheduler::{
+        ClusterConfig, ClusterTaskSpec, MigrationPolicy, MultiCoreScheduler,
+    };
+    use thermo_sim::engine::thermo_asm::parse_thermo_assembly;
+
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/chacha20_quarter_round.thermo"),
+    )
+    .unwrap();
+    let asm = parse_thermo_assembly(&src).unwrap();
+
+    let specs: Vec<ClusterTaskSpec> = (0..8)
+        .map(|i| ClusterTaskSpec {
+            name: format!("Worker_{}", i),
+            program: asm.clone(),
+            initial_core: Some(i),
+        })
+        .collect();
+
+    let cfg = ClusterConfig {
+        policy: MigrationPolicy::default_thermal_aware(),
+        thermal_stress_watts_per_active_core: 150.0,
+        ..ClusterConfig::default()
+    };
+    let mut sched = MultiCoreScheduler::new(cfg);
+    let report = sched.run_cluster(&specs).unwrap();
+
+    assert_eq!(
+        report.total_migrations, 0,
+        "When all 8 cores are busy, no idle migration target exists"
+    );
+    assert!(
+        report.total_dvfs_throttle_events > 0,
+        "Expected closed-loop per-core DVFS fallback when all 8 cores saturate thermally"
+    );
+    assert!(report.min_freq_ghz < 4.2);
+}

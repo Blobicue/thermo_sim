@@ -10,11 +10,15 @@
 //! Strictly fail-closed (GAP-01): unavailable or unprivileged counters always return `None`
 //! with an explicit reason string rather than fabricated estimates.
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::engine::clock_stepper::ClockCycleEngine;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
 use crate::json_util::{escape_json_string, extract_json_number, extract_json_string};
 use crate::types::errors::ThermoSimError;
+#[cfg(not(target_arch = "wasm32"))]
 use std::hint::black_box;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
 /// High-resolution hardware/OS counter snapshot
@@ -473,6 +477,7 @@ impl CalibrationReport {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[inline(never)]
 fn run_host_vector_chain(ops: usize, seed_a: &[u64; 8], seed_b: &[u64; 8]) -> [u64; 8] {
     let mut acc = *seed_a;
@@ -500,6 +505,7 @@ fn run_host_vector_chain(ops: usize, seed_a: &[u64; 8], seed_b: &[u64; 8]) -> [u
     acc
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn percentile_f64(sorted: &[f64], pct: f64) -> f64 {
     if sorted.is_empty() {
         return 0.0;
@@ -508,6 +514,7 @@ fn percentile_f64(sorted: &[f64], pct: f64) -> f64 {
     sorted[idx.min(sorted.len() - 1)]
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn percentile_u64(sorted: &[u64], pct: f64) -> u64 {
     if sorted.is_empty() {
         return 0;
@@ -518,6 +525,17 @@ fn percentile_u64(sorted: &[u64], pct: f64) -> u64 {
 
 /// Run the full multi-point Sim-to-Real Calibration Suite comparing `ClockCycleEngine`
 /// predictions against real host microbenchmark latency/counter/RAPL measurements.
+#[cfg(target_arch = "wasm32")]
+pub fn run_calibration_suite(
+    _samples_per_point: usize,
+) -> Result<CalibrationReport, ThermoSimError> {
+    Err(ThermoSimError::UnsupportedHardwareOperation {
+        operation: "run_calibration_suite".to_string(),
+        reason: "Host hardware counters and monotonic timers are unavailable in bare wasm32-unknown-unknown.".to_string(),
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run_calibration_suite(
     samples_per_point: usize,
 ) -> Result<CalibrationReport, ThermoSimError> {

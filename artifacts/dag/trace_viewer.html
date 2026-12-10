@@ -434,8 +434,11 @@ cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,
         const coreTemp = numOr(c, "core_temp_k", 300.15);
         const coolantTemp = numOr(c, "coolant_temp_k", 300.15);
         const coreTemps = [];
+        const coreTasks = [];
         for (let k = 0; k < 8; k++) {
           coreTemps.push(numOr(c, `core${k}_k`, k === 0 ? coreTemp : coolantTemp));
+          const tIdx = idx(`core${k}_task`);
+          coreTasks.push(tIdx >= 0 && c[tIdx] !== undefined ? c[tIdx].trim() : null);
         }
         return {
           cycle: numOr(c, "cycle", 0),
@@ -454,7 +457,9 @@ cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,
           freq_ghz: numOr(c, "freq_ghz", 4.2),
           dvfs_throttled: numOr(c, "dvfs_throttled", 0) !== 0,
           vcache_temp_k: numOr(c, "vcache_temp_k", coreTemp),
-          core_temps_k: coreTemps
+          core_temps_k: coreTemps,
+          core_tasks: coreTasks,
+          migrations: numOr(c, "migrations", 0)
         };
       });
     }
@@ -640,15 +645,20 @@ cycle,elapsed_time_ps,pc,state,active_instruction,cycle_energy_j,total_energy_j,
       const dieMinT = Math.min(...allDieTemps);
       const dieMaxT = Math.max(...allDieTemps);
       document.getElementById("dieHeatmapMeta").textContent =
-        `Cycle ${s.cycle} | CCD Span: ${(dieMaxT - dieMinT).toFixed(6)} K | Coolant: ${s.coolant_temp_k.toFixed(4)} K`;
+        `Cycle ${s.cycle} | CCD Span: ${(dieMaxT - dieMinT).toFixed(4)} K | Coolant: ${s.coolant_temp_k.toFixed(4)} K` +
+        (s.migrations ? ` | Migrations: ${s.migrations}` : "");
       document.getElementById("ccdHeatmapGrid").innerHTML = s.core_temps_k.map((t, idx) => {
         const bg = heatColorForTemp(t, dieMinT, dieMaxT);
-        const role = idx === 0 ? "ACTIVE CORE" : (idx === 1 || idx === 4 ? "ADJACENT" : "IDLE");
+        const taskLabel = s.core_tasks && s.core_tasks[idx] ? s.core_tasks[idx] : null;
+        const role = taskLabel !== null
+          ? taskLabel
+          : (idx === 0 ? "ACTIVE CORE" : (idx === 1 || idx === 4 ? "ADJACENT" : "IDLE"));
+        const activeBorder = taskLabel && taskLabel !== "IDLE" ? "border-color:#22d3ee;" : "";
         return `
-          <div class="core-tile" style="background:${bg}">
+          <div class="core-tile" style="background:${bg};${activeBorder}">
             <div class="core-id mono">CORE ${idx} &middot; ${role}</div>
-            <div class="core-temp mono">${t.toFixed(5)} K</div>
-            <div class="core-sub mono">${(t - 273.15).toFixed(4)} &deg;C</div>
+            <div class="core-temp mono">${t.toFixed(4)} K</div>
+            <div class="core-sub mono">${(t - 273.15).toFixed(3)} &deg;C</div>
           </div>
         `;
       }).join("");

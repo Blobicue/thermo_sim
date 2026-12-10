@@ -33,11 +33,20 @@ pub const DEV_FALLBACK_HMAC_KEY: &str = "THERMO_SIM_DEV_EPHEMERAL_KEY";
 
 /// Resolve signing key from `THERMO_SIM_HMAC_KEY` environment variable, or return a clearly labeled dev fallback.
 pub fn resolve_signing_key() -> (Vec<u8>, String) {
+    #[cfg(not(target_arch = "wasm32"))]
     if let Ok(key) = std::env::var("THERMO_SIM_HMAC_KEY")
         && !key.trim().is_empty()
     {
         return (key.into_bytes(), "ENV:THERMO_SIM_HMAC_KEY".to_string());
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        (
+            DEV_FALLBACK_HMAC_KEY.as_bytes().to_vec(),
+            "WASM_DEV_FALLBACK".to_string(),
+        )
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     (
         DEV_FALLBACK_HMAC_KEY.as_bytes().to_vec(),
         "DEV_FALLBACK".to_string(),
@@ -46,32 +55,39 @@ pub fn resolve_signing_key() -> (Vec<u8>, String) {
 
 /// Format current system wall-clock time as an ISO-8601 UTC string (`YYYY-MM-DDTHH:MM:SSZ`) without external crates.
 pub fn current_utc_iso8601() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
+    #[cfg(target_arch = "wasm32")]
+    {
+        "WASM_SANDBOX_NO_WALLCLOCK".to_string()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::time::{SystemTime, UNIX_EPOCH};
 
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
 
-    let days = (secs / 86_400) as i64;
-    let rem = secs % 86_400;
-    let hour = rem / 3_600;
-    let minute = (rem % 3_600) / 60;
-    let second = rem % 60;
+        let days = (secs / 86_400) as i64;
+        let rem = secs % 86_400;
+        let hour = rem / 3_600;
+        let minute = (rem % 3_600) / 60;
+        let second = rem % 60;
 
-    // Howard Hinnant's civil-from-days algorithm (UTC proleptic Gregorian calendar)
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = if m <= 2 { y + 1 } else { y };
+        // Howard Hinnant's civil-from-days algorithm (UTC proleptic Gregorian calendar)
+        let z = days + 719_468;
+        let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+        let doe = (z - era * 146_097) as u64;
+        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+        let y = (yoe as i64) + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = if m <= 2 { y + 1 } else { y };
 
-    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+        format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+    }
 }
 
 impl ProofCertificateGenerator {

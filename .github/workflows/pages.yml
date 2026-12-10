@@ -1,0 +1,54 @@
+name: Deploy WASM Playground to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain (wasm32-unknown-unknown)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build zero-dependency thermo_wasm.wasm (release)
+        run: cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
+      - name: Stage static playground site
+        run: |
+          mkdir -p _site/dag
+          cp web/index.html _site/index.html
+          cp web/examples.js _site/examples.js
+          cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm _site/thermo_wasm.wasm
+          cp artifacts/dag/trace_viewer.html _site/trace_viewer.html
+          cp artifacts/dag/trace_viewer.html _site/dag/trace_viewer.html
+          cp artifacts/dag/sample_trace.csv _site/sample_trace.csv
+          cp artifacts/dag/sample_trace.csv _site/dag/sample_trace.csv
+          cp artifacts/skill_tree_overview.html _site/skill_tree_overview.html
+          cp artifacts/dag/epistemic_manifest.json _site/epistemic_manifest.json
+          # Ensure root-level trace_viewer.html links cleanly to ./skill_tree_overview.html
+          sed -i 's|href="../skill_tree_overview.html"|href="./skill_tree_overview.html"|g' _site/trace_viewer.html
+          ls -lh _site/
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

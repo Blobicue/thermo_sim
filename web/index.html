@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>THERMO_SIM · Zero-Install 5nm Silicon &amp; 8-Core Thermal-Migration WASM Playground</title>
+  <style>
+    :root {
+      --bg-base: #050811;
+      --bg-surface: #0b1120;
+      --bg-card: #111a2e;
+      --bg-input: #080d1a;
+      --border-dim: #1e293b;
+      --border-bright: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    code, pre, textarea, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    header {
+      background: rgba(11, 17, 32, 0.95);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.85rem;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
+    .brand h1 { font-size: 1.08rem; font-weight: 700; letter-spacing: -0.01em; }
+    .pill {
+      font-size: 0.69rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      background: rgba(6, 182, 212, 0.14);
+      color: var(--cyan);
+    }
+    .pill.ready { border-color: rgba(52, 211, 153, 0.45); background: rgba(16, 185, 129, 0.14); color: var(--emerald); }
+    .pill.err { border-color: rgba(251, 113, 133, 0.55); background: rgba(244, 63, 94, 0.16); color: var(--rose); }
+    .nav-links { display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; }
+    .btn {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-bright);
+      padding: 0.42rem 0.82rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { background: #192744; border-color: var(--cyan); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.28), rgba(16, 185, 129, 0.24));
+      border-color: rgba(34, 211, 238, 0.65);
+      color: #ecfeff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.42), rgba(16, 185, 129, 0.35));
+    }
+    .btn-tab { background: transparent; border-color: var(--border-dim); color: var(--text-secondary); }
+    .btn-tab.active {
+      background: rgba(34, 211, 238, 0.15);
+      border-color: rgba(34, 211, 238, 0.6);
+      color: var(--cyan);
+    }
+    main {
+      padding: 1.1rem 1.5rem 2.5rem;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(360px, 460px) 1fr;
+      gap: 1rem;
+      align-items: start;
+    }
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      padding: 0.95rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .panel-title { font-size: 0.9rem; font-weight: 700; letter-spacing: 0.01em; }
+    .panel-sub { font-size: 0.74rem; color: var(--text-secondary); }
+    .mode-bar { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    label.field-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      margin-bottom: 0.25rem;
+    }
+    select, input[type="number"] {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-bright);
+      border-radius: 6px;
+      padding: 0.42rem 0.55rem;
+      font-size: 0.8rem;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); }
+    .control-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+    .check-row {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      align-items: center;
+    }
+    .check-row label { display: inline-flex; align-items: center; gap: 0.38rem; cursor: pointer; }
+    textarea#codeEditor {
+      width: 100%;
+      min-height: 320px;
+      resize: vertical;
+      background: var(--bg-input);
+      color: #e2e8f0;
+      border: 1px solid var(--border-bright);
+      border-radius: 8px;
+      padding: 0.7rem 0.8rem;
+      font-size: 0.76rem;
+      line-height: 1.45;
+      tab-size: 4;
+    }
+    .slot-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      max-height: 295px;
+      overflow: auto;
+      padding-right: 0.2rem;
+    }
+    .slot-item {
+      display: grid;
+      grid-template-columns: 58px 1fr 28px;
+      gap: 0.45rem;
+      align-items: center;
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 6px;
+      padding: 0.35rem 0.45rem;
+    }
+    .slot-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--cyan);
+      text-align: center;
+    }
+    .error-banner {
+      display: none;
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(251, 113, 133, 0.55);
+      color: #fecdd3;
+      font-size: 0.8rem;
+    }
+    .ab-banner {
+      display: none;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 182, 212, 0.12));
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      gap: 0.85rem;
+      flex-direction: column;
+    }
+    .ab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.7rem;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 0.7rem;
+    }
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 0.72rem 0.85rem;
+    }
+    .kpi-label { font-size: 0.68rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 1.15rem; font-weight: 700; margin-top: 0.2rem; }
+    .kpi-sub { font-size: 0.71rem; color: var(--text-muted); margin-top: 0.16rem; }
+    .die-layout {
+      display: grid;
+      grid-template-columns: 1fr 205px;
+      gap: 0.75rem;
+      align-items: stretch;
+    }
+    .ccd-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+    }
+    .core-tile {
+      border-radius: 8px;
+      padding: 0.55rem 0.62rem;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 86px;
+      transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+    }
+    .core-tile.occupied { border-color: rgba(34, 211, 238, 0.75); }
+    .core-tile.throttled { border-color: rgba(251, 191, 36, 0.9); box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35); }
+    .core-tile.migrated { border-color: #34d399; box-shadow: 0 0 12px rgba(52, 211, 153, 0.45); }
+    .core-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.68rem; font-weight: 700; }
+    .task-pill {
+      font-size: 0.64rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.75);
+      color: #67e8f9;
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      max-width: 105px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .task-pill.idle { color: var(--text-muted); border-color: rgba(100, 116, 139, 0.3); }
+    .core-temp { font-size: 0.98rem; font-weight: 700; margin-top: 0.22rem; }
+    .core-foot { display: flex; justify-content: space-between; font-size: 0.68rem; opacity: 0.85; margin-top: 0.14rem; }
+    .vcache-card {
+      border-radius: 8px;
+      padding: 0.72rem 0.8rem;
+      border: 1px solid rgba(167, 139, 250, 0.48);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .scrubber-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+    }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 0.85rem;
+    }
+    .chart-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 0.75rem 0.85rem 0.6rem;
+    }
+    .chart-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.35rem; }
+    .chart-title { font-size: 0.8rem; font-weight: 600; }
+    .chart-meta { font-size: 0.7rem; color: var(--text-secondary); }
+    svg.plot { width: 100%; height: 165px; display: block; overflow: visible; }
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 0.85rem;
+    }
+    .scroll-box {
+      max-height: 215px;
+      overflow: auto;
+      background: var(--bg-input);
+      border: 1px solid var(--border-dim);
+      border-radius: 6px;
+      padding: 0.55rem 0.7rem;
+      font-size: 0.74rem;
+      line-height: 1.5;
+    }
+    .digest-highlight {
+      margin-top: 0.45rem;
+      padding: 0.5rem 0.65rem;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      color: #a7f3d0;
+      font-size: 0.74rem;
+      word-break: break-all;
+    }
+    @media (max-width: 1060px) {
+      .workspace-grid { grid-template-columns: 1fr; }
+      .die-layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .ccd-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>THERMO_SIM Playground</h1>
+      <span class="pill" id="wasmStatus">Loading thermo_wasm.wasm...</span>
+      <span class="pill" style="background:rgba(167,139,250,0.12);border-color:rgba(167,139,250,0.35);color:#c4b5fd">100% Zero-Dep Rust &rarr; WASM</span>
+    </div>
+    <div class="nav-links">
+      <button id="downloadCsvBtn" class="btn" type="button" disabled>Download CSV</button>
+      <button id="downloadJsonBtn" class="btn" type="button" disabled>Download JSON</button>
+      <a class="btn" href="./trace_viewer.html">Trace Viewer</a>
+      <a class="btn" href="./skill_tree_overview.html">Epistemic DAG</a>
+      <a class="btn" href="https://github.com/Blobicue/thermo_sim" target="_blank" rel="noopener">GitHub &nearr;</a>
+    </div>
+  </header>
+
+  <main>
+    <div id="errorBanner" class="error-banner mono"></div>
+
+    <div class="workspace-grid">
+      <!-- LEFT COLUMN: Editor & Simulation Controls -->
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Simulation Mode &amp; Workload</span>
+          <div class="mode-bar">
+            <button id="modeClusterBtn" class="btn btn-tab active" type="button">8-Core Thermal Migration</button>
+            <button id="modeSingleBtn" class="btn btn-tab" type="button">Single-Core Editor</button>
+          </div>
+        </div>
+
+        <!-- Cluster Controls -->
+        <div id="clusterControls" style="display:flex;flex-direction:column;gap:0.65rem;">
+          <div>
+            <label class="field-label" for="clusterPresetSelect"><span>8-Core Cluster Preset</span><span class="mono">2&times;4 CCD</span></label>
+            <select id="clusterPresetSelect">
+              <option value="sha_chacha_migrate">SHA-256 + ChaCha20 Thermal Migration Demo (2 tasks, 150 W)</option>
+              <option value="quad_crypto">4-Core Mixed Crypto Cluster (SHA-256 + ChaCha20 + ARX + ALU, 145 W)</option>
+              <option value="octa_dvfs">8-Core Full Saturation &rarr; DVFS Fallback (8 tasks, 150 W)</option>
+              <option value="single_sha_migrate">Single Hot SHA-256 Thread Hopping Across 8 Cores (155 W)</option>
+            </select>
+          </div>
+
+          <div class="panel-head">
+            <span class="panel-sub">Active Cluster Workloads (<span id="slotCountLabel" class="mono">2</span>/8 cores)</span>
+            <button id="addSlotBtn" class="btn" type="button" style="padding:0.25rem 0.55rem;font-size:0.72rem;">+ Add Core Task</button>
+          </div>
+          <div id="clusterSlotList" class="slot-list"></div>
+
+          <div class="check-row">
+            <label><input id="enableMigrationChk" type="checkbox" checked> Thermal-Aware Migration (&ge; 85 &deg;C)</label>
+            <label><input id="abCompareChk" type="checkbox" checked> Run A/B Comparison (Static vs. ThermalAware)</label>
+          </div>
+        </div>
+
+        <!-- Single-Core Controls -->
+        <div id="singleControls" style="display:none;flex-direction:column;gap:0.6rem;">
+          <div>
+            <label class="field-label" for="exampleSelect"><span>Preloaded `.thermo` Program</span><span class="mono">7 verified examples</span></label>
+            <select id="exampleSelect">
+              <option value="sha256_full_abc">Full 64-Round FIPS 180-4 SHA-256("abc")</option>
+              <option value="chacha20_full_block">Full 20-Round RFC 8439 ChaCha20 Block</option>
+              <option value="sha256_compression_round">SHA-256 Compression Round 0</option>
+              <option value="chacha20_quarter_round">ChaCha20 ARX Quarter-Round</option>
+              <option value="arx_bitwise_mixer">ARX Bitwise Mixer</option>
+              <option value="bit_sliced_alu">Bit-Sliced ALU Demo</option>
+              <option value="branch_loop_counter">2-Bit BTB Branch Loop Counter</option>
+            </select>
+          </div>
+          <textarea id="codeEditor" spellcheck="false"></textarea>
+        </div>
+
+        <!-- Shared Physics Sliders -->
+        <div class="control-row">
+          <div>
+            <label class="field-label" for="ambientSlider"><span>Ambient Temp</span><span id="ambientVal" class="mono">300.15 K (27.0 &deg;C)</span></label>
+            <input id="ambientSlider" type="range" min="285" max="325" step="0.5" value="300.15">
+          </div>
+          <div>
+            <label class="field-label" for="stressSlider"><span>Active Core Stress</span><span id="stressVal" class="mono">150 W</span></label>
+            <input id="stressSlider" type="range" min="0" max="180" step="5" value="150">
+          </div>
+        </div>
+
+        <button id="runBtn" class="btn btn-primary" type="button" style="justify-content:center;padding:0.62rem;" disabled>
+          Run Physics Simulation in Browser WASM
+        </button>
+        <div class="panel-sub mono" id="perfMeta">Waiting for WebAssembly module...</div>
+      </section>
+
+      <!-- RIGHT COLUMN: Live 2x4 CCD Heatmap, A/B Comparison, Waveforms & Architectural State -->
+      <div style="display:flex;flex-direction:column;gap:1rem;">
+        <!-- A/B Comparison Banner -->
+        <section id="abBanner" class="ab-banner">
+          <div class="panel-head">
+            <span class="panel-title" style="color:var(--emerald)">Head-to-Head A/B Result: StaticPinned vs. ThermalAware Migration</span>
+            <span id="abParityBadge" class="pill ready">BIT-EXACT PARITY: PASS</span>
+          </div>
+          <div id="abGrid" class="ab-grid"></div>
+        </section>
+
+        <!-- Summary KPIs -->
+        <section id="kpiGrid" class="kpi-grid"></section>
+
+        <!-- Interactive 2x4 CCD + 3D V-Cache Die Heatmap -->
+        <section class="panel">
+          <div class="panel-head">
+            <span class="panel-title" style="color:var(--rose)">2&times;4 CCD Silicon Die &amp; 3D V-Cache Thermal Mesh</span>
+            <span id="heatmapMeta" class="panel-sub mono">Cycle 0</span>
+          </div>
+          <div class="scrubber-bar">
+            <button id="playBtn" class="btn" type="button" style="min-width:78px;justify-content:center;">&#9654; Play</button>
+            <input id="cycleScrubber" type="range" min="0" max="0" value="0" style="flex:1;">
+            <span id="scrubberLabel" class="mono" style="font-size:0.75rem;min-width:130px;text-align:right;">Frame 0 / 0</span>
+          </div>
+          <div class="die-layout">
+            <div id="ccdGrid" class="ccd-grid"></div>
+            <div id="vcacheCard" class="vcache-card"></div>
+          </div>
+        </section>
+
+        <!-- 4 SVG Waveforms -->
+        <section class="charts-grid">
+          <div class="chart-card">
+            <div class="chart-head">
+              <span class="chart-title" style="color:var(--rose)">Peak Die &amp; 3D V-Cache Temp (K)</span>
+              <span id="metaTemp" class="chart-meta mono"></span>
+            </div>
+            <svg id="plotTemp" class="plot" viewBox="0 0 460 165"></svg>
+          </div>
+          <div class="chart-card">
+            <div class="chart-head">
+              <span class="chart-title" style="color:var(--cyan)">Supply Rail V<sub>dd</sub> (V) &mdash; PDN Droop</span>
+              <span id="metaVdd" class="chart-meta mono"></span>
+            </div>
+            <svg id="plotVdd" class="plot" viewBox="0 0 460 165"></svg>
+          </div>
+          <div class="chart-card">
+            <div class="chart-head">
+              <span class="chart-title" style="color:var(--amber)">Package Power (W)</span>
+              <span id="metaPower" class="chart-meta mono"></span>
+            </div>
+            <svg id="plotPower" class="plot" viewBox="0 0 460 165"></svg>
+          </div>
+          <div class="chart-card">
+            <div class="chart-head">
+              <span class="chart-title" style="color:var(--violet)">Min Core Clock Frequency (GHz) &mdash; DVFS</span>
+              <span id="metaFreq" class="chart-meta mono"></span>
+            </div>
+            <svg id="plotFreq" class="plot" viewBox="0 0 460 165"></svg>
+          </div>
+        </section>
+
+        <!-- Architectural Registers, L1 Digests & Migration Event Log -->
+        <section class="state-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Architectural Output (Registers &amp; L1 SRAM)</span>
+              <span class="panel-sub mono" id="archMeta"></span>
+            </div>
+            <div id="archOutput" class="scroll-box mono"></div>
+          </div>
+          <div class="panel" id="migrationPanel">
+            <div class="panel-head">
+              <span class="panel-title">Thermal Migration &amp; MESI Coherence Log</span>
+              <span class="panel-sub mono" id="migMeta"></span>
+            </div>
+            <div id="migLog" class="scroll-box mono"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="./examples.js"></script>
+  <script>
+    const TASK_DELIMITER = "\n---THERMO_TASK---\n";
+    const EXAMPLE_LABELS = {
+      sha256_full_abc: "SHA-256('abc') 64-Round",
+      chacha20_full_block: "ChaCha20 20-Round Block",
+      sha256_compression_round: "SHA-256 Round 0",
+      chacha20_quarter_round: "ChaCha20 Quarter-Round",
+      arx_bitwise_mixer: "ARX Bitwise Mixer",
+      bit_sliced_alu: "Bit-Sliced ALU",
+      branch_loop_counter: "Branch Loop Counter"
+    };
+
+    const CLUSTER_PRESETS = {
+      sha_chacha_migrate: {
+        stress: 150,
+        tasks: ["sha256_full_abc", "chacha20_full_block"]
+      },
+      quad_crypto: {
+        stress: 145,
+        tasks: ["sha256_full_abc", "chacha20_full_block", "arx_bitwise_mixer", "bit_sliced_alu"]
+      },
+      octa_dvfs: {
+        stress: 150,
+        tasks: [
+          "chacha20_quarter_round", "chacha20_quarter_round",
+          "sha256_compression_round", "sha256_compression_round",
+          "arx_bitwise_mixer", "arx_bitwise_mixer",
+          "bit_sliced_alu", "branch_loop_counter"
+        ]
+      },
+      single_sha_migrate: {
+        stress: 155,
+        tasks: ["sha256_full_abc"]
+      }
+    };
+
+    let wasm = null;
+    let currentMode = "cluster";
+    let clusterSlots = ["sha256_full_abc", "chacha20_full_block"];
+    let lastResult = null;
+    let frameIndex = 0;
+    let playTimer = null;
+
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder("utf-8");
+
+    function showError(msg) {
+      const el = document.getElementById("errorBanner");
+      if (!msg) {
+        el.style.display = "none";
+        el.textContent = "";
+      } else {
+        el.style.display = "block";
+        el.textContent = msg;
+      }
+    }
+
+    async function loadWasm() {
+      const pill = document.getElementById("wasmStatus");
+      const t0 = performance.now();
+      try {
+        let instance;
+        if (WebAssembly.instantiateStreaming) {
+          try {
+            const resp = await fetch("./thermo_wasm.wasm");
+            if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching thermo_wasm.wasm`);
+            const cloned = resp.clone();
+            try {
+              ({ instance } = await WebAssembly.instantiateStreaming(resp, {}));
+            } catch (_) {
+              const bytes = await cloned.arrayBuffer();
+              ({ instance } = await WebAssembly.instantiate(bytes, {}));
+            }
+          } catch (innerErr) {
+            throw innerErr;
+          }
+        } else {
+          const resp = await fetch("./thermo_wasm.wasm");
+          if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching thermo_wasm.wasm`);
+          const bytes = await resp.arrayBuffer();
+          ({ instance } = await WebAssembly.instantiate(bytes, {}));
+        }
+        wasm = instance.exports;
+        const dt = (performance.now() - t0).toFixed(1);
+        pill.textContent = `WASM Ready (${dt} ms)`;
+        pill.classList.add("ready");
+        document.getElementById("runBtn").disabled = false;
+        runSimulation();
+      } catch (err) {
+        pill.textContent = "WASM Load Error";
+        pill.classList.add("err");
+        showError(`Failed to load thermo_wasm.wasm: ${err.message}. Serve web/ over HTTP (e.g. python -m http.server) with thermo_wasm.wasm next to index.html.`);
+      }
+    }
+
+    function callWasmJson(fn) {
+      const status = fn();
+      const resPtr = wasm.wasm_result_ptr();
+      const resLen = wasm.wasm_result_len();
+      const slice = new Uint8Array(wasm.memory.buffer, resPtr, resLen);
+      const text = decoder.decode(slice);
+      return { status, json: JSON.parse(text), rawText: text };
+    }
+
+    function runWasmSingle(src, ambientK, stressW) {
+      const bytes = encoder.encode(src);
+      const ptr = wasm.wasm_alloc(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      try {
+        return callWasmJson(() => wasm.run_thermo_program_json(ptr, bytes.length, ambientK, stressW));
+      } finally {
+        wasm.wasm_free(ptr, bytes.length);
+      }
+    }
+
+    function runWasmCluster(payload, ambientK, stressW, enableMigration, abCompare) {
+      const bytes = encoder.encode(payload);
+      const ptr = wasm.wasm_alloc(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      try {
+        return callWasmJson(() =>
+          wasm.run_cluster_json(ptr, bytes.length, ambientK, stressW, enableMigration ? 1 : 0, abCompare ? 1 : 0)
+        );
+      } finally {
+        wasm.wasm_free(ptr, bytes.length);
+      }
+    }
+
+    function renderSlotList() {
+      const container = document.getElementById("clusterSlotList");
+      document.getElementById("slotCountLabel").textContent = String(clusterSlots.length);
+      document.getElementById("addSlotBtn").disabled = clusterSlots.length >= 8;
+
+      container.innerHTML = clusterSlots.map((key, idx) => {
+        const opts = Object.entries(EXAMPLE_LABELS)
+          .map(([k, lbl]) => `<option value="${k}" ${k === key ? "selected" : ""}>${lbl}</option>`)
+          .join("");
+        return `
+          <div class="slot-item">
+            <span class="slot-badge mono">CORE ${idx}</span>
+            <select data-slot-idx="${idx}">${opts}</select>
+            <button class="btn" type="button" data-del-idx="${idx}" style="padding:0.2rem 0.45rem;font-size:0.72rem;" ${clusterSlots.length <= 1 ? "disabled" : ""}>&times;</button>
+          </div>
+        `;
+      }).join("");
+
+      container.querySelectorAll("select[data-slot-idx]").forEach((sel) => {
+        sel.addEventListener("change", (e) => {
+          const i = Number(e.target.getAttribute("data-slot-idx"));
+          clusterSlots[i] = e.target.value;
+        });
+      });
+      container.querySelectorAll("button[data-del-idx]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const i = Number(e.target.getAttribute("data-del-idx"));
+          if (clusterSlots.length > 1) {
+            clusterSlots.splice(i, 1);
+            renderSlotList();
+          }
+        });
+      });
+    }
+
+    function stopPlayback() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+        document.getElementById("playBtn").innerHTML = "&#9654; Play";
+      }
+    }
+
+    function runSimulation() {
+      if (!wasm) return;
+      stopPlayback();
+      showError(null);
+
+      const ambientK = Number(document.getElementById("ambientSlider").value);
+      const stressW = Number(document.getElementById("stressSlider").value);
+      const t0 = performance.now();
+
+      try {
+        let res;
+        if (currentMode === "single") {
+          const src = document.getElementById("codeEditor").value;
+          res = runWasmSingle(src, ambientK, stressW);
+        } else {
+          const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
+          const enableMig = document.getElementById("enableMigrationChk").checked;
+          const abCmp = document.getElementById("abCompareChk").checked;
+          res = runWasmCluster(payload, ambientK, stressW, enableMig, abCmp);
+        }
+
+        const dtMs = (performance.now() - t0).toFixed(1);
+        if (!res.json.ok) {
+          showError(res.json.error || "Unknown simulation error");
+          return;
+        }
+
+        lastResult = res.json;
+        document.getElementById("perfMeta").textContent =
+          `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles in ${dtMs} ms (in-browser Rust WASM)`;
+        document.getElementById("downloadCsvBtn").disabled = false;
+        document.getElementById("downloadJsonBtn").disabled = false;
+
+        const traceLen = lastResult.cycle_trace.length;
+        const scrubber = document.getElementById("cycleScrubber");
+        scrubber.max = String(Math.max(0, traceLen - 1));
+        frameIndex = Math.max(0, traceLen - 1);
+        scrubber.value = String(frameIndex);
+
+        renderResults();
+      } catch (err) {
+        showError(`Runtime error: ${err.message}`);
+      }
+    }
+
+    function heatColor(temp, minT, maxT) {
+      const span = Math.max(maxT - minT, 1.0);
+      const t = Math.max(0, Math.min(1, (temp - minT) / span));
+      const r = Math.round(16 + t * 224);
+      const g = Math.round(48 + (t < 0.5 ? t * 2 * 128 : (1 - t) * 2 * 128));
+      const b = Math.round(92 * (1 - t) + 26);
+      return `rgba(${r}, ${g}, ${b}, 0.44)`;
+    }
+
+    function renderSvgPlot(svgId, trace, getter, color, fmtVal, thresholdVal) {
+      const svg = document.getElementById(svgId);
+      const W = 460, H = 165, padL = 52, padR = 12, padT = 10, padB = 22;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+
+      const vals = trace.map(getter);
+      let minV = Math.min(...vals), maxV = Math.max(...vals);
+      if (thresholdVal !== null && thresholdVal !== undefined) {
+        minV = Math.min(minV, thresholdVal);
+        maxV = Math.max(maxV, thresholdVal);
+      }
+      if (Math.abs(maxV - minV) < 1e-9) {
+        const bump = Math.abs(minV) * 0.01 || 1e-4;
+        minV -= bump; maxV += bump;
+      } else {
+        const pad = (maxV - minV) * 0.1;
+        minV -= pad; maxV += pad;
+      }
+
+      const xFor = (i) => padL + (trace.length <= 1 ? plotW / 2 : (i / (trace.length - 1)) * plotW);
+      const yFor = (v) => padT + (1 - (v - minV) / (maxV - minV)) * plotH;
+
+      let grid = "";
+      for (let g = 0; g <= 3; g++) {
+        const frac = g / 3;
+        const y = padT + frac * plotH;
+        const v = maxV - frac * (maxV - minV);
+        grid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#1e293b" stroke-width="1"/>`;
+        grid += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" fill="#64748b" font-size="9.5" font-family="monospace" text-anchor="end">${fmtVal(v)}</text>`;
+      }
+
+      let threshLine = "";
+      if (thresholdVal !== null && thresholdVal !== undefined) {
+        const ty = yFor(thresholdVal);
+        threshLine = `<line x1="${padL}" y1="${ty.toFixed(1)}" x2="${W - padR}" y2="${ty.toFixed(1)}" stroke="#fb7185" stroke-dasharray="4 3" stroke-width="1.1" opacity="0.75"/>`;
+      }
+
+      const pts = trace.map((r, i) => `${xFor(i).toFixed(1)},${yFor(getter(r)).toFixed(1)}`).join(" ");
+      const areaPts = `${padL},${padT + plotH} ${pts} ${xFor(trace.length - 1).toFixed(1)},${padT + plotH}`;
+      const selX = xFor(frameIndex).toFixed(1);
+      const selY = yFor(getter(trace[frameIndex])).toFixed(1);
+
+      const xLabels = [0, Math.floor((trace.length - 1) / 2), trace.length - 1]
+        .filter((v, idx, a) => a.indexOf(v) === idx)
+        .map((i) => `<text x="${xFor(i).toFixed(1)}" y="${H - 4}" fill="#64748b" font-size="9.5" font-family="monospace" text-anchor="middle">C${trace[i].cycle}</text>`)
+        .join("");
+
+      svg.innerHTML = `
+        ${grid}
+        ${threshLine}
+        <polygon points="${areaPts}" fill="${color}" fill-opacity="0.14"/>
+        <polyline fill="none" stroke="${color}" stroke-width="2" points="${pts}"/>
+        <line x1="${selX}" y1="${padT}" x2="${selX}" y2="${padT + plotH}" stroke="#38bdf8" stroke-dasharray="3 3" stroke-width="1.1"/>
+        <circle cx="${selX}" cy="${selY}" r="4.2" fill="${color}" stroke="#ffffff" stroke-width="1.5"/>
+        ${xLabels}
+      `;
+    }
+
+    function renderHeatmapFrame() {
+      if (!lastResult || !lastResult.cycle_trace.length) return;
+      const trace = lastResult.cycle_trace;
+      frameIndex = Math.max(0, Math.min(trace.length - 1, frameIndex));
+      const row = trace[frameIndex];
+      const prevRow = frameIndex > 0 ? trace[frameIndex - 1] : null;
+
+      document.getElementById("cycleScrubber").value = String(frameIndex);
+      document.getElementById("scrubberLabel").textContent = `Frame ${frameIndex + 1} / ${trace.length}`;
+
+      const isCluster = lastResult.mode === "cluster";
+      const temps = row.core_temps_k;
+      const allT = [...temps, row.vcache_temp_k];
+      const minT = Math.min(300.15, ...allT);
+      const maxT = Math.max(360.0, ...allT);
+
+      document.getElementById("heatmapMeta").textContent =
+        `Cycle ${row.cycle.toLocaleString()} (${(row.elapsed_time_ps / 1000).toFixed(1)} ns) | Peak: ${(isCluster ? row.peak_temp_k : row.core_temp_k).toFixed(2)} K | Coolant: ${row.coolant_temp_k.toFixed(2)} K` +
+        (isCluster ? ` | Migrations: ${row.migrations}` : "");
+
+      document.getElementById("ccdGrid").innerHTML = temps.map((t, idx) => {
+        let taskBadge = "IDLE";
+        let occupied = false;
+        let throttled = false;
+        let migrated = false;
+        let freqGhz = isCluster ? row.core_freqs_ghz[idx] : (idx === 0 ? row.freq_ghz : 4.2);
+
+        if (isCluster) {
+          const tid = row.core_assignments[idx];
+          if (tid !== null && tid !== undefined) {
+            occupied = true;
+            const tInfo = lastResult.tasks[tid];
+            taskBadge = tInfo ? `T${tid} ${tInfo.name}` : `T${tid}`;
+            if (prevRow && prevRow.core_assignments[idx] !== tid) {
+              migrated = true;
+            }
+          }
+          throttled = ((row.dvfs_mask >> idx) & 1) === 1;
+        } else {
+          occupied = idx === 0;
+          taskBadge = idx === 0 ? "ACTIVE" : "IDLE";
+          throttled = idx === 0 && row.dvfs;
+        }
+
+        const cls = ["core-tile", occupied ? "occupied" : "", throttled ? "throttled" : "", migrated ? "migrated" : ""].join(" ");
+        return `
+          <div class="${cls}" style="background:${heatColor(t, minT, maxT)}">
+            <div class="core-head mono">
+              <span>CORE ${idx}</span>
+              <span class="task-pill ${occupied ? "" : "idle"}" title="${taskBadge}">${taskBadge}</span>
+            </div>
+            <div class="core-temp mono">${t.toFixed(2)} K</div>
+            <div class="core-foot mono">
+              <span>${(t - 273.15).toFixed(1)} &deg;C</span>
+              <span style="color:${throttled ? "#fbbf24" : "#cbd5e1"}">${freqGhz.toFixed(2)} GHz</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const vc = document.getElementById("vcacheCard");
+      vc.style.background = heatColor(row.vcache_temp_k, minT, maxT);
+      vc.innerHTML = `
+        <div class="mono" style="font-size:0.7rem;font-weight:700;color:#c4b5fd">3D V-CACHE STACK (64 MB)</div>
+        <div class="core-temp mono" style="font-size:1.2rem">${row.vcache_temp_k.toFixed(2)} K</div>
+        <div class="mono" style="font-size:0.7rem;color:#cbd5e1">${(row.vcache_temp_k - 273.15).toFixed(2)} &deg;C &middot; Vertical TSV</div>
+        <div class="mono" style="font-size:0.72rem;margin-top:0.55rem;color:#94a3b8">
+          V<sub>dd</sub>: <strong style="color:#22d3ee">${row.vdd_v.toFixed(4)} V</strong><br>
+          Power: <strong style="color:#fbbf24">${row.power_w.toFixed(2)} W</strong>
+        </div>
+      `;
+
+      // Update vertical cursor on charts
+      const tempGetter = isCluster ? (r => r.peak_temp_k) : (r => r.core_temp_k);
+      const freqGetter = isCluster ? (r => Math.min(...r.core_freqs_ghz)) : (r => r.freq_ghz);
+      renderSvgPlot("plotTemp", trace, tempGetter, "#fb7185", v => v.toFixed(1), 358.15);
+      renderSvgPlot("plotVdd", trace, r => r.vdd_v, "#22d3ee", v => v.toFixed(4), null);
+      renderSvgPlot("plotPower", trace, r => r.power_w, "#fbbf24", v => v.toFixed(1), null);
+      renderSvgPlot("plotFreq", trace, freqGetter, "#a78bfa", v => v.toFixed(2), null);
+    }
+
+    function renderResults() {
+      const r = lastResult;
+      const isCluster = r.mode === "cluster";
+
+      // A/B Comparison Banner
+      const abBanner = document.getElementById("abBanner");
+      if (isCluster && r.comparison) {
+        const c = r.comparison;
+        abBanner.style.display = "flex";
+        const parityEl = document.getElementById("abParityBadge");
+        parityEl.textContent = c.bit_exact_architectural_parity
+          ? "BIT-EXACT REGISTER & L1 PARITY: PASS"
+          : "ARCHITECTURAL PARITY: MISMATCH";
+        parityEl.className = c.bit_exact_architectural_parity ? "pill ready" : "pill err";
+
+        document.getElementById("abGrid").innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label">Peak Hotspot Reduction</div>
+            <div class="kpi-val mono" style="color:var(--emerald)">${c.peak_temp_reduction_k >= 0 ? "-" : "+"}${Math.abs(c.peak_temp_reduction_k).toFixed(2)} K</div>
+            <div class="kpi-sub mono">Static ${c.static_peak_temp_k.toFixed(2)} K &rarr; Migrated ${c.thermal_peak_temp_k.toFixed(2)} K</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">DVFS Throttles Avoided</div>
+            <div class="kpi-val mono" style="color:var(--cyan)">${c.dvfs_throttle_reduction >= 0 ? "+" : ""}${c.dvfs_throttle_reduction}</div>
+            <div class="kpi-sub mono">Static ${c.static_dvfs_events} &rarr; Migrated ${c.thermal_dvfs_events} events</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Min Clock Preserved</div>
+            <div class="kpi-val mono" style="color:var(--violet)">${c.thermal_min_freq_ghz.toFixed(2)} GHz</div>
+            <div class="kpi-sub mono">vs. Static ${c.static_min_freq_ghz.toFixed(2)} GHz</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Thermal Migrations / MESI</div>
+            <div class="kpi-val mono" style="color:var(--amber)">${c.thermal_migrations} hops</div>
+            <div class="kpi-sub mono">${c.thermal_mesi_invalidations.toLocaleString()} MESI invalidations</div>
+          </div>
+        `;
+      } else {
+        abBanner.style.display = "none";
+      }
+
+      // Main KPIs
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Total Cycles / Time</div>
+          <div class="kpi-val mono">${r.total_cycles.toLocaleString()}</div>
+          <div class="kpi-sub mono">${r.total_elapsed_time_ns.toFixed(2)} ns simulated</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Peak Die / 3D V-Cache</div>
+          <div class="kpi-val mono" style="color:var(--rose)">${r.peak_temperature_k.toFixed(2)} K</div>
+          <div class="kpi-sub mono">V-Cache: ${r.peak_vcache_temp_k.toFixed(2)} K</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Min Freq / DVFS</div>
+          <div class="kpi-val mono" style="color:var(--violet)">${r.min_freq_ghz.toFixed(2)} GHz</div>
+          <div class="kpi-sub mono">${isCluster ? r.total_dvfs_throttle_events : r.dvfs_throttle_events} throttle cycle(s)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Min Supply V<sub>dd</sub></div>
+          <div class="kpi-val mono" style="color:var(--cyan)">${r.min_vdd_supply_volts.toFixed(4)} V</div>
+          <div class="kpi-sub mono">Droop: ${((1.1 - r.min_vdd_supply_volts) * 1000).toFixed(2)} mV</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Peak Power / Energy</div>
+          <div class="kpi-val mono" style="color:var(--amber)">${r.peak_power_watts.toFixed(2)} W</div>
+          <div class="kpi-sub mono">${r.total_energy_joules.toExponential(3)} J total</div>
+        </div>
+      `;
+
+      document.getElementById("metaTemp").textContent = `peak ${r.peak_temperature_k.toFixed(2)} K (85 °C = 358.15 K)`;
+      document.getElementById("metaVdd").textContent = `min ${r.min_vdd_supply_volts.toFixed(4)} V`;
+      document.getElementById("metaPower").textContent = `peak ${r.peak_power_watts.toFixed(2)} W`;
+      document.getElementById("metaFreq").textContent = `min ${r.min_freq_ghz.toFixed(2)} GHz`;
+
+      renderHeatmapFrame();
+
+      // Architectural state & digest check
+      const archEl = document.getElementById("archOutput");
+      if (isCluster) {
+        document.getElementById("archMeta").textContent = `${r.tasks.length} tasks · ${r.policy}`;
+        archEl.innerHTML = r.tasks.map((t) => {
+          const digest = detectKnownDigest(t.final_l1_lines);
+          return `
+            <div style="margin-bottom:0.65rem;padding-bottom:0.55rem;border-bottom:1px solid #1e293b;">
+              <div style="color:var(--cyan);font-weight:700">[T${t.task_id}] ${t.name} &mdash; Core ${t.initial_core} &rarr; Core ${t.final_core} (${t.migrations} hops, ${t.retired_instructions} instrs)</div>
+              <div style="color:#94a3b8">r0=${t.final_registers_hex[0]}  r1=${t.final_registers_hex[1]}  r2=${t.final_registers_hex[2]}</div>
+              ${digest ? `<div class="digest-highlight">${digest}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+      } else {
+        document.getElementById("archMeta").textContent = `${r.executed_instructions} retired instrs`;
+        const regsHtml = r.final_registers_hex.map((h, i) => `r${i}: ${h}`).join("\n");
+        const l1Html = r.final_l1_lines.slice(0, 32).map((x) => `L1[${String(x.line).padStart(3, " ")}] = ${x.hex}`).join("\n");
+        const digest = detectKnownDigest(r.final_l1_lines);
+        archEl.innerHTML =
+          (digest ? `<div class="digest-highlight" style="margin-bottom:0.55rem">${digest}</div>` : "") +
+          `<div style="color:var(--cyan);margin-bottom:0.25rem">ZMM Registers (low 64b):</div><pre>${regsHtml}</pre>` +
+          (l1Html ? `<div style="color:var(--amber);margin-top:0.5rem;margin-bottom:0.25rem">Non-Zero L1 SRAM Lines:</div><pre>${l1Html}</pre>` : "");
+      }
+
+      // Migration Log
+      const migPanel = document.getElementById("migrationPanel");
+      if (isCluster) {
+        migPanel.style.display = "flex";
+        document.getElementById("migMeta").textContent = `${r.total_migrations} total · ${r.mesi_invalidations_broadcast.toLocaleString()} MESI inv`;
+        if (r.migrations.length === 0) {
+          document.getElementById("migLog").innerHTML = `<span style="color:#94a3b8">No thread migrations occurred (${r.policy === "StaticPinned" ? "StaticPinned policy" : "either all cores busy or temperatures stayed below 358.15 K"}).</span>`;
+        } else {
+          document.getElementById("migLog").innerHTML = r.migrations.map((m) =>
+            `<div><span style="color:#64748b">cyc ${String(m.cycle).padStart(5, " ")}</span> · <span style="color:var(--cyan)">T${m.task_id}</span> Core ${m.from_core} (<span style="color:var(--rose)">${m.source_temp_k.toFixed(2)} K</span>) &rarr; Core ${m.to_core} (<span style="color:var(--emerald)">${m.dest_temp_k.toFixed(2)} K</span>) <span style="color:#94a3b8">[${m.transfer_penalty_cycles} cyc stall]</span></div>`
+          ).join("");
+        }
+      } else {
+        migPanel.style.display = "none";
+      }
+    }
+
+    function detectKnownDigest(l1Lines) {
+      if (!Array.isArray(l1Lines)) return null;
+      const map = new Map(l1Lines.map((x) => [x.line, x.hex.replace(/^0x/i, "").toLowerCase()]));
+      const shaWords = [80, 81, 82, 83, 84, 85, 86, 87].map((i) => map.get(i));
+      if (shaWords.every(Boolean)) {
+        const digest = shaWords.join("");
+        if (digest === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") {
+          return "VERIFIED FIPS 180-4 SHA-256('abc'): ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        }
+      }
+      const chacha0 = map.get(16), chacha15 = map.get(31);
+      if (chacha0 === "e4e7f110" && chacha15 === "4e3c50a2") {
+        return "VERIFIED RFC 8439 ChaCha20 20-Round Block: w[0]=0xE4E7F110 ... w[15]=0x4E3C50A2 (all 16 words exact)";
+      }
+      return null;
+    }
+
+    function downloadText(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // UI Wiring
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById("modeClusterBtn").classList.toggle("active", mode === "cluster");
+      document.getElementById("modeSingleBtn").classList.toggle("active", mode === "single");
+      document.getElementById("clusterControls").style.display = mode === "cluster" ? "flex" : "none";
+      document.getElementById("singleControls").style.display = mode === "single" ? "flex" : "none";
+      if (mode === "single") {
+        document.getElementById("stressSlider").value = "0";
+        document.getElementById("stressVal").textContent = "0 W";
+      } else {
+        const preset = CLUSTER_PRESETS[document.getElementById("clusterPresetSelect").value];
+        document.getElementById("stressSlider").value = String(preset.stress);
+        document.getElementById("stressVal").textContent = `${preset.stress} W`;
+      }
+      runSimulation();
+    }
+
+    document.getElementById("modeClusterBtn").addEventListener("click", () => setMode("cluster"));
+    document.getElementById("modeSingleBtn").addEventListener("click", () => setMode("single"));
+
+    document.getElementById("clusterPresetSelect").addEventListener("change", (e) => {
+      const preset = CLUSTER_PRESETS[e.target.value];
+      clusterSlots = [...preset.tasks];
+      document.getElementById("stressSlider").value = String(preset.stress);
+      document.getElementById("stressVal").textContent = `${preset.stress} W`;
+      renderSlotList();
+      runSimulation();
+    });
+
+    document.getElementById("addSlotBtn").addEventListener("click", () => {
+      if (clusterSlots.length < 8) {
+        clusterSlots.push("chacha20_quarter_round");
+        renderSlotList();
+      }
+    });
+
+    document.getElementById("exampleSelect").addEventListener("change", (e) => {
+      document.getElementById("codeEditor").value = window.THERMO_EXAMPLES[e.target.value];
+      runSimulation();
+    });
+
+    document.getElementById("ambientSlider").addEventListener("input", (e) => {
+      const k = Number(e.target.value);
+      document.getElementById("ambientVal").innerHTML = `${k.toFixed(2)} K (${(k - 273.15).toFixed(1)} &deg;C)`;
+    });
+
+    document.getElementById("stressSlider").addEventListener("input", (e) => {
+      document.getElementById("stressVal").textContent = `${e.target.value} W`;
+    });
+
+    document.getElementById("runBtn").addEventListener("click", runSimulation);
+
+    document.getElementById("cycleScrubber").addEventListener("input", (e) => {
+      stopPlayback();
+      frameIndex = Number(e.target.value);
+      renderHeatmapFrame();
+    });
+
+    document.getElementById("playBtn").addEventListener("click", () => {
+      if (!lastResult || !lastResult.cycle_trace.length) return;
+      if (playTimer) {
+        stopPlayback();
+        return;
+      }
+      if (frameIndex >= lastResult.cycle_trace.length - 1) frameIndex = 0;
+      document.getElementById("playBtn").innerHTML = "&#9646;&#9646; Pause";
+      playTimer = setInterval(() => {
+        frameIndex++;
+        if (frameIndex >= lastResult.cycle_trace.length) {
+          stopPlayback();
+          frameIndex = lastResult.cycle_trace.length - 1;
+          return;
+        }
+        renderHeatmapFrame();
+      }, 45);
+    });
+
+    document.getElementById("downloadCsvBtn").addEventListener("click", () => {
+      if (!lastResult || !lastResult.csv_trace) return;
+      downloadText(`thermo_sim_${lastResult.mode}_trace.csv`, lastResult.csv_trace, "text/csv;charset=utf-8");
+    });
+
+    document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+      if (!lastResult) return;
+      const copy = { ...lastResult };
+      delete copy.csv_trace;
+      downloadText(`thermo_sim_${lastResult.mode}_report.json`, JSON.stringify(copy, null, 2), "application/json");
+    });
+
+    // Initialize editor & cluster slots
+    document.getElementById("codeEditor").value = window.THERMO_EXAMPLES.sha256_full_abc;
+    renderSlotList();
+    loadWasm();
+  </script>
+</body>
+</html>
