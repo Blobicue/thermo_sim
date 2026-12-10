@@ -1,5 +1,5 @@
-use thermo_sim::engine::theorem_tree::*;
-use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
+use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
+use thermo_formal::theorem_tree::*;
 
 fn require_or_skip_lean() -> bool {
     if LeanKernelVerifier::check_lean_installed() {

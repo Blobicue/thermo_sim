@@ -1,4 +1,4 @@
-use thermo_sim::*;
+use thermo_physics::*;
 
 #[test]
 fn test_landauer_limit_refusal() {
@@ -354,34 +354,8 @@ fn test_memory_hierarchy_controller_hits_pass() {
 }
 
 #[test]
-fn test_core_module_7800x3d_execution_pass() {
-    let mut core = CoreModule7800X3D::new();
-
-    core.zmm_registers[0].bits = [true; 512];
-    core.zmm_registers[1].bits = [false; 512];
-    core.zmm_registers[1].bits[0] = true;
-
-    let (step_energy, step_power) = core.execute_bitplane_step().unwrap();
-
-    assert!(step_energy.0 > 0.0);
-    assert!(step_power.0 > 0.0 && step_power.0 <= 120.0);
-    assert_eq!(core.executed_cycles, 3);
-}
-
-#[test]
-fn test_multicore_processor_7800x3d_execution_pass() {
-    let mut processor = MultiCoreProcessor7800X3D::new();
-
-    let (total_energy, total_power) = processor.execute_parallel_step().unwrap();
-
-    assert!(total_energy.0 > 0.0);
-    assert!(total_power.0 > 0.0 && total_power.0 <= 120.0);
-    assert_eq!(processor.total_executed_cycles, 3);
-}
-
-#[test]
 fn test_pdn_voltage_droop_brownout_refusal() {
-    use thermo_sim::physics::pdn::*;
+    use thermo_physics::physics::pdn::*;
 
     let mut pdn = PowerDeliveryNetwork {
         last_current_draw: 5.0,
@@ -397,7 +371,7 @@ fn test_pdn_voltage_droop_brownout_refusal() {
 
 #[test]
 fn test_liquid_cooling_thermal_mass_step() {
-    use thermo_sim::physics::cooling::*;
+    use thermo_physics::physics::cooling::*;
 
     let mut cooler = CoolingSystemModel::new_aio_360();
     cooler.coolant_temp = Kelvin(308.15);

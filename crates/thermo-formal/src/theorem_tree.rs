@@ -847,190 +847,195 @@ impl TheoremTree {
             new_horizons.push(node);
         }
 
-        // Synergy Rule 6 (Tier 5): Constructive Soundness + Zero Entropy Erasure -> Topological Quantum Braiding
-        if self
-            .active_capabilities
-            .contains("constructive_environmental_soundness")
-            && (self.active_capabilities.contains("zero_entropy_erasure")
-                || self.active_capabilities.contains("zero_erasure_vector_alu"))
-            && !self.nodes.contains_key("H11_TOPOLOGICAL_QUANTUM_BRAIDING")
+        // Tier 5 & Tier 6 speculative quantum/photonic/PQC horizon synthesis is gated behind
+        // the opt-in `experimental` Cargo feature so default builds stay 100% grounded.
+        #[cfg(feature = "experimental")]
         {
-            let mut node = TheoremNode::new(
-                "H11_TOPOLOGICAL_QUANTUM_BRAIDING",
-                "Topological Quantum Fibonacci Anyon Braiding Theorem",
-                TheoremTier::Tier4Capstone,
-                &[
-                    "constructive_environmental_soundness",
-                    "zero_entropy_erasure",
-                ],
-                &[
-                    "fibonacci_anyon_braiding",
-                    "non_abelian_topological_qubit",
-                    "universal_t_gate_braid_synthesis",
-                    "topological_quantum_advantage",
-                ],
-                "Synthesizes fault-tolerant non-Clifford T-gates and universal quantum logic via geometric braiding of non-Abelian Fibonacci anyons with zero local decoherence (dS = 0)",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
-
-        // Synergy Rule 7 (Tier 5): Anyon Braiding -> Scalable Multi-Qubit Fabric
-        if (self
-            .active_capabilities
-            .contains("fibonacci_anyon_braiding")
-            || self
+            // Synergy Rule 6 (Tier 5): Constructive Soundness + Zero Entropy Erasure -> Topological Quantum Braiding
+            if self
                 .active_capabilities
-                .contains("non_abelian_topological_qubit"))
-            && !self.nodes.contains_key("H12_MULTI_QUBIT_ANYON_FABRIC")
-        {
-            let mut node = TheoremNode::new(
-                "H12_MULTI_QUBIT_ANYON_FABRIC",
-                "Scalable Multi-Qubit Fibonacci Anyon Fabric Invariant",
-                TheoremTier::Tier4Capstone,
-                &["fibonacci_anyon_braiding", "non_abelian_topological_qubit"],
-                &[
-                    "multi_qubit_anyon_manifold",
-                    "parallel_anyon_braid_scheduler",
-                ],
-                "Scales topological qubit count across 3N non-Abelian anyons in 2^N dimensional complex Hilbert space with zero decoherence",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
+                .contains("constructive_environmental_soundness")
+                && (self.active_capabilities.contains("zero_entropy_erasure")
+                    || self.active_capabilities.contains("zero_erasure_vector_alu"))
+                && !self.nodes.contains_key("H11_TOPOLOGICAL_QUANTUM_BRAIDING")
+            {
+                let mut node = TheoremNode::new(
+                    "H11_TOPOLOGICAL_QUANTUM_BRAIDING",
+                    "Topological Quantum Fibonacci Anyon Braiding Theorem",
+                    TheoremTier::Tier4Capstone,
+                    &[
+                        "constructive_environmental_soundness",
+                        "zero_entropy_erasure",
+                    ],
+                    &[
+                        "fibonacci_anyon_braiding",
+                        "non_abelian_topological_qubit",
+                        "universal_t_gate_braid_synthesis",
+                        "topological_quantum_advantage",
+                    ],
+                    "Synthesizes fault-tolerant non-Clifford T-gates and universal quantum logic via geometric braiding of non-Abelian Fibonacci anyons with zero local decoherence (dS = 0)",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
 
-        // Synergy Rule 8 (Tier 5): Multi-Qubit Fabric -> TopoLadder Quantum Language
-        if (self
-            .active_capabilities
-            .contains("multi_qubit_anyon_manifold")
-            || self
+            // Synergy Rule 7 (Tier 5): Anyon Braiding -> Scalable Multi-Qubit Fabric
+            if (self
                 .active_capabilities
-                .contains("universal_t_gate_braid_synthesis"))
-            && !self.nodes.contains_key("H13_TOPO_QUANTUM_DSL")
-        {
-            let mut node = TheoremNode::new(
-                "H13_TOPO_QUANTUM_DSL",
-                "The TopoLadder Quantum Language & Compilation Invariant",
-                TheoremTier::Tier4Capstone,
-                &[
-                    "multi_qubit_anyon_manifold",
-                    "universal_t_gate_braid_synthesis",
-                ],
-                &["topoladder_quantum_compiler", "quantum_dsl_braid_lowering"],
-                "High-level quantum programming language compiling abstract quantum ASTs into verified geometric Fibonacci anyon braids",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
+                .contains("fibonacci_anyon_braiding")
+                || self
+                    .active_capabilities
+                    .contains("non_abelian_topological_qubit"))
+                && !self.nodes.contains_key("H12_MULTI_QUBIT_ANYON_FABRIC")
+            {
+                let mut node = TheoremNode::new(
+                    "H12_MULTI_QUBIT_ANYON_FABRIC",
+                    "Scalable Multi-Qubit Fibonacci Anyon Fabric Invariant",
+                    TheoremTier::Tier4Capstone,
+                    &["fibonacci_anyon_braiding", "non_abelian_topological_qubit"],
+                    &[
+                        "multi_qubit_anyon_manifold",
+                        "parallel_anyon_braid_scheduler",
+                    ],
+                    "Scales topological qubit count across 3N non-Abelian anyons in 2^N dimensional complex Hilbert space with zero decoherence",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
 
-        // Synergy Rule 9 (Tier 5): TopoLadder DSL -> Verified Quantum Algorithm Suite
-        if (self
-            .active_capabilities
-            .contains("topoladder_quantum_compiler")
-            || self
+            // Synergy Rule 8 (Tier 5): Multi-Qubit Fabric -> TopoLadder Quantum Language
+            if (self
                 .active_capabilities
-                .contains("topological_quantum_advantage"))
-            && !self.nodes.contains_key("H14_QUANTUM_ALGORITHM_SUITE")
-        {
-            let mut node = TheoremNode::new(
-                "H14_QUANTUM_ALGORITHM_SUITE",
-                "Verified Topological Quantum Algorithm Suite (QFT, Grover, Entanglement)",
-                TheoremTier::Tier4Capstone,
-                &[
-                    "topoladder_quantum_compiler",
-                    "topological_quantum_advantage",
-                ],
-                &[
-                    "verified_qft_execution",
-                    "verified_grover_search",
-                    "topological_entanglement_generation",
-                ],
-                "Machine-checked quantum algorithm suite proving polynomial-time speedups and zero bit-erasure entropy dissipation",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
+                .contains("multi_qubit_anyon_manifold")
+                || self
+                    .active_capabilities
+                    .contains("universal_t_gate_braid_synthesis"))
+                && !self.nodes.contains_key("H13_TOPO_QUANTUM_DSL")
+            {
+                let mut node = TheoremNode::new(
+                    "H13_TOPO_QUANTUM_DSL",
+                    "The TopoLadder Quantum Language & Compilation Invariant",
+                    TheoremTier::Tier4Capstone,
+                    &[
+                        "multi_qubit_anyon_manifold",
+                        "universal_t_gate_braid_synthesis",
+                    ],
+                    &["topoladder_quantum_compiler", "quantum_dsl_braid_lowering"],
+                    "High-level quantum programming language compiling abstract quantum ASTs into verified geometric Fibonacci anyon braids",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
 
-        // Synergy Rule 10 (Tier 6): Hybrid Quantum-Classical Mesh
-        if (self
-            .active_capabilities
-            .contains("multi_qubit_anyon_manifold")
-            || self.active_capabilities.contains("vector_fma_512"))
-            && !self.nodes.contains_key("H15_HYBRID_QUANTUM_CLASSICAL_MESH")
-        {
-            let mut node = TheoremNode::new(
-                "H15_HYBRID_QUANTUM_CLASSICAL_MESH",
-                "Hybrid Topological Quantum-Classical Coherence Invariant",
-                TheoremTier::Tier4Capstone,
-                &["multi_qubit_anyon_manifold", "topoladder_quantum_compiler"],
-                &["coherent_hybrid_mesh", "zmm_parametric_anyon_dispatch"],
-                "Zero-copy coherent memory binding between AVX-512 vector registers and N-qubit topological anyon registers via CXL 3.0",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
-
-        // Synergy Rule 11 (Tier 6): Molecular VQE Synthesis
-        if (self.active_capabilities.contains("coherent_hybrid_mesh")
-            || self
+            // Synergy Rule 9 (Tier 5): TopoLadder DSL -> Verified Quantum Algorithm Suite
+            if (self
                 .active_capabilities
-                .contains("topological_quantum_advantage"))
-            && !self.nodes.contains_key("H16_QUANTUM_MOLECULAR_VQE")
-        {
-            let mut node = TheoremNode::new(
-                "H16_QUANTUM_MOLECULAR_VQE",
-                "Quantum-Thermodynamic Molecular Synthesis Invariant (VQE)",
-                TheoremTier::Tier4Capstone,
-                &["coherent_hybrid_mesh", "topological_quantum_advantage"],
-                &[
-                    "ab_initio_molecular_vqe",
-                    "sub_microhartree_electronic_convergence",
-                ],
-                "Solves electronic structure Hamiltonians of molecular catalysts via topological anyon parameter optimization",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
+                .contains("topoladder_quantum_compiler")
+                || self
+                    .active_capabilities
+                    .contains("topological_quantum_advantage"))
+                && !self.nodes.contains_key("H14_QUANTUM_ALGORITHM_SUITE")
+            {
+                let mut node = TheoremNode::new(
+                    "H14_QUANTUM_ALGORITHM_SUITE",
+                    "Verified Topological Quantum Algorithm Suite (QFT, Grover, Entanglement)",
+                    TheoremTier::Tier4Capstone,
+                    &[
+                        "topoladder_quantum_compiler",
+                        "topological_quantum_advantage",
+                    ],
+                    &[
+                        "verified_qft_execution",
+                        "verified_grover_search",
+                        "topological_entanglement_generation",
+                    ],
+                    "Machine-checked quantum algorithm suite proving polynomial-time speedups and zero bit-erasure entropy dissipation",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
 
-        // Synergy Rule 12 (Tier 6): Post-Quantum Epistemic Ledger
-        if (self.active_capabilities.contains("ab_initio_molecular_vqe")
-            || self
+            // Synergy Rule 10 (Tier 6): Hybrid Quantum-Classical Mesh
+            if (self
                 .active_capabilities
-                .contains("receipt_ledger_hardware_binding"))
-            && !self.nodes.contains_key("H17_POST_QUANTUM_EPISTEMIC_LEDGER")
-        {
-            let mut node = TheoremNode::new(
-                "H17_POST_QUANTUM_EPISTEMIC_LEDGER",
-                "Post-Quantum Epistemic Attestation Invariant",
-                TheoremTier::Tier4Capstone,
-                &["ab_initio_molecular_vqe", "receipt_ledger_hardware_binding"],
-                &[
-                    "topological_knot_pqc_signatures",
-                    "shor_grover_resistant_ledger",
-                ],
-                "Seals mathematical and physical simulation proofs using non-Abelian topological knot invariants immune to quantum cryptanalysis",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
-        }
+                .contains("multi_qubit_anyon_manifold")
+                || self.active_capabilities.contains("vector_fma_512"))
+                && !self.nodes.contains_key("H15_HYBRID_QUANTUM_CLASSICAL_MESH")
+            {
+                let mut node = TheoremNode::new(
+                    "H15_HYBRID_QUANTUM_CLASSICAL_MESH",
+                    "Hybrid Topological Quantum-Classical Coherence Invariant",
+                    TheoremTier::Tier4Capstone,
+                    &["multi_qubit_anyon_manifold", "topoladder_quantum_compiler"],
+                    &["coherent_hybrid_mesh", "zmm_parametric_anyon_dispatch"],
+                    "Zero-copy coherent memory binding between AVX-512 vector registers and N-qubit topological anyon registers via CXL 3.0",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
 
-        // Synergy Rule 13 (Tier 6): Relativistic Photonic Crossbar
-        if (self.active_capabilities.contains("coherent_hybrid_mesh")
-            || self.active_capabilities.contains("zero_entropy_erasure"))
-            && !self
-                .nodes
-                .contains_key("H18_RELATIVISTIC_PHOTONIC_CROSSBAR")
-        {
-            let mut node = TheoremNode::new(
-                "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
-                "Relativistic Photonic Routing & Speed-of-Light Invariant",
-                TheoremTier::Tier4Capstone,
-                &["coherent_hybrid_mesh", "zero_entropy_erasure"],
-                &["c_bound_photonic_routing", "zero_capacitive_rc_dissipation"],
-                "Replaces copper RC interconnects with silicon photonic MZI spatial lightwave routing at speed-of-light propagation latency",
-            );
-            node.status = TheoremStatus::EmergentHorizon;
-            new_horizons.push(node);
+            // Synergy Rule 11 (Tier 6): Molecular VQE Synthesis
+            if (self.active_capabilities.contains("coherent_hybrid_mesh")
+                || self
+                    .active_capabilities
+                    .contains("topological_quantum_advantage"))
+                && !self.nodes.contains_key("H16_QUANTUM_MOLECULAR_VQE")
+            {
+                let mut node = TheoremNode::new(
+                    "H16_QUANTUM_MOLECULAR_VQE",
+                    "Quantum-Thermodynamic Molecular Synthesis Invariant (VQE)",
+                    TheoremTier::Tier4Capstone,
+                    &["coherent_hybrid_mesh", "topological_quantum_advantage"],
+                    &[
+                        "ab_initio_molecular_vqe",
+                        "sub_microhartree_electronic_convergence",
+                    ],
+                    "Solves electronic structure Hamiltonians of molecular catalysts via topological anyon parameter optimization",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
+
+            // Synergy Rule 12 (Tier 6): Post-Quantum Epistemic Ledger
+            if (self.active_capabilities.contains("ab_initio_molecular_vqe")
+                || self
+                    .active_capabilities
+                    .contains("receipt_ledger_hardware_binding"))
+                && !self.nodes.contains_key("H17_POST_QUANTUM_EPISTEMIC_LEDGER")
+            {
+                let mut node = TheoremNode::new(
+                    "H17_POST_QUANTUM_EPISTEMIC_LEDGER",
+                    "Post-Quantum Epistemic Attestation Invariant",
+                    TheoremTier::Tier4Capstone,
+                    &["ab_initio_molecular_vqe", "receipt_ledger_hardware_binding"],
+                    &[
+                        "topological_knot_pqc_signatures",
+                        "shor_grover_resistant_ledger",
+                    ],
+                    "Seals mathematical and physical simulation proofs using non-Abelian topological knot invariants immune to quantum cryptanalysis",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
+
+            // Synergy Rule 13 (Tier 6): Relativistic Photonic Crossbar
+            if (self.active_capabilities.contains("coherent_hybrid_mesh")
+                || self.active_capabilities.contains("zero_entropy_erasure"))
+                && !self
+                    .nodes
+                    .contains_key("H18_RELATIVISTIC_PHOTONIC_CROSSBAR")
+            {
+                let mut node = TheoremNode::new(
+                    "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
+                    "Relativistic Photonic Routing & Speed-of-Light Invariant",
+                    TheoremTier::Tier4Capstone,
+                    &["coherent_hybrid_mesh", "zero_entropy_erasure"],
+                    &["c_bound_photonic_routing", "zero_capacitive_rc_dissipation"],
+                    "Replaces copper RC interconnects with silicon photonic MZI spatial lightwave routing at speed-of-light propagation latency",
+                );
+                node.status = TheoremStatus::EmergentHorizon;
+                new_horizons.push(node);
+            }
         }
 
         for h in &new_horizons {
@@ -1041,12 +1046,15 @@ impl TheoremTree {
     }
 
     /// Dynamically ingest a newly manufactured product artifact from the Industrial Foundry
+    /// using actual measured simulation cycles and energy from its genesis proof certificate.
     pub fn ingest_manufactured_artifact(
         &mut self,
         artifact_id: &str,
         name: &str,
         unlocked_capabilities: &[&str],
         proof_receipt_hash: &str,
+        cycles_tested: usize,
+        energy_joules_tested: f64,
     ) {
         let mut node = TheoremNode::new(
             artifact_id,
@@ -1059,8 +1067,8 @@ impl TheoremTree {
 
         node.status = TheoremStatus::UnlockedProven;
         node.proof_receipt_hash = Some(proof_receipt_hash.to_string());
-        node.cycles_tested = 42;
-        node.energy_joules_tested = 1.75e-13;
+        node.cycles_tested = cycles_tested;
+        node.energy_joules_tested = energy_joules_tested;
 
         for cap in unlocked_capabilities {
             self.active_capabilities.insert(cap.to_string());
@@ -1254,15 +1262,15 @@ impl TheoremTree {
 
                 json.push_str(&format!(
                     "    {{\n      \"id\": \"{}\",\n      \"name\": \"{}\",\n      \"tier\": \"{}\",\n      \"status\": \"{}\",\n      \"prerequisites\": {},\n      \"dependents\": {},\n      \"required_capabilities\": {},\n      \"unlocked_capabilities\": {},\n      \"formal_statement\": \"{}\",\n      \"proof_receipt_hash\": {},\n      \"cycles_tested\": {},\n      \"energy_joules_tested\": {:.15e}\n    }}",
-                    node.id,
-                    node.name.replace('"', "\\\""),
+                    thermo_sim::json_util::escape_json_string(&node.id),
+                    thermo_sim::json_util::escape_json_string(&node.name),
                     tier_str,
                     status_str,
                     prereqs_json,
                     deps_json,
                     req_caps_json,
                     unl_caps_json,
-                    node.formal_statement.replace('"', "\\\""),
+                    thermo_sim::json_util::escape_json_string(&node.formal_statement),
                     receipt_json,
                     node.cycles_tested,
                     node.energy_joules_tested
@@ -1405,16 +1413,16 @@ impl TheoremTree {
 
                 nodes_json.push_str(&format!(
                     "    {{\n      \"id\": \"{}\",\n      \"name\": \"{}\",\n      \"module_id\": \"{}\",\n      \"tier\": {},\n      \"status\": \"{}\",\n      \"prerequisites\": {},\n      \"dependents\": {},\n      \"required_capabilities\": {},\n      \"unlocked_capabilities\": {},\n      \"formal_statement\": \"{}\",\n      \"formal_lean_theorems\": {},\n      \"lean_receipt_hash\": {},\n      \"proof_receipt_hash\": {},\n      \"cycles_tested\": {},\n      \"energy_joules_tested\": {:.15e}\n    }}",
-                    node.id,
-                    node.name.replace('"', "\\\""),
-                    node.module_id,
+                    thermo_sim::json_util::escape_json_string(&node.id),
+                    thermo_sim::json_util::escape_json_string(&node.name),
+                    thermo_sim::json_util::escape_json_string(&node.module_id),
                     node.tier as u8,
                     status_str,
                     prereqs_json,
                     deps_json,
                     req_caps_json,
                     unl_caps_json,
-                    node.formal_statement.replace('"', "\\\""),
+                    thermo_sim::json_util::escape_json_string(&node.formal_statement),
                     lean_thms_json,
                     lean_receipt_json,
                     receipt_json,

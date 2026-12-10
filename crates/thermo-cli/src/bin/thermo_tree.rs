@@ -5,24 +5,28 @@
 
 use std::env;
 use std::fs;
+use thermo_formal::formal::chl_isomorphism::{ChlIsomorphismEngine, LeanPropAst};
+use thermo_formal::formal::compcert_thermo::CompCertThermoCompiler;
+#[cfg(feature = "experimental")]
+use thermo_formal::formal::hybrid_mesh::HybridQuantumClassicalMesh;
+use thermo_formal::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
+#[cfg(feature = "experimental")]
+use thermo_formal::formal::photonic_crossbar::PhotonicSpacetimeCrossbar;
+#[cfg(feature = "experimental")]
+use thermo_formal::formal::pqc_ledger::PqcEpistemicLedger;
+use thermo_formal::formal::proof_by_simulation::ConstructiveProofBySimulationEngine;
+#[cfg(feature = "experimental")]
+use thermo_formal::formal::quantum_vqe::{MolecularHamiltonian, TopologicalVqeEngine};
+use thermo_formal::formal::scp_attestation::ScpAttestationEngine;
+use thermo_formal::formal::stream_quantization::StreamQuantizationEngine;
+use thermo_formal::formal::tactic_morphogenesis::TacticMorphogenesisEngine;
+use thermo_formal::formal::topoladder_lang::TopoQCompiler;
+use thermo_formal::formal::topological_quantum::{TopologicalQuantumEngine, TopologicalQubitState};
+use thermo_formal::theorem_tree::{TheoremStatus, TheoremTree};
 use thermo_sim::engine::adiabatic_autotuner::AdiabaticAutotuner;
 use thermo_sim::engine::clock_stepper::ClockCycleEngine;
 use thermo_sim::engine::cluster_morphogenesis::ClusterMorphogenesisEngine;
 use thermo_sim::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
-use thermo_sim::engine::theorem_tree::{TheoremStatus, TheoremTree};
-use thermo_sim::formal::chl_isomorphism::{ChlIsomorphismEngine, LeanPropAst};
-use thermo_sim::formal::compcert_thermo::CompCertThermoCompiler;
-use thermo_sim::formal::hybrid_mesh::HybridQuantumClassicalMesh;
-use thermo_sim::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
-use thermo_sim::formal::photonic_crossbar::PhotonicSpacetimeCrossbar;
-use thermo_sim::formal::pqc_ledger::PqcEpistemicLedger;
-use thermo_sim::formal::proof_by_simulation::ConstructiveProofBySimulationEngine;
-use thermo_sim::formal::quantum_vqe::{MolecularHamiltonian, TopologicalVqeEngine};
-use thermo_sim::formal::scp_attestation::ScpAttestationEngine;
-use thermo_sim::formal::stream_quantization::StreamQuantizationEngine;
-use thermo_sim::formal::tactic_morphogenesis::TacticMorphogenesisEngine;
-use thermo_sim::formal::topoladder_lang::TopoQCompiler;
-use thermo_sim::formal::topological_quantum::{TopologicalQuantumEngine, TopologicalQubitState};
 use thermo_sim::types::errors::ThermoSimError;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -203,44 +207,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            // Gate 4: Tier 5 Quantum Anyon & Coherence Horizons
-            println!("\n[*] GATE 4: Tier 5 Quantum Anyon & Coherence Horizons...");
-            let _ = tree.pulse_dynamic_heartbeat();
-
-            let tier5_horizons = vec![
-                "H11_TOPOLOGICAL_QUANTUM_BRAIDING",
-                "H12_MULTI_QUBIT_ANYON_FABRIC",
-                "H13_TOPO_QUANTUM_DSL",
-                "H14_QUANTUM_ALGORITHM_SUITE",
-            ];
-
-            for h_id in tier5_horizons {
-                let _ = tree.stage_emergent_horizon(h_id);
-                print!("  -> Validating & Unlocking {:<44} ... ", h_id);
-                match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
-                    Ok(receipt) => println!("OK [HMAC-{:.12}...]", receipt),
-                    Err(e) => println!("FAILED: {:?}", e),
-                }
+            // Gate 4 & Gate 5: Experimental Tier 5/6 speculative horizons (only synthesized when built with `--features experimental`)
+            #[cfg(feature = "experimental")]
+            {
+                println!("\n[*] GATE 4: Tier 5 Quantum Anyon & Coherence Horizons...");
                 let _ = tree.pulse_dynamic_heartbeat();
-            }
 
-            // Gate 5: Tier 6 Hybrid Quantum-Classical & Photonic Wave
-            println!("\n[*] GATE 5: Tier 6 Hybrid Quantum-Classical & Photonic Wave...");
-            let tier6_horizons = vec![
-                "H15_HYBRID_QUANTUM_CLASSICAL_MESH",
-                "H16_QUANTUM_MOLECULAR_VQE",
-                "H17_POST_QUANTUM_EPISTEMIC_LEDGER",
-                "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
-            ];
+                let tier5_horizons = vec![
+                    "H11_TOPOLOGICAL_QUANTUM_BRAIDING",
+                    "H12_MULTI_QUBIT_ANYON_FABRIC",
+                    "H13_TOPO_QUANTUM_DSL",
+                    "H14_QUANTUM_ALGORITHM_SUITE",
+                ];
 
-            for h_id in tier6_horizons {
-                let _ = tree.stage_emergent_horizon(h_id);
-                print!("  -> Validating & Unlocking {:<44} ... ", h_id);
-                match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
-                    Ok(receipt) => println!("OK [HMAC-{:.12}...]", receipt),
-                    Err(e) => println!("FAILED: {:?}", e),
+                for h_id in tier5_horizons {
+                    let _ = tree.stage_emergent_horizon(h_id);
+                    print!("  -> Validating & Unlocking {:<44} ... ", h_id);
+                    match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
+                        Ok(receipt) => println!("OK [HMAC-{:.12}...]", receipt),
+                        Err(e) => println!("FAILED: {:?}", e),
+                    }
+                    let _ = tree.pulse_dynamic_heartbeat();
                 }
-                let _ = tree.pulse_dynamic_heartbeat();
+
+                println!("\n[*] GATE 5: Tier 6 Hybrid Quantum-Classical & Photonic Wave...");
+                let tier6_horizons = vec![
+                    "H15_HYBRID_QUANTUM_CLASSICAL_MESH",
+                    "H16_QUANTUM_MOLECULAR_VQE",
+                    "H17_POST_QUANTUM_EPISTEMIC_LEDGER",
+                    "H18_RELATIVISTIC_PHOTONIC_CROSSBAR",
+                ];
+
+                for h_id in tier6_horizons {
+                    let _ = tree.stage_emergent_horizon(h_id);
+                    print!("  -> Validating & Unlocking {:<44} ... ", h_id);
+                    match tree.mechanically_unlock(h_id, || run_physical_validation_harness(h_id)) {
+                        Ok(receipt) => println!("OK [HMAC-{:.12}...]", receipt),
+                        Err(e) => println!("FAILED: {:?}", e),
+                    }
+                    let _ = tree.pulse_dynamic_heartbeat();
+                }
             }
 
             println!("\n{}", tree.render_ascii_tree());
@@ -428,6 +434,7 @@ fn run_physical_validation_harness(theorem_id: &str) -> Result<(usize, f64), The
             let report = compiler.compile_and_execute(&prog)?;
             Ok((report.total_braid_steps, 0.0))
         }
+        #[cfg(feature = "experimental")]
         "H15_HYBRID_QUANTUM_CLASSICAL_MESH" => {
             let mesh = HybridQuantumClassicalMesh::new(8)?;
             let mut frame = mesh.create_frame(101)?;
@@ -438,18 +445,21 @@ fn run_physical_validation_harness(theorem_id: &str) -> Result<(usize, f64), The
                 frame.total_energy_joules,
             ))
         }
+        #[cfg(feature = "experimental")]
         "H16_QUANTUM_MOLECULAR_VQE" => {
             let vqe = TopologicalVqeEngine::new();
             let h2 = MolecularHamiltonian::hydrogen_molecule_h2();
             let result = vqe.find_ground_state(&h2)?;
             Ok((result.total_optimization_iterations * 8, 1.2e-13))
         }
+        #[cfg(feature = "experimental")]
         "H17_POST_QUANTUM_EPISTEMIC_LEDGER" => {
             let mut ledger = PqcEpistemicLedger::new();
             let cert =
                 ledger.attest_discovery("CHEMISTRY", "H2_GROUND_STATE", "ENERGY=-1.137Ha")?;
             Ok((cert.braid_word_signature.len() * 4, 0.0))
         }
+        #[cfg(feature = "experimental")]
         "H18_RELATIVISTIC_PHOTONIC_CROSSBAR" => {
             let crossbar = PhotonicSpacetimeCrossbar::new(8, 0.02)?;
             let latency_ps = crossbar.calculate_propagation_latency_ps();

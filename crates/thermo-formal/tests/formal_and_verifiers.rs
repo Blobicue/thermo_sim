@@ -1,6 +1,6 @@
 #[test]
 fn test_chl_isomorphism_propositions_as_circuits() {
-    use thermo_sim::formal::chl_isomorphism::*;
+    use thermo_formal::formal::chl_isomorphism::*;
 
     let mut chl = ChlIsomorphismEngine::new();
     let prop = LeanPropAst::Implies(
@@ -20,7 +20,7 @@ fn test_chl_isomorphism_propositions_as_circuits() {
 
 #[test]
 fn test_stream_quantization_linear_fragment_bounds() {
-    use thermo_sim::formal::stream_quantization::*;
+    use thermo_formal::formal::stream_quantization::*;
 
     let mut stream = StreamQuantizationEngine::new();
     let tokens = [0xAA, 0x55, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC];
@@ -34,7 +34,7 @@ fn test_stream_quantization_linear_fragment_bounds() {
 
 #[test]
 fn test_scp_hardware_attestation_ledger_integrity() {
-    use thermo_sim::formal::scp_attestation::*;
+    use thermo_formal::formal::scp_attestation::*;
 
     let mut scp = ScpAttestationEngine::new();
 
@@ -56,8 +56,8 @@ fn test_scp_hardware_attestation_ledger_integrity() {
 
 #[test]
 fn test_compcert_thermo_semantic_preservation() {
-    use thermo_sim::formal::chl_isomorphism::LeanPropAst;
-    use thermo_sim::formal::compcert_thermo::*;
+    use thermo_formal::formal::chl_isomorphism::LeanPropAst;
+    use thermo_formal::formal::compcert_thermo::*;
 
     let mut compiler = CompCertThermoCompiler::new();
     let prop = LeanPropAst::And(
@@ -73,7 +73,7 @@ fn test_compcert_thermo_semantic_preservation() {
 
 #[test]
 fn test_tactic_morphogenesis_timing_closure() {
-    use thermo_sim::formal::tactic_morphogenesis::*;
+    use thermo_formal::formal::tactic_morphogenesis::*;
 
     let tactic_engine = TacticMorphogenesisEngine::new(4.2);
     let module = tactic_engine
@@ -92,9 +92,9 @@ fn test_tactic_morphogenesis_timing_closure() {
 
 #[test]
 fn test_omega_constructive_proof_by_simulation() {
+    use thermo_formal::formal::chl_isomorphism::LeanPropAst;
+    use thermo_formal::formal::proof_by_simulation::*;
     use thermo_sim::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
-    use thermo_sim::formal::chl_isomorphism::LeanPropAst;
-    use thermo_sim::formal::proof_by_simulation::*;
 
     let mut proof_engine = ConstructiveProofBySimulationEngine::new();
     let program = ThermoProgram::new(
@@ -126,7 +126,7 @@ fn test_omega_constructive_proof_by_simulation() {
 
 #[test]
 fn test_topological_quantum_fibonacci_fusion_and_golden_ratio() {
-    use thermo_sim::formal::topological_quantum::*;
+    use thermo_formal::formal::topological_quantum::*;
 
     let qengine = TopologicalQuantumEngine::new();
     let expected_phi = (1.0_f64 + 5.0_f64.sqrt()) / 2.0;
@@ -139,7 +139,7 @@ fn test_topological_quantum_fibonacci_fusion_and_golden_ratio() {
 
 #[test]
 fn test_topological_quantum_yang_baxter_braid_invariance() {
-    use thermo_sim::formal::topological_quantum::*;
+    use thermo_formal::formal::topological_quantum::*;
 
     let qengine = TopologicalQuantumEngine::new();
     assert!(qengine.verify_yang_baxter_invariance());
@@ -147,7 +147,7 @@ fn test_topological_quantum_yang_baxter_braid_invariance() {
 
 #[test]
 fn test_topological_quantum_t_gate_synthesis_and_unitary_evolution() {
-    use thermo_sim::formal::topological_quantum::*;
+    use thermo_formal::formal::topological_quantum::*;
 
     let qengine = TopologicalQuantumEngine::new();
     let initial_state = TopologicalQubitState::default();
@@ -160,7 +160,7 @@ fn test_topological_quantum_t_gate_synthesis_and_unitary_evolution() {
 
 #[test]
 fn test_topological_quantum_cnot_entangling_braid() {
-    use thermo_sim::formal::topological_quantum::*;
+    use thermo_formal::formal::topological_quantum::*;
 
     let qengine = TopologicalQuantumEngine::new();
     let q1 = TopologicalQubitState::default();
@@ -175,7 +175,7 @@ fn test_topological_quantum_cnot_entangling_braid() {
 
 #[test]
 fn test_multi_qubit_topological_register_scaling_and_hadamard_t_chain() {
-    use thermo_sim::formal::multi_qubit_topological::*;
+    use thermo_formal::formal::multi_qubit_topological::*;
 
     let mut reg = MultiQubitTopologicalRegister::new(6).unwrap();
     assert_eq!(reg.num_qubits, 6);
@@ -196,7 +196,7 @@ fn test_multi_qubit_topological_register_scaling_and_hadamard_t_chain() {
 
 #[test]
 fn test_topoladder_bell_state_entanglement() {
-    use thermo_sim::formal::topoladder_lang::*;
+    use thermo_formal::formal::topoladder_lang::*;
 
     let compiler = TopoQCompiler::new();
     let prog = TopoQCompiler::create_bell_state_circuit();
@@ -225,7 +225,7 @@ fn test_topoladder_bell_state_entanglement() {
 
 #[test]
 fn test_topoladder_ghz_tripartite_entanglement() {
-    use thermo_sim::formal::topoladder_lang::*;
+    use thermo_formal::formal::topoladder_lang::*;
 
     let compiler = TopoQCompiler::new();
     let prog = TopoQCompiler::create_ghz_3qubit_circuit();
@@ -254,7 +254,7 @@ fn test_topoladder_ghz_tripartite_entanglement() {
 
 #[test]
 fn test_topoladder_quantum_fourier_transform_3qubits() {
-    use thermo_sim::formal::topoladder_lang::*;
+    use thermo_formal::formal::topoladder_lang::*;
 
     let compiler = TopoQCompiler::new();
     let prog = TopoQCompiler::create_qft_3qubit_circuit();
@@ -269,7 +269,7 @@ fn test_topoladder_quantum_fourier_transform_3qubits() {
 
 #[test]
 fn test_topoladder_grover_search_target_amplification() {
-    use thermo_sim::formal::topoladder_lang::*;
+    use thermo_formal::formal::topoladder_lang::*;
 
     let compiler = TopoQCompiler::new();
     let prog = TopoQCompiler::create_grover_search_circuit();
@@ -287,9 +287,10 @@ fn test_topoladder_grover_search_target_amplification() {
     assert!(p_11 > 0.95);
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn test_hybrid_quantum_classical_mesh_parametric_dispatch() {
-    use thermo_sim::formal::hybrid_mesh::*;
+    use thermo_formal::formal::hybrid_mesh::*;
 
     let mesh = HybridQuantumClassicalMesh::new(8).unwrap();
     let mut frame = mesh.create_frame(42).unwrap();
@@ -306,9 +307,10 @@ fn test_hybrid_quantum_classical_mesh_parametric_dispatch() {
     assert!(sum <= 1.0 + 1.0e-9);
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn test_quantum_vqe_hydrogen_molecule_ground_state() {
-    use thermo_sim::formal::quantum_vqe::*;
+    use thermo_formal::formal::quantum_vqe::*;
 
     let vqe = TopologicalVqeEngine::new();
     let h2 = MolecularHamiltonian::hydrogen_molecule_h2();
@@ -319,9 +321,10 @@ fn test_quantum_vqe_hydrogen_molecule_ground_state() {
     assert!(result.total_molecular_energy_hartree < -0.5);
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn test_pqc_epistemic_ledger_knot_attestation_and_integrity() {
-    use thermo_sim::formal::pqc_ledger::*;
+    use thermo_formal::formal::pqc_ledger::*;
 
     let mut ledger = PqcEpistemicLedger::new();
     let cert = ledger
@@ -338,10 +341,11 @@ fn test_pqc_epistemic_ledger_knot_attestation_and_integrity() {
     assert!(ledger.verify_ledger_integrity());
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn test_relativistic_photonic_crossbar_light_propagation_and_mzi() {
-    use thermo_sim::formal::photonic_crossbar::*;
-    use thermo_sim::formal::topological_quantum::Complex64;
+    use thermo_formal::formal::photonic_crossbar::*;
+    use thermo_formal::formal::topological_quantum::Complex64;
 
     let crossbar = PhotonicSpacetimeCrossbar::new(4, 0.01).unwrap();
     let latency_ps = crossbar.calculate_propagation_latency_ps();
@@ -361,7 +365,7 @@ fn test_relativistic_photonic_crossbar_light_propagation_and_mzi() {
 
 #[test]
 fn test_topological_quantum_benchmark_capacity_and_scaling() {
-    use thermo_sim::formal::topological_benchmark::*;
+    use thermo_formal::formal::topological_benchmark::*;
 
     let report = TopologicalQuantumBenchmark::run_full_benchmark().unwrap();
     assert_eq!(report.max_dense_logical_qubits, 16);
@@ -377,7 +381,7 @@ fn test_topological_quantum_benchmark_capacity_and_scaling() {
 
 #[test]
 fn test_toffoli_decomposition_and_t_count() {
-    use thermo_sim::formal::t_gate_optimizer::*;
+    use thermo_formal::formal::t_gate_optimizer::*;
 
     let mut circuit = CliffordTCircuit::new(3);
     circuit.add(CliffordTGate::Toffoli(0, 1, 2));
@@ -396,7 +400,7 @@ fn test_toffoli_decomposition_and_t_count() {
 
 #[test]
 fn test_t_gate_peephole_cancellation_and_merging() {
-    use thermo_sim::formal::t_gate_optimizer::*;
+    use thermo_formal::formal::t_gate_optimizer::*;
 
     let mut c1 = CliffordTCircuit::new(1);
     c1.add(CliffordTGate::T(0));
@@ -420,7 +424,7 @@ fn test_t_gate_peephole_cancellation_and_merging() {
 
 #[test]
 fn test_phase_polynomial_cnot_t_block_simplification() {
-    use thermo_sim::formal::t_gate_optimizer::*;
+    use thermo_formal::formal::t_gate_optimizer::*;
 
     let mut c = CliffordTCircuit::new(2);
     c.add(CliffordTGate::H(0));
@@ -444,7 +448,7 @@ fn test_phase_polynomial_cnot_t_block_simplification() {
 
 #[test]
 fn test_t_depth_scheduling_and_parallelism() {
-    use thermo_sim::formal::t_gate_optimizer::*;
+    use thermo_formal::formal::t_gate_optimizer::*;
 
     let mut c = CliffordTCircuit::new(3);
     c.add(CliffordTGate::T(0));
@@ -458,8 +462,8 @@ fn test_t_depth_scheduling_and_parallelism() {
 
 #[test]
 fn test_optimized_circuit_topoladder_execution_and_unitarity() {
-    use thermo_sim::formal::t_gate_optimizer::*;
-    use thermo_sim::formal::topoladder_lang::TopoQCompiler;
+    use thermo_formal::formal::t_gate_optimizer::*;
+    use thermo_formal::formal::topoladder_lang::TopoQCompiler;
 
     let mut c = CliffordTCircuit::new(3);
     c.add(CliffordTGate::H(0));
@@ -480,8 +484,8 @@ fn test_optimized_circuit_topoladder_execution_and_unitarity() {
 
 #[test]
 fn test_independent_verifier_detects_semantic_corruption_as_break() {
-    use thermo_sim::formal::sc_benchmark_ledger::*;
-    use thermo_sim::formal::t_gate_optimizer::*;
+    use thermo_formal::formal::sc_benchmark_ledger::*;
+    use thermo_formal::formal::t_gate_optimizer::*;
 
     let mut c_orig = CliffordTCircuit::new(2);
     c_orig.add(CliffordTGate::H(0));
@@ -499,8 +503,8 @@ fn test_independent_verifier_detects_semantic_corruption_as_break() {
 
 #[test]
 fn test_independent_verifier_certifies_valid_optimizations_as_hold() {
-    use thermo_sim::formal::sc_benchmark_ledger::*;
-    use thermo_sim::formal::t_gate_optimizer::*;
+    use thermo_formal::formal::sc_benchmark_ledger::*;
+    use thermo_formal::formal::t_gate_optimizer::*;
 
     let mut c_orig = CliffordTCircuit::new(2);
     c_orig.add(CliffordTGate::T(0));
@@ -517,7 +521,7 @@ fn test_independent_verifier_certifies_valid_optimizations_as_hold() {
 
 #[test]
 fn test_stratified_benchmark_suite_execution_across_all_four_strata() {
-    use thermo_sim::formal::sc_benchmark_ledger::*;
+    use thermo_formal::formal::sc_benchmark_ledger::*;
 
     let seeds = [7, 42];
     let report = StratifiedBenchmarkHarness::run_campaign(&seeds).unwrap();
@@ -532,7 +536,7 @@ fn test_stratified_benchmark_suite_execution_across_all_four_strata() {
 
 #[test]
 fn test_campaign_receipt_ledger_integrity_and_promotion_decision() {
-    use thermo_sim::formal::sc_benchmark_ledger::*;
+    use thermo_formal::formal::sc_benchmark_ledger::*;
 
     let seeds = [1337];
     let report = StratifiedBenchmarkHarness::run_campaign(&seeds).unwrap();
@@ -547,8 +551,8 @@ fn test_campaign_receipt_ledger_integrity_and_promotion_decision() {
 
 #[test]
 fn test_sc_jit_verifier_bit_exact_parity_and_corruption_detection() {
-    use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
-    use thermo_sim::formal::sc_jit_verifier::IndependentJitVerifier;
+    use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+    use thermo_formal::formal::sc_jit_verifier::IndependentJitVerifier;
 
     let receipt = IndependentJitVerifier::verify_jit_bit_exactness(42, 100).unwrap();
     assert_eq!(receipt.outcome, BenchmarkOutcome::Hold);
@@ -559,9 +563,9 @@ fn test_sc_jit_verifier_bit_exact_parity_and_corruption_detection() {
 
 #[test]
 fn test_sc_verilog_verifier_truth_table_exhaustive_equivalence() {
-    use thermo_sim::formal::chl_isomorphism::LeanPropAst;
-    use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
-    use thermo_sim::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+    use thermo_formal::formal::chl_isomorphism::LeanPropAst;
+    use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+    use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
 
     let prop = LeanPropAst::And(
         Box::new(LeanPropAst::Or(
@@ -586,8 +590,8 @@ fn test_sc_verilog_verifier_truth_table_exhaustive_equivalence() {
 
 #[test]
 fn test_sc_memory_verifier_linearizability_and_stale_read_detection() {
-    use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
-    use thermo_sim::formal::sc_memory_verifier::IndependentMemoryLinearizabilityVerifier;
+    use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+    use thermo_formal::formal::sc_memory_verifier::IndependentMemoryLinearizabilityVerifier;
 
     let receipt =
         IndependentMemoryLinearizabilityVerifier::verify_memory_linearizability(1337, 200).unwrap();
@@ -599,8 +603,8 @@ fn test_sc_memory_verifier_linearizability_and_stale_read_detection() {
 
 #[test]
 fn test_sc_lean_bridge_machine_checks_formal_theorems() {
-    use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
-    use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
+    use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+    use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
 
     if !LeanKernelVerifier::check_lean_installed() {
         if std::env::var("THERMO_SIM_REQUIRE_LEAN").as_deref() == Ok("1") {
@@ -677,8 +681,8 @@ fn test_sc_lean_bridge_machine_checks_formal_theorems() {
 
 #[test]
 fn test_lean_kernel_verifier_rejects_sorry_axiom_and_missing_theorems() {
-    use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
-    use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
+    use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+    use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
 
     let temp_dir =
         std::env::temp_dir().join(format!("thermo_sim_lean_reject_{}", std::process::id()));

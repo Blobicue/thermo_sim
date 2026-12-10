@@ -1,0 +1,15 @@
+[package]
+name = "thermo-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLI binaries for thermo_sim simulation, host benchmarks, project library, theorem DAG, foundry, and quantum auditing"
+
+[features]
+default = []
+experimental = ["thermo-formal/experimental"]
+
+[dependencies]
+thermo-physics = { path = "../thermo-physics" }
+thermo-sim = { path = "../thermo-sim" }
+thermo-formal = { path = "../thermo-formal" }

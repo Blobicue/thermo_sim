@@ -3,5 +3,29 @@
 version = 4
 
 [[package]]
-name = "thermo_sim"
-version = "0.1.0"
+name = "thermo-cli"
+version = "0.2.0"
+dependencies = [
+ "thermo-formal",
+ "thermo-physics",
+ "thermo-sim",
+]
+
+[[package]]
+name = "thermo-formal"
+version = "0.2.0"
+dependencies = [
+ "thermo-physics",
+ "thermo-sim",
+]
+
+[[package]]
+name = "thermo-physics"
+version = "0.2.0"
+
+[[package]]
+name = "thermo-sim"
+version = "0.2.0"
+dependencies = [
+ "thermo-physics",
+]

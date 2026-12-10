@@ -745,3 +745,78 @@ fn test_cluster_morphogenesis_cxl_rtl_synthesis() {
             .contains("module cluster_cxl_mesh_morphogenesis")
     );
 }
+
+#[test]
+fn test_core_module_7800x3d_execution_pass() {
+    let mut core = CoreModule7800X3D::new();
+
+    core.zmm_registers[0].bits = [true; 512];
+    core.zmm_registers[1].bits = [false; 512];
+    core.zmm_registers[1].bits[0] = true;
+
+    let (step_energy, step_power) = core.execute_bitplane_step().unwrap();
+
+    assert!(step_energy.0 > 0.0);
+    assert!(step_power.0 > 0.0 && step_power.0 <= 120.0);
+    assert_eq!(core.executed_cycles, 3);
+}
+
+#[test]
+fn test_multicore_processor_7800x3d_execution_pass() {
+    let mut processor = MultiCoreProcessor7800X3D::new();
+
+    let (total_energy, total_power) = processor.execute_parallel_step().unwrap();
+
+    assert!(total_energy.0 > 0.0);
+    assert!(total_power.0 > 0.0 && total_power.0 <= 120.0);
+    assert_eq!(processor.total_executed_cycles, 3);
+}
+
+#[test]
+fn test_project_library_json_escaping_round_trip_in_temp_dir() {
+    use thermo_sim::engine::isa::{ThermoInstruction, ThermoOpcode, ThermoProgram};
+
+    let tmp_root =
+        std::env::temp_dir().join(format!("thermo_sim_lib_roundtrip_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+
+    let mgr = ProjectLibraryManager::new(&tmp_root);
+    let prog = ThermoProgram::new(
+        "Escaped \"Quotes\" & \\Slashes\\",
+        vec![
+            ThermoInstruction::new(ThermoOpcode::VecXor {
+                dest_reg: 1,
+                src1_reg: 0,
+                src2_reg: 0,
+            }),
+            ThermoInstruction::new(ThermoOpcode::Halt),
+        ],
+    );
+    let desc = "Line 1 \"quoted\"\nLine 2 \\path\\to\\file";
+    let meta = mgr
+        .register_project(
+            "test_escaped_001",
+            "Escaped \"Quotes\" & \\Slashes\\",
+            desc,
+            "Audit\"Agent",
+            &prog,
+        )
+        .unwrap();
+
+    assert!(meta.is_physically_proven);
+    assert!(meta.created_utc.ends_with('Z'));
+    assert_ne!(meta.created_utc, "2026-08-13T20:54:00Z");
+
+    let listed = mgr.list_projects();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "test_escaped_001");
+    assert_eq!(listed[0].name, "Escaped \"Quotes\" & \\Slashes\\");
+    assert_eq!(listed[0].description, desc);
+    assert_eq!(listed[0].author_agent, "Audit\"Agent");
+
+    let reloaded = mgr.load_program("test_escaped_001").unwrap();
+    assert_eq!(reloaded.name, "Escaped \"Quotes\" & \\Slashes\\");
+    assert_eq!(reloaded.instructions.len(), 2);
+
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}

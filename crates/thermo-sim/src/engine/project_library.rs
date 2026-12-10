@@ -10,7 +10,10 @@ use crate::dag::graph::PhysicsDag;
 use crate::engine::clock_stepper::ClockCycleEngine;
 use crate::engine::isa::*;
 use crate::engine::native_exporter::NativeBinaryExporter;
-use crate::engine::proof_certificate::ProofCertificateGenerator;
+use crate::engine::proof_certificate::{ProofCertificateGenerator, current_utc_iso8601};
+use crate::json_util::{
+    escape_json_string, extract_json_bool, extract_json_number, extract_json_string,
+};
 use crate::types::errors::ThermoSimError;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -117,11 +120,11 @@ impl ProjectLibraryManager {
             name: name.to_string(),
             description: description.to_string(),
             author_agent: author_agent.to_string(),
-            created_utc: "2026-08-13T20:54:00Z".to_string(),
+            created_utc: current_utc_iso8601(),
             is_physically_proven: cert.is_physically_proven,
             total_executed_cycles: report.total_executed_cycles,
             total_energy_pj: report.total_energy_joules * 1.0e12,
-            peak_power_watts: report.average_power_watts,
+            peak_power_watts: report.peak_power_watts,
             telemetry_sha256: cert.telemetry_sha256_hash.clone(),
         };
 
@@ -138,16 +141,16 @@ impl ProjectLibraryManager {
   "peak_power_watts": {:.4},
   "telemetry_sha256": "{}"
 }}"#,
-            meta.id,
-            meta.name,
-            meta.description,
-            meta.author_agent,
-            meta.created_utc,
+            escape_json_string(&meta.id),
+            escape_json_string(&meta.name),
+            escape_json_string(&meta.description),
+            escape_json_string(&meta.author_agent),
+            escape_json_string(&meta.created_utc),
             meta.is_physically_proven,
             meta.total_executed_cycles,
             meta.total_energy_pj,
             meta.peak_power_watts,
-            meta.telemetry_sha256
+            escape_json_string(&meta.telemetry_sha256)
         );
 
         let _ = fs::write(project_dir.join("manifest.json"), manifest_json);
@@ -411,40 +414,17 @@ impl ProjectLibraryManager {
     }
 
     fn parse_manifest_simple(json: &str) -> Result<LibraryProjectMetadata, ()> {
-        let extract = |key: &str| -> Option<String> {
-            let pattern = format!("\"{}\": \"", key);
-            if let Some(pos) = json.find(&pattern) {
-                let start = pos + pattern.len();
-                if let Some(end) = json[start..].find('"') {
-                    return Some(json[start..start + end].to_string());
-                }
-            }
-            None
-        };
-
-        let extract_num = |key: &str| -> Option<f64> {
-            let pattern = format!("\"{}\": ", key);
-            if let Some(pos) = json.find(&pattern) {
-                let start = pos + pattern.len();
-                let end = json[start..]
-                    .find([',', '\n', '}'])
-                    .unwrap_or(json[start..].len());
-                return json[start..start + end].trim().parse::<f64>().ok();
-            }
-            None
-        };
-
-        let id = extract("id").ok_or(())?;
-        let name = extract("name").ok_or(())?;
-        let description = extract("description").unwrap_or_default();
-        let author_agent =
-            extract("author_agent").unwrap_or_else(|| "AntigravityAgent".to_string());
-        let created_utc = extract("created_utc").unwrap_or_default();
-        let telemetry_sha256 = extract("telemetry_sha256").unwrap_or_default();
-        let is_proven = json.contains("\"is_physically_proven\": true");
-        let cycles = extract_num("total_executed_cycles").unwrap_or(0.0) as u64;
-        let energy_pj = extract_num("total_energy_pj").unwrap_or(0.0);
-        let power_w = extract_num("peak_power_watts").unwrap_or(0.0);
+        let id = extract_json_string(json, "id").ok_or(())?;
+        let name = extract_json_string(json, "name").ok_or(())?;
+        let description = extract_json_string(json, "description").unwrap_or_default();
+        let author_agent = extract_json_string(json, "author_agent")
+            .unwrap_or_else(|| "AntigravityAgent".to_string());
+        let created_utc = extract_json_string(json, "created_utc").unwrap_or_default();
+        let telemetry_sha256 = extract_json_string(json, "telemetry_sha256").unwrap_or_default();
+        let is_proven = extract_json_bool(json, "is_physically_proven").unwrap_or(false);
+        let cycles = extract_json_number(json, "total_executed_cycles").unwrap_or(0.0) as u64;
+        let energy_pj = extract_json_number(json, "total_energy_pj").unwrap_or(0.0);
+        let power_w = extract_json_number(json, "peak_power_watts").unwrap_or(0.0);
 
         Ok(LibraryProjectMetadata {
             id,

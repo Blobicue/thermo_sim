@@ -1,0 +1,8 @@
+[package]
+name = "thermo-physics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency physical units, semiconductor physics, PDN/cooling, and hardware component models for thermo_sim"
+
+[dependencies]

@@ -5,8 +5,8 @@
 //!   N Topological Qubits <===> 3N Fibonacci Anyon Quasiparticles (ΔS = 0.0 J/K)
 
 use std::env;
-use thermo_sim::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
-use thermo_sim::formal::topoladder_lang::TopoQCompiler;
+use thermo_formal::formal::multi_qubit_topological::MultiQubitTopologicalRegister;
+use thermo_formal::formal::topoladder_lang::TopoQCompiler;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
@@ -178,7 +178,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         "benchmark" => {
-            use thermo_sim::formal::topological_benchmark::TopologicalQuantumBenchmark;
+            use thermo_formal::formal::topological_benchmark::TopologicalQuantumBenchmark;
 
             println!("[*] Executing In-Memory Quantum State-Vector Benchmark (2..=16 Qubits)...\n");
             let report = TopologicalQuantumBenchmark::run_full_benchmark()?;
@@ -222,10 +222,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         "optimize-t" => {
-            use thermo_sim::formal::t_gate_optimizer::{
+            use thermo_formal::formal::t_gate_optimizer::{
                 CliffordTCircuit, CliffordTGate, TGateOptimizerPipeline,
             };
-            use thermo_sim::formal::topoladder_lang::TopoQCompiler;
+            use thermo_formal::formal::topoladder_lang::TopoQCompiler;
 
             println!(
                 "[*] Clifford+T & Reversible Logic Optimizer: Benchmarking T-Count & T-Depth Reductions...\n"
@@ -322,7 +322,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         "ledger" | "campaign" => {
-            use thermo_sim::formal::sc_benchmark_ledger::{
+            use thermo_formal::formal::sc_benchmark_ledger::{
                 CircuitStratum, StratifiedBenchmarkHarness,
             };
 
@@ -402,13 +402,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         "verify-all" | "audit" => {
-            use thermo_sim::formal::chl_isomorphism::LeanPropAst;
-            use thermo_sim::formal::sc_benchmark_ledger::{
+            use thermo_formal::formal::chl_isomorphism::LeanPropAst;
+            use thermo_formal::formal::sc_benchmark_ledger::{
                 BenchmarkOutcome, StratifiedBenchmarkHarness,
             };
-            use thermo_sim::formal::sc_jit_verifier::IndependentJitVerifier;
-            use thermo_sim::formal::sc_memory_verifier::IndependentMemoryLinearizabilityVerifier;
-            use thermo_sim::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+            use thermo_formal::formal::sc_jit_verifier::IndependentJitVerifier;
+            use thermo_formal::formal::sc_memory_verifier::IndependentMemoryLinearizabilityVerifier;
+            use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
 
             println!(
                 "========================================================================================================"
@@ -481,7 +481,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             // Verifier 5: Lean 4 Machine-Checked Interactive Kernel Verifier
             println!("\n[Verifier 5/5] Lean 4 Interactive Kernel Formal Machine-Checked Proofs...");
-            use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
+            use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
             let lean_verifier = LeanKernelVerifier::new();
             let proof_script =
                 LeanKernelVerifier::generate_frontier_proof_suite("FrontierProofSuite");
@@ -568,8 +568,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         "lean-verify" => {
-            use thermo_sim::formal::sc_benchmark_ledger::BenchmarkOutcome;
-            use thermo_sim::formal::sc_lean_bridge::LeanKernelVerifier;
+            use thermo_formal::formal::sc_benchmark_ledger::BenchmarkOutcome;
+            use thermo_formal::formal::sc_lean_bridge::LeanKernelVerifier;
 
             println!(
                 "[*] Invoking Lean 4 Interactive Theorem Prover Kernel on Full Frontier Suite...\n"

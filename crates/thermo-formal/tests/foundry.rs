@@ -1,5 +1,5 @@
-use thermo_sim::engine::theorem_tree::*;
-use thermo_sim::foundry::industrial_engine::*;
+use thermo_formal::foundry::industrial_engine::*;
+use thermo_formal::theorem_tree::*;
 
 #[test]
 fn test_foundry_manufacture_streaming_predictor() {
@@ -138,6 +138,8 @@ fn test_dynamic_skill_tree_artifact_ingestion_and_tier5_horizons() {
         "Autonomous Stream Predictor",
         &["o1_stream_prediction", "cone_compositional_path_mapping"],
         &artifact.proof_genesis_certificate.hmac_genesis_signature,
+        artifact.proof_genesis_certificate.total_cycles_executed as usize,
+        artifact.proof_genesis_certificate.total_energy_joules,
     );
 
     assert!(tree.nodes.len() > initial_count);

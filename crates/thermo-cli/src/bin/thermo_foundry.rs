@@ -5,10 +5,10 @@
 
 use std::env;
 use std::fs;
-use thermo_sim::engine::theorem_tree::TheoremTree;
-use thermo_sim::foundry::industrial_engine::{
+use thermo_formal::foundry::industrial_engine::{
     FoundryRequest, FoundryTargetType, ThermodynamicFoundry,
 };
+use thermo_formal::theorem_tree::TheoremTree;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
@@ -120,6 +120,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|s| s.as_str())
                     .collect::<Vec<_>>(),
                 &artifact.proof_genesis_certificate.hmac_genesis_signature,
+                artifact.proof_genesis_certificate.total_cycles_executed as usize,
+                artifact.proof_genesis_certificate.total_energy_joules,
             );
 
             let new_horizons = tree.pulse_dynamic_heartbeat();
