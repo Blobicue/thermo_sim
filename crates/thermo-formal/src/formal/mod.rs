@@ -26,6 +26,8 @@ pub mod scp_attestation;
 pub mod stream_quantization;
 pub mod t_gate_optimizer;
 pub mod tactic_morphogenesis;
+pub mod thermo_core_rtl;
 pub mod topoladder_lang;
 pub mod topological_benchmark;
 pub mod topological_quantum;
+pub mod yosys_sat;

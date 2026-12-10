@@ -1,0 +1,287 @@
+/*
+ * THERMO_SIM Self-Contained 5nm FinFET Standard-Cell Liberty Library (thermo_cmos5.lib)
+ *
+ * Calibrated for Yosys `dfflibmap` + `abc -liberty` + `stat -liberty` offline/reproducible
+ * synthesis in CI. Units: time = 1ps, capacitance = 1fF, area = um^2 (scaled for 5nm FinFET).
+ */
+library(thermo_cmos5) {
+  delay_model : table_lookup;
+  time_unit : "1ps";
+  voltage_unit : "1V";
+  current_unit : "1mA";
+  capacitive_load_unit(1, ff);
+  nom_process : 1.0;
+  nom_temperature : 27.0;
+  nom_voltage : 0.75;
+
+  cell(BUF_X1) {
+    area : 0.045;
+    pin(A) { direction : input; capacitance : 0.65; }
+    pin(Y) {
+      direction : output;
+      function : "A";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        intrinsic_rise : 4.2;
+        intrinsic_fall : 4.0;
+        rise_resistance : 0.85;
+        fall_resistance : 0.80;
+      }
+    }
+  }
+
+  cell(INV_X1) {
+    area : 0.030;
+    pin(A) { direction : input; capacitance : 0.60; }
+    pin(Y) {
+      direction : output;
+      function : "A'";
+      timing() {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        intrinsic_rise : 2.8;
+        intrinsic_fall : 2.6;
+        rise_resistance : 0.75;
+        fall_resistance : 0.70;
+      }
+    }
+  }
+
+  cell(NAND2_X1) {
+    area : 0.045;
+    pin(A) { direction : input; capacitance : 0.70; }
+    pin(B) { direction : input; capacitance : 0.70; }
+    pin(Y) {
+      direction : output;
+      function : "(A * B)'";
+      timing() {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        intrinsic_rise : 3.9;
+        intrinsic_fall : 3.7;
+        rise_resistance : 0.90;
+        fall_resistance : 0.85;
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : negative_unate;
+        intrinsic_rise : 4.1;
+        intrinsic_fall : 3.9;
+        rise_resistance : 0.92;
+        fall_resistance : 0.88;
+      }
+    }
+  }
+
+  cell(NOR2_X1) {
+    area : 0.045;
+    pin(A) { direction : input; capacitance : 0.75; }
+    pin(B) { direction : input; capacitance : 0.75; }
+    pin(Y) {
+      direction : output;
+      function : "(A + B)'";
+      timing() {
+        related_pin : "A";
+        timing_sense : negative_unate;
+        intrinsic_rise : 4.4;
+        intrinsic_fall : 3.8;
+        rise_resistance : 0.98;
+        fall_resistance : 0.86;
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : negative_unate;
+        intrinsic_rise : 4.6;
+        intrinsic_fall : 4.0;
+        rise_resistance : 1.00;
+        fall_resistance : 0.88;
+      }
+    }
+  }
+
+  cell(AND2_X1) {
+    area : 0.060;
+    pin(A) { direction : input; capacitance : 0.72; }
+    pin(B) { direction : input; capacitance : 0.72; }
+    pin(Y) {
+      direction : output;
+      function : "(A * B)";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        intrinsic_rise : 5.8;
+        intrinsic_fall : 5.5;
+        rise_resistance : 0.92;
+        fall_resistance : 0.88;
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : positive_unate;
+        intrinsic_rise : 6.0;
+        intrinsic_fall : 5.7;
+        rise_resistance : 0.94;
+        fall_resistance : 0.90;
+      }
+    }
+  }
+
+  cell(OR2_X1) {
+    area : 0.060;
+    pin(A) { direction : input; capacitance : 0.75; }
+    pin(B) { direction : input; capacitance : 0.75; }
+    pin(Y) {
+      direction : output;
+      function : "(A + B)";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        intrinsic_rise : 6.2;
+        intrinsic_fall : 5.8;
+        rise_resistance : 0.96;
+        fall_resistance : 0.90;
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : positive_unate;
+        intrinsic_rise : 6.4;
+        intrinsic_fall : 6.0;
+        rise_resistance : 0.98;
+        fall_resistance : 0.92;
+      }
+    }
+  }
+
+  cell(XOR2_X1) {
+    area : 0.090;
+    pin(A) { direction : input; capacitance : 0.95; }
+    pin(B) { direction : input; capacitance : 0.95; }
+    pin(Y) {
+      direction : output;
+      function : "(A ^ B)";
+      timing() {
+        related_pin : "A";
+        timing_sense : non_unate;
+        intrinsic_rise : 8.2;
+        intrinsic_fall : 8.0;
+        rise_resistance : 1.10;
+        fall_resistance : 1.05;
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : non_unate;
+        intrinsic_rise : 8.4;
+        intrinsic_fall : 8.2;
+        rise_resistance : 1.12;
+        fall_resistance : 1.07;
+      }
+    }
+  }
+
+  cell(XNOR2_X1) {
+    area : 0.090;
+    pin(A) { direction : input; capacitance : 0.95; }
+    pin(B) { direction : input; capacitance : 0.95; }
+    pin(Y) {
+      direction : output;
+      function : "(A ^ B)'";
+      timing() {
+        related_pin : "A";
+        timing_sense : non_unate;
+        intrinsic_rise : 8.4;
+        intrinsic_fall : 8.2;
+        rise_resistance : 1.10;
+        fall_resistance : 1.05;
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : non_unate;
+        intrinsic_rise : 8.6;
+        intrinsic_fall : 8.4;
+        rise_resistance : 1.12;
+        fall_resistance : 1.07;
+      }
+    }
+  }
+
+  cell(MUX2_X1) {
+    area : 0.105;
+    pin(A) { direction : input; capacitance : 0.85; }
+    pin(B) { direction : input; capacitance : 0.85; }
+    pin(S) { direction : input; capacitance : 0.90; }
+    pin(Y) {
+      direction : output;
+      function : "((A * S') + (B * S))";
+      timing() {
+        related_pin : "A";
+        timing_sense : positive_unate;
+        intrinsic_rise : 7.5;
+        intrinsic_fall : 7.2;
+        rise_resistance : 1.05;
+        fall_resistance : 1.00;
+      }
+      timing() {
+        related_pin : "B";
+        timing_sense : positive_unate;
+        intrinsic_rise : 7.5;
+        intrinsic_fall : 7.2;
+        rise_resistance : 1.05;
+        fall_resistance : 1.00;
+      }
+      timing() {
+        related_pin : "S";
+        timing_sense : non_unate;
+        intrinsic_rise : 8.1;
+        intrinsic_fall : 7.9;
+        rise_resistance : 1.08;
+        fall_resistance : 1.04;
+      }
+    }
+  }
+
+  cell(DFF_X1) {
+    area : 0.180;
+    ff(IQ, IQN) {
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+    pin(CLK) { direction : input; clock : true; capacitance : 1.10; }
+    pin(D)   { direction : input; capacitance : 0.75; }
+    pin(Q) {
+      direction : output;
+      function : "IQ";
+      timing() {
+        related_pin : "CLK";
+        timing_type : rising_edge;
+        intrinsic_rise : 11.5;
+        intrinsic_fall : 11.0;
+        rise_resistance : 0.95;
+        fall_resistance : 0.90;
+      }
+    }
+  }
+
+  cell(DFFR_X1) {
+    area : 0.210;
+    ff(IQ, IQN) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "!RST_N";
+    }
+    pin(CLK)   { direction : input; clock : true; capacitance : 1.15; }
+    pin(RST_N) { direction : input; capacitance : 0.90; }
+    pin(D)     { direction : input; capacitance : 0.75; }
+    pin(Q) {
+      direction : output;
+      function : "IQ";
+      timing() {
+        related_pin : "CLK";
+        timing_type : rising_edge;
+        intrinsic_rise : 12.2;
+        intrinsic_fall : 11.8;
+        rise_resistance : 0.95;
+        fall_resistance : 0.90;
+      }
+    }
+  }
+}
