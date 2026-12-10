@@ -943,7 +943,122 @@ theorem boolean_mask_involutive (secret mask : Bool) :
   cases secret <;> cases mask <;> rfl
 
 
-/-! ## 10. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 10. High-Level Compiler Pass & Thermodynamic DAG Scheduler Soundness -/
+
+/-- Pure 3-address register-file IR matching `thermo-sim::compiler` basic blocks -/
+inductive IRInstr where
+  | MovConst (rd imm : Nat) : IRInstr
+  | BinOp    (rd rs1 rs2 : Nat) (f : Nat -> Nat -> Nat) : IRInstr
+  | UnOp     (rd rs : Nat) (f : Nat -> Nat) : IRInstr
+
+/-- Destination register written by an IR instruction -/
+def irWrite : IRInstr -> Nat
+  | .MovConst rd _   => rd
+  | .BinOp rd _ _ _  => rd
+  | .UnOp rd _ _     => rd
+
+/-- Predicate stating whether an IR instruction reads register `r` -/
+def irReads (r : Nat) : IRInstr -> Prop
+  | .MovConst _ _    => False
+  | .BinOp _ a b _   => r = a ∨ r = b
+  | .UnOp _ a _      => r = a
+
+/-- Single-instruction operational semantics over register file `rf : Nat -> Nat` -/
+def evalIRInstr (i : IRInstr) (rf : Nat -> Nat) : Nat -> Nat :=
+  match i with
+  | .MovConst rd imm  => fun r => if r = rd then imm else rf r
+  | .BinOp rd a b f   => fun r => if r = rd then f (rf a) (rf b) else rf r
+  | .UnOp rd a f      => fun r => if r = rd then f (rf a) else rf r
+
+/-- Sequential basic-block execution semantics -/
+def execIRBlock : List IRInstr -> (Nat -> Nat) -> (Nat -> Nat)
+  | [], rf      => rf
+  | i :: is, rf => execIRBlock is (evalIRInstr i rf)
+
+/-- Exact RAW, WAR, and WAW independence predicate checked by the Thermodynamic DAG Scheduler -/
+def DisjointFootprint (i1 i2 : IRInstr) : Prop :=
+  irWrite i1 ≠ irWrite i2 ∧
+  ¬ irReads (irWrite i1) i2 ∧
+  ¬ irReads (irWrite i2) i1
+
+/-- Helper: updating register `w` does not affect the computed RHS value of an instruction that does not read `w` -/
+theorem evalIRInstr_indep_rhs (i : IRInstr) (rf : Nat -> Nat) (w val : Nat)
+    (h : ¬ irReads w i) :
+  evalIRInstr i (fun r => if r = w then val else rf r) (irWrite i) = evalIRInstr i rf (irWrite i) := by
+  cases i with
+  | MovConst rd imm => simp [evalIRInstr, irWrite]
+  | BinOp rd a b f =>
+    simp only [irReads, not_or] at h
+    have ha : a ≠ w := Ne.symm h.1
+    have hb : b ≠ w := Ne.symm h.2
+    simp [evalIRInstr, irWrite, ha, hb]
+  | UnOp rd a f =>
+    simp only [irReads] at h
+    have ha : a ≠ w := Ne.symm h
+    simp [evalIRInstr, irWrite, ha]
+
+/-- Helper: reading any register other than `irWrite i` is unchanged by `evalIRInstr i` -/
+theorem evalIRInstr_other (i : IRInstr) (rf : Nat -> Nat) (r : Nat) (hne : r ≠ irWrite i) :
+  evalIRInstr i rf r = rf r := by
+  cases i <;> simp [evalIRInstr, irWrite] at hne ⊢ <;> simp [hne]
+
+/-- Machine-checked DAG Scheduler Commutation Theorem:
+    Any two instructions with disjoint RAW/WAR/WAW footprints commute with 100% identical register semantics! -/
+theorem independent_instr_commute (i1 i2 : IRInstr) (rf : Nat -> Nat)
+    (h : DisjointFootprint i1 i2) :
+  execIRBlock [i1, i2] rf = execIRBlock [i2, i1] rf := by
+  rcases h with ⟨h_waw, h_raw, h_war⟩
+  funext r
+  simp only [execIRBlock]
+  have h1_eq : evalIRInstr i1 rf = fun x => if x = irWrite i1 then evalIRInstr i1 rf (irWrite i1) else rf x := by
+    funext x
+    by_cases hx : x = irWrite i1
+    · subst hx; simp
+    · simp [hx, evalIRInstr_other i1 rf x hx]
+  have h2_eq : evalIRInstr i2 rf = fun x => if x = irWrite i2 then evalIRInstr i2 rf (irWrite i2) else rf x := by
+    funext x
+    by_cases hx : x = irWrite i2
+    · subst hx; simp
+    · simp [hx, evalIRInstr_other i2 rf x hx]
+  by_cases hr2 : r = irWrite i2
+  · subst hr2
+    rw [h1_eq, evalIRInstr_indep_rhs i2 rf (irWrite i1) (evalIRInstr i1 rf (irWrite i1)) h_raw]
+    rw [evalIRInstr_other i1 (evalIRInstr i2 rf) (irWrite i2) (Ne.symm h_waw)]
+  · rw [evalIRInstr_other i2 (evalIRInstr i1 rf) r hr2]
+    by_cases hr1 : r = irWrite i1
+    · subst hr1
+      rw [h2_eq, evalIRInstr_indep_rhs i1 rf (irWrite i2) (evalIRInstr i2 rf (irWrite i2)) h_war]
+    · rw [evalIRInstr_other i1 rf r hr1]
+      rw [evalIRInstr_other i1 (evalIRInstr i2 rf) r hr1]
+      rw [evalIRInstr_other i2 rf r hr2]
+
+/-- Machine-checked Dead-Write Elimination Soundness Theorem:
+    If `i1` writes `rd`, `i2` overwrites `rd`, and `i2` does not read `rd`, then `[i1, i2]` equals `[i2]`! -/
+theorem dead_write_elim_sound (i1 i2 : IRInstr) (rf : Nat -> Nat)
+    (hsame : irWrite i1 = irWrite i2) (hnoread : ¬ irReads (irWrite i1) i2) :
+  execIRBlock [i1, i2] rf = execIRBlock [i2] rf := by
+  funext r
+  simp only [execIRBlock]
+  have h1_eq : evalIRInstr i1 rf = fun x => if x = irWrite i1 then evalIRInstr i1 rf (irWrite i1) else rf x := by
+    funext x
+    by_cases hx : x = irWrite i1
+    · subst hx; simp
+    · simp [hx, evalIRInstr_other i1 rf x hx]
+  by_cases hr : r = irWrite i2
+  · subst hr
+    rw [h1_eq, evalIRInstr_indep_rhs i2 rf (irWrite i1) (evalIRInstr i1 rf (irWrite i1)) hnoread]
+  · rw [evalIRInstr_other i2 (evalIRInstr i1 rf) r hr]
+    rw [evalIRInstr_other i2 rf r hr]
+    have hr1 : r ≠ irWrite i1 := by rw [hsame]; exact hr
+    rw [evalIRInstr_other i1 rf r hr1]
+
+/-- Constant-folding algebraic identities preserved by `.th` compiler optimizer -/
+theorem const_fold_add_zero_sound (x : Nat) : x + 0 = x := Nat.add_zero x
+theorem const_fold_xor_self_sound (x : Nat) : Nat.xor x x = 0 := Nat.xor_self x
+theorem const_fold_xor_zero_sound (x : Nat) : Nat.xor x 0 = x := Nat.xor_zero x
+
+
+/-! ## 11. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -958,5 +1073,6 @@ theorem boolean_mask_involutive (secret mask : Bool) :
 #guard (mesiStep (mesiStep (mesiInit 0) (.C0Wr 42)) .C1Rd).d1 == 42
 #guard (mesiStep (mesiStep (mesiInit 0) (.C0Wr 42)) .C1Rd).s1 == MesiState.S
 #guard wddlWeight (wddlEncode [true, false, true, true, false, false, true, false]) == 8
+#guard Nat.xor 0xCAFE 0xCAFE == 0
 
 end FormalLean

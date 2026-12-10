@@ -1,0 +1,40 @@
+// High-Level ThermoLang (.th) -> Thermodynamic DAG Instruction Scheduler Showcase
+// Four independent 32-bit ARX compute chains: unscheduled code incurs back-to-back RAW pipeline
+// stalls and high instruction-bus Hamming transitions; the Thermodynamic DAG Scheduler interleaves
+// the independent chains (machine-checked by FormalLean.independent_instr_commute) for fewer cycles
+// and lower dynamic switching energy with 100% bit-exact parity!
+program "Parallel ARX Energy Schedule (.th)";
+seed l1[0] = 0x13579BDF;
+seed l1[1] = 0x2468ACE0;
+seed l1[2] = 0xCAFEBABE;
+seed l1[3] = 0xDEADBEEF;
+
+let a = l1[0];
+let b = l1[1];
+let c = l1[2];
+let d = l1[3];
+
+a = a + 7;
+a = rotl32(a, 5);
+a = a ^ 0x3333;
+a = a + 0x1111;
+
+b = b + 9;
+b = rotr32(b, 3);
+b = b ^ 0x5555;
+b = b + 0x2222;
+
+c = c + 11;
+c = rotl32(c, 7);
+c = c ^ 0x7777;
+c = c + 0x3333;
+
+d = d + 13;
+d = rotr32(d, 11);
+d = d ^ 0x9999;
+d = d + 0x4444;
+
+l1[10] = a;
+l1[11] = b;
+l1[12] = c;
+l1[13] = d;

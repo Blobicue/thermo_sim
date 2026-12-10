@@ -10,6 +10,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use thermo_physics::types::units::{Hertz, Seconds};
+use thermo_sim::compiler::compile_and_compare_th;
 use thermo_sim::engine::clock_stepper::{ClockCycleEngine, CycleExecutionTelemetry};
 use thermo_sim::engine::isa::ThermoOpcode;
 use thermo_sim::engine::mesi_bus::{mesi_state_code, run_dual_core_mesi_soc};
@@ -423,6 +424,98 @@ pub fn execute_sidechannel_cpa_json(
         serialize_summary(&cmp.masked),
         spectrum_json.join(","),
         mtd_json.join(",")
+    ))
+}
+
+/// Compile a high-level ThermoLang (`.th`) program, run an honest head-to-head A/B comparison
+/// of Unscheduled vs. Thermodynamic DAG-Scheduled code on `ClockCycleEngine`, and store JSON in
+/// `LAST_RESULT`. Returns `0` on success, `1` on compile or simulation error.
+///
+/// # Safety
+/// `src_ptr` must point to `src_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn compile_and_run_th_json(
+    src_ptr: *const u8,
+    src_len: usize,
+    enable_schedule: i32,
+) -> i32 {
+    let bytes = if src_ptr.is_null() || src_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(src_ptr, src_len) }
+    };
+
+    let Ok(src) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Input bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    match execute_compile_and_run_th_json(src, enable_schedule != 0) {
+        Ok(json) => {
+            store_result(json);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
+/// Pure-Rust high-level `.th` compiler + A/B scheduler comparison returning structured JSON.
+pub fn execute_compile_and_run_th_json(src: &str, enable_schedule: bool) -> Result<String, String> {
+    let cmp = compile_and_compare_th(src).map_err(|e| format!("Compile error: {}", e))?;
+    let active_compiled = if enable_schedule {
+        &cmp.scheduled
+    } else {
+        &cmp.unscheduled
+    };
+    let active_report = if enable_schedule {
+        &cmp.scheduled_report
+    } else {
+        &cmp.unscheduled_report
+    };
+
+    let regs_hex: Vec<String> = cmp
+        .final_registers_u64
+        .iter()
+        .map(|v| format!("\"0x{:016X}\"", v))
+        .collect();
+    let l1_entries: Vec<String> = cmp
+        .final_l1_lines
+        .iter()
+        .map(|(line, val)| format!("{{\"line\":{},\"hex\":\"0x{:08X}\"}}", line, val))
+        .collect();
+
+    Ok(format!(
+        "{{\"ok\":true,\"mode\":\"compiler\",\"program_name\":\"{}\",\"scheduler_enabled\":{},\"assembly_source\":\"{}\",\"bit_exact_parity\":{},\"constant_folds\":{},\"dead_writes_eliminated\":{},\"dag_reorderings\":{},\"l1_spills_used\":{},\"const_pool_entries\":{},\"instruction_count\":{},\"unscheduled_cycles\":{},\"scheduled_cycles\":{},\"cycle_reduction\":{},\"unscheduled_energy_pj\":{:.4},\"scheduled_energy_pj\":{:.4},\"energy_saved_pct\":{:.4},\"unscheduled_bus_hamming\":{},\"scheduled_bus_hamming\":{},\"bus_hamming_reduction\":{},\"min_vdd_volts\":{:.4},\"total_cycles\":{},\"final_registers_hex\":[{}],\"final_l1_lines\":[{}]}}",
+        escape_json_string(&cmp.program_name),
+        enable_schedule,
+        escape_json_string(&active_compiled.assembly_source),
+        cmp.bit_exact_parity,
+        cmp.scheduled.stats.constant_folds,
+        cmp.scheduled.stats.dead_writes_eliminated,
+        cmp.scheduled.stats.dag_reorderings,
+        cmp.scheduled.stats.l1_spills_used,
+        cmp.scheduled.stats.const_pool_entries,
+        active_compiled.stats.instruction_count,
+        cmp.unscheduled_report.total_executed_cycles,
+        cmp.scheduled_report.total_executed_cycles,
+        cmp.cycle_reduction,
+        cmp.unscheduled_report.total_energy_joules * 1e12,
+        cmp.scheduled_report.total_energy_joules * 1e12,
+        cmp.energy_saved_pct,
+        cmp.unscheduled.stats.estimated_bus_hamming_transitions,
+        cmp.scheduled.stats.estimated_bus_hamming_transitions,
+        cmp.bus_hamming_reduction,
+        active_report.min_vdd_supply_volts,
+        active_report.total_executed_cycles,
+        regs_hex.join(","),
+        l1_entries.join(",")
     ))
 }
 
@@ -945,5 +1038,37 @@ mod tests {
         assert!(json.contains("\"ok\":true"));
         assert!(json.contains("\"mode\":\"sidechannel\""));
         assert!(json.contains("\"bytes_recovered\":16"));
+    }
+
+    #[test]
+    fn test_wasm_compile_and_run_th_abi_chacha20() {
+        let src = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/lang/chacha20_quarter_round.th"),
+        )
+        .unwrap();
+        let bytes = src.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = compile_and_run_th_json(ptr, bytes.len(), 1);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"compiler\""));
+        assert!(json.contains("\"bit_exact_parity\":true"));
+        assert!(json.contains("0xEA2A92F4"));
+        assert!(json.contains("0xCB1CF8CE"));
+        assert!(json.contains("0x4581472E"));
+        assert!(json.contains("0x5881C4BB"));
     }
 }

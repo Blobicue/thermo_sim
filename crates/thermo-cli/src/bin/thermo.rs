@@ -27,6 +27,9 @@ fn print_help() {
         "  cluster    Schedule 1–8 `.thermo` workloads on the 8-core 2x4 CCD with thermal migration"
     );
     println!(
+        "  compile    Compile high-level `.th` source to `.thermo` with Thermodynamic DAG scheduling"
+    );
+    println!(
         "  sim        Run cycle-discrete ClockCycleEngine simulation & export CSV/JSON/VCD traces"
     );
     println!(
@@ -79,6 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match subcmd {
         "run" => thermo_cli::commands::run::run(&forwarded),
         "cluster" => thermo_cli::commands::cluster::run(&forwarded),
+        "compile" => thermo_cli::commands::compile::run(&forwarded),
         "sim" => thermo_cli::commands::sim::run(&forwarded),
         "host" => thermo_cli::commands::host::run(&forwarded),
         "calibrate" => {
