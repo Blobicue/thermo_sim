@@ -4,12 +4,15 @@
 //! CMOS NAND2, NOR2, Inverter gates, and D Flip-Flops. Every gate operation is strictly
 //! evaluated relative to a single CPU clock cycle (tau_cycle = 1 / f_clock).
 
+use std::env;
+use std::fs;
 use std::io::Write;
 use thermo_sim::dag::graph::PhysicsDag;
 use thermo_sim::engine::clock_stepper::*;
 use thermo_sim::engine::isa::*;
 use thermo_sim::engine::native_exporter::*;
 use thermo_sim::engine::proof_certificate::*;
+use thermo_sim::trace_export::{export_trace_chrome_json, export_trace_csv, export_trace_vcd};
 use thermo_sim::{Hertz, Volts};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -185,6 +188,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("  {}", line);
     }
     println!("  ... [full assembly exported]\n");
+
+    // Optional cycle-by-cycle trace exports (--trace-csv <path> | --trace-json <path> | --trace-vcd <path>)
+    let args: Vec<String> = env::args().collect();
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--trace-csv" => {
+                if let Some(path) = args.get(i + 1) {
+                    fs::write(path, export_trace_csv(&report))?;
+                    println!("[TRACE_EXPORT] Wrote CSV trace to {}", path);
+                    i += 2;
+                    continue;
+                }
+            }
+            "--trace-json" => {
+                if let Some(path) = args.get(i + 1) {
+                    fs::write(path, export_trace_chrome_json(&report))?;
+                    println!("[TRACE_EXPORT] Wrote Chrome Trace JSON to {}", path);
+                    i += 2;
+                    continue;
+                }
+            }
+            "--trace-vcd" => {
+                if let Some(path) = args.get(i + 1) {
+                    fs::write(path, export_trace_vcd(&report))?;
+                    println!("[TRACE_EXPORT] Wrote VCD waveform trace to {}", path);
+                    i += 2;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
 
     Ok(())
 }

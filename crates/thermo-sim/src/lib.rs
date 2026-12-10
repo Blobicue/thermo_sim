@@ -4,6 +4,7 @@
 
 pub mod engine;
 pub mod json_util;
+pub mod trace_export;
 
 pub use engine::core_module::*;
 pub use engine::hardware_deployer::*;
