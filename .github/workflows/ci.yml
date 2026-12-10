@@ -85,7 +85,21 @@ jobs:
               const st4 = w.run_sidechannel_cpa_json(p4, keyBytes.length, 800, 0.04, 0, 0);
               w.wasm_free(p4, keyBytes.length);
               const r4 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16");
+              // 5. High-Level ThermoLang (.th) Compiler & Thermodynamic DAG Scheduler A/B
+              const thCha = enc.encode(fs.readFileSync("examples/lang/chacha20_quarter_round.th", "utf8"));
+              const p5 = w.wasm_alloc(thCha.length);
+              new Uint8Array(w.memory.buffer, p5, thCha.length).set(thCha);
+              const st5 = w.compile_and_run_th_json(p5, thCha.length, 1);
+              w.wasm_free(p5, thCha.length);
+              const r5 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              const l5 = new Map(r5.final_l1_lines.map(x => [x.line, x.hex]));
+              const thArx = enc.encode(fs.readFileSync("examples/lang/arx_stream_checksum.th", "utf8"));
+              const p6 = w.wasm_alloc(thArx.length);
+              new Uint8Array(w.memory.buffer, p6, thArx.length).set(thArx);
+              const st6 = w.compile_and_run_th_json(p6, thArx.length, 1);
+              w.wasm_free(p6, thArx.length);
+              const r6 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc");
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -94,6 +108,12 @@ jobs:
               }
               if (st4 !== 0 || !r4.ok || r4.unprotected.bytes_recovered !== 16 || r4.wddl.bytes_recovered > 1 || r4.masked.bytes_recovered > 1) {
                 throw new Error("WASM 5nm CPA side-channel check failed");
+              }
+              if (st5 !== 0 || !r5.ok || !r5.bit_exact_parity || l5.get(4) !== "0xEA2A92F4" || l5.get(7) !== "0x5881C4BB") {
+                throw new Error("WASM .th compiler ChaCha20 check failed");
+              }
+              if (st6 !== 0 || !r6.ok || !r6.bit_exact_parity || r6.cycle_reduction <= 0) {
+                throw new Error("WASM .th compiler ARX scheduler check failed");
               }
             });
           '
@@ -109,6 +129,9 @@ jobs:
           cargo run --bin thermo -- run examples/sha256_full_abc.thermo
           cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --thermal-stress 150 --compare
           cargo run --bin thermo -- sidechannel --traces 800 --mode compare
+          cargo run --bin thermo -- compile examples/lang/chacha20_quarter_round.th --compare
+          cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --compare
+          cargo run --bin thermo -- compile examples/lang/parallel_energy_schedule.th --compare
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
           cargo run --bin thermo -- calibrate --json
@@ -229,6 +252,10 @@ jobs:
           echo "=== RTL VCD Toggle-Activity Power Coupling (ChaCha20 & SHA-256) ==="
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --vcd-power
           cargo run --bin thermo -- run examples/sha256_compression_round.thermo --vcd-power
+          echo "=== High-Level .th Compiler -> ThermoCore Verilog RTL Co-Simulation ==="
+          cargo run --bin thermo -- compile examples/lang/chacha20_quarter_round.th --cosim
+          cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --cosim
+          cargo run --bin thermo -- compile examples/lang/parallel_energy_schedule.th --cosim
       - name: Run Rust-driven RTL co-simulation test suites (Foundry + ThermoCore)
         env:
           THERMO_SIM_REQUIRE_VERILOG: "1"
