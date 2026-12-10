@@ -1,7 +1,7 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 > **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, **Hardware MESI Snooping Coherence SoC**, the **5nm AES-128 Side-Channel CPA Attack & WDDL Countermeasure Lab**, and the **High-Level `.th` Compiler + Thermodynamic DAG Scheduler** directly in your browser!
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, **Hardware MESI Snooping Coherence SoC**, the **5nm AES-128 Side-Channel CPA Attack & WDDL Countermeasure Lab**, the **High-Level `.th` Compiler + Thermodynamic DAG Scheduler**, and the **5nm 2D Physical Silicon Layout & BEOL Wire-RC Explorer** directly in your browser!
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -24,6 +24,8 @@ thermo_sim/
 │   │                           # sidechannel (5nm AES-128 Pearson CPA attack + WDDL Dual-Rail & Boolean masking),
 │   │                           # compiler (zero-dep high-level `.th` DSL compiler, linear-scan regalloc w/ L1 spill,
 │   │                           # constant folding, dead-write elim & RAW/WAR/WAW Thermodynamic DAG scheduler),
+│   │                           # physical_layout (5nm 2D placement, Yosys structural gate-netlist parser, Abacus row
+│   │                           # legalization, BEOL M1-M4 Elmore Wire-RC STA, 16x16 2D silicon thermal solver, DEF/SVG),
 │   │                           # vcd_power (zero-dep IEEE 1364 VCD toggle-activity -> thermal coupling),
 │   │                           # ProofCertificate (RFC 2104 HMAC-SHA256, real UTC timestamps),
 │   │                           # host_telemetry (RDTSC/CNTVCT_EL0/QPC/Linux RAPL + OLS CalibrationProfile),
@@ -40,10 +42,10 @@ thermo_sim/
 │   │                           # wddl_rtl (synthesizable WDDL Dual-Rail AES-128 S-Box Shield + 256-vector TB),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
-│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`compile`, `run`, `cluster`, `sidechannel`, `sim`, `host`,
-│   │                           # `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
-│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~529 KB `.wasm`)
-├── web/                        # Zero-install 5-tab browser WASM playground (`index.html` + `examples.js`)
+│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`compile`, `layout`, `run`, `cluster`, `sidechannel`,
+│   │                           # `sim`, `host`, `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
+│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~630 KB `.wasm`)
+├── web/                        # Zero-install 6-tab browser WASM playground (`index.html` + `examples.js`)
 ├── examples/                   # 7 `.thermo` workloads + 3 high-level `.th` compiler examples in `examples/lang/`
 │                               # (ChaCha20 QR, ARX Stream Checksum loop, Parallel ARX Energy Schedule)
 ├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)
@@ -108,6 +110,10 @@ cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chach
 cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --compare
 cargo run --bin thermo -- compile examples/lang/chacha20_quarter_round.th --compare --cosim
 
+# Run 5nm 2D Physical Silicon Placement, BEOL Elmore Wire-RC STA & 16x16 2D Thermal A/B (or pass --netlist <yosys_synth.v>)
+cargo run --bin thermo -- layout --design thermo_core --compare --export-def out.def --export-svg die.svg
+cargo run --bin thermo -- layout --design mesi_soc --compare
+
 # Run 5nm AES-128 Side-Channel CPA 3-Way Comparison (Unprotected 16/16 leaked vs. WDDL Dual-Rail & Boolean Masking 0/16)
 cargo run --bin thermo -- sidechannel --traces 800 --mode compare
 
@@ -162,14 +168,15 @@ All 6 legacy standalone binaries (`thermo_sim`, `run_on_host_cpu`, `thermo_libra
 | --- | --- | --- |
 | Semiconductor physics, Landauer/Boltzmann/oxide/RC/PDN/cooling refusal models (`thermo-physics`) | **Grounded** | 23 physics & component refusal/pass integration tests |
 | Cycle-discrete `ClockCycleEngine` & 8-Core `MultiCoreScheduler` with transient 2×4 CCD + 3D V-Cache RC thermal mesh, thermal-aware thread migration & closed-loop DVFS (`thermo-sim`, `thermo cluster`) | **Grounded** | 38 system/engine tests (incl. concurrent SHA-256 + ChaCha20 bit-exact state transfer across physical core hops, hotspot reduction & DVFS fallback) + 200-program randomized property suite |
-| Zero-dependency WebAssembly engine & 5-tab browser playground (`thermo-wasm`, `web/index.html`, GitHub Pages) | **Grounded (Live in CI & Pages)** | `wasm32-unknown-unknown` clippy (`-D warnings`), 6 native ABI unit tests, Node.js V8 end-to-end execution verification in CI (exact SHA-256, 8-core A/B parity, MESI SoC, 5nm CPA & `.th` compiler), automated GitHub Pages deployment |
+| Zero-dependency WebAssembly engine & 6-tab browser playground (`thermo-wasm`, `web/index.html`, GitHub Pages) | **Grounded (Live in CI & Pages)** | `wasm32-unknown-unknown` clippy (`-D warnings`), 7 native ABI unit tests, Node.js V8 end-to-end execution verification in CI (exact SHA-256, 8-core A/B parity, MESI SoC, 5nm CPA, `.th` compiler & 5nm physical layout), automated GitHub Pages deployment |
+| 5nm 2D Physical Silicon Layout, BEOL Elmore Wire-RC STA & 16×16 Thermal Solver (`thermo-sim::physical_layout`, `thermo layout`) | **Grounded, Yosys-Coupled & Formally Proven** | Hybrid real Yosys 5nm gate-netlist parser + 3 built-in architectural floorplans (`thermo_core`, `mesi_soc`, `wddl_aes`), Wirelength-Only (HPWL) vs. Thermal-Aware A/B placement (`-3.1 K` to `-14.0 K` peak hotspot cooling with honest HPWL & Elmore Wire-RC trade-offs), Abacus row legalization (0 overlaps), DEF 5.8 & SVG export, **Lean 4** proofs (`legalizeRow_pairwise_non_overlapping`, `disjoint_rows_no_overlap`, `hpwl2_triangle_ineq`, `elmore_delay_monotone_wire_len`), real Yosys netlist → layout closure in CI, and live 6th browser tab |
 | High-Level ThermoLang (`.th`) Compiler & Thermodynamic DAG Instruction Scheduler (`thermo-sim::compiler`, `thermo compile`) | **Grounded, Co-Simulated & Formally Proven** | Recursive-descent `.th` parser (`let`, `if`/`while`/`for`, dynamic `l1[expr]`, 32-bit lane ops), constant folding, linear-scan regalloc (`r0..r5` + L1 spill & const pool), peephole dead-write elimination, exact RAW/WAR/WAW Thermodynamic DAG list scheduling (`-43 cycles` / `-1.76%` energy on `arx_stream_checksum.th` with 100% bit-exact parity), **Lean 4** pass soundness (`independent_instr_commute`, `dead_write_elim_sound`, `const_fold_*_sound`), `ThermoCore` Verilog RTL co-simulation in CI, and live browser WASM Compiler tab |
 | CSV, Chrome Trace JSON, IEEE 1364 VCD exporters, `vcd_power` toggle-activity engine & RFC 8259 `json_util` (`thermo-sim`) | **Grounded** | 10 unit tests + 500-string JSON fuzz round-trip + real RTL & post-synthesis 5nm gate-level VCD power coupling + `artifacts/dag/trace_viewer.html` |
 | Host CPU SIMD runner & persistable OLS `CalibrationProfile` (`host_telemetry`, `thermo host` / `thermo calibrate --save`) | **Grounded (Measured)** | Runtime-dispatched AVX-512/AVX2/NEON/scalar, native RDTSC / ARM64 `CNTVCT_EL0` / Windows QPC / Linux RAPL (fail-closed if unprivileged), save/load JSON profile & honest RMSE/residuals |
 | Native JIT memory execution (`hardware_deployer`) | **Fail-Closed Stub** | Returns explicit `Err(ThermoSimError::UnsupportedHardwareOperation)` (never fabricates results) |
 | Clifford+T optimizer, CHL isomorphism, independent JIT/Verilog/Memory verifiers (`thermo-formal`) | **Grounded** | Exhaustive truth-table, 300-circuit unitary & 250-AST CHL randomized property tests |
 | 5nm AES-128 Side-Channel CPA Attack & WDDL/Boolean Masking Lab (`sidechannel`, `wddl_rtl`, `thermo sidechannel`) | **Grounded, Co-Simulated & Formally Proven** | Full 16-byte FIPS 197 CPA recovers `16/16` key bytes on Unprotected 5nm CMOS and collapses to `0/16` under WDDL Dual-Rail & 1st-Order Boolean Masking (honest `1.79×` energy cost); backed by **Lean 4** (`wddl_vec_constant_hamming_weight`, `wddl_key_independence`, `boolean_mask_first_order_unbiased`), **10th exhaustive Yosys SAT proof** (all $2^{17}$ inputs constant `HW = 8`), 256-vector `iverilog` co-sim, 5nm ABC 4.20 GHz timing closure, and live browser WASM lab |
-| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness, Kogge-Stone parallel-prefix associativity, `ThermoCore` WB→ID / WB→EX double-hazard forwarding soundness, Hardware MESI Coherence SWMR & Data Coherence, WDDL Dual-Rail Constant Hamming Weight & 1st-Order Boolean Masking Unbiasedness, and **`.th` Compiler Pass Soundness (`independent_instr_commute`, `dead_write_elim_sound`, `const_fold_*_sound`)** |
+| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness, Kogge-Stone parallel-prefix associativity, `ThermoCore` WB→ID / WB→EX double-hazard forwarding soundness, Hardware MESI Coherence SWMR & Data Coherence, WDDL Dual-Rail Constant Hamming Weight & 1st-Order Boolean Masking Unbiasedness, `.th` Compiler Pass Soundness (`independent_instr_commute`, `dead_write_elim_sound`), and **2D Silicon Legalization, HPWL Lower Bound & Elmore Wire-RC Monotonicity (`legalizeRow_pairwise_non_overlapping`, `hpwl2_triangle_ineq`, `elmore_delay_monotone_wire_len`)** |
 | Verilog-2001 RTL synthesis, Single- & Dual-Core MESI SoC Co-Sim, 9 Yosys SAT Proofs & 5nm ABC Timing Closure (`tactic_morphogenesis`, `thermo_core_rtl`, `thermo_cluster_soc_rtl`, `rtl_cosim`, `yosys_sat`) | **Grounded, Co-Simulated, SAT-Proven & Timing-Closed** | 4 Foundry modules + 256×128 4-stage `thermo_core` + **Dual-Core `thermo_cluster_soc` with `mesi_coherence_ctrl` & Shared L2 SRAM** linted by `iverilog`+`verilator`, A/B co-simulated across all 7 single-core workloads + Dual-Core concurrent SHA-256/ChaCha20 + Shared-Memory MESI spin-lock Producer-Consumer, **9 exhaustive Yosys SAT proofs** (incl. inductive MESI SWMR, Grant Mutex, BusRdX Write-Invalidate & M→S Intervention), strictly timing-closed in 5nm ABC (`<= 238.1 ps` Foundry & `mesi_coherence_ctrl`; `<= 500.0 ps` `thermo_core` & `thermo_cluster_soc`), and post-synthesis 5nm gate-level co-sim with VCD switching power in CI |
 | `hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`, `quantum_vqe`, Tier 5/6 horizons | **Experimental (`--features experimental`)** | Conceptual/analytical models gated off by default |
 
