@@ -1,73 +1,108 @@
-# thermo_sim
+# `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
-First-principles semiconductor, thermal, and discrete cycle-accurate hardware simulator paired with formal verification hooks in Rust and Lean 4.
+`thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
-## Overview
+## Workspace Architecture
 
-`thermo_sim` models computation directly against physical constraints—Landauer bit-erasure floors, Boltzmann sub-threshold swing limits, gate-oxide dielectric breakdown, RC propagation delay, PDN $di/dt$ voltage droop, and liquid-cooling thermal mass—returning hard `ThermoSimError` refusals whenever an operation violates physical bounds.
+The repository is organized as an acyclic 4-crate Cargo workspace with **zero external `crates.io` dependencies** (including a hardened RFC 8259 JSON escaping/parsing helper in `thermo-sim::json_util` with round-trip tests):
 
-## Quickstart
+```
+thermo_sim/
+├── Cargo.toml                  # Virtual Cargo workspace (edition 2024)
+├── crates/
+│   ├── thermo-physics/         # Zero-dep physical units, constants, errors, PDN, cooling,
+│   │                           # transistor/CMOS/SRAM/cache/DRAM/NVMe/GPU/CXL models, PhysicsDag
+│   ├── thermo-sim/             # ISA, ClockCycleEngine (coupled PDN + cooling per cycle),
+│   │                           # ProofCertificate (RFC 2104 HMAC-SHA256, real UTC timestamps),
+│   │                           # ProjectLibraryManager, NativeBinaryExporter,
+│   │                           # trace_export (CSV, Chrome Trace JSON, VCD), json_util
+│   ├── thermo-formal/          # Clifford+T optimizer, CHL isomorphism, CompCert-Thermo,
+│   │                           # TacticMorphogenesis (IEEE 1364-2001 Verilog RTL),
+│   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
+│   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
+│   └── thermo-cli/             # CLI binaries: thermo_sim, run_on_host_cpu, thermo_library,
+│                               # thermo_tree, thermo_foundry, thermo_quantum
+├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)
+├── artifacts/
+│   ├── dag/                    # Epistemic manifest viewer & checked-in snapshot
+│   └── foundry/                # Checked-in synthesizable Verilog-2001 RTL & genesis certs
+├── library/projects/           # Registered hardware projects (001, 002, 004; see docs/)
+├── docs/                       # Roadmap, verification paradigm, work ratio, subagent guide
+├── check.ps1                   # Local verification harness mirroring CI
+└── deploy.ps1                  # End-to-end build, test, simulation & host runner script
+```
 
-### Prerequisites
-- Rust toolchain (Edition 2024, `cargo`, `rustfmt`, `clippy`)
-- Optional: Lean 4 (`elan` / `lean` / `lake`, toolchain pinned in `formal_lean/lean-toolchain`) for machine-checked proof verification
-- Optional: `verilator`, `iverilog`, or `yosys` for RTL syntax/simulation linting
+### Feature Flags
 
-### Build & Test
+- **Default build (`cargo test --workspace`)**: 100% grounded physics, simulation, trace export, formal verification, Lean 4 kernel bridge, and Verilog synthesis.
+- **`experimental` feature (`--all-features` / `--features experimental`)**: Opt-in gate for speculative/conceptual modules in `thermo-formal` (`hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`, `quantum_vqe`) and Tier 5/6 speculative horizon synthesis (`H11`–`H18`) in `TheoremTree`.
+
+## Quick Start
+
+### Build, Lint & Test
 
 ```bash
-cargo test --all-targets
+# Formatting & Clippy (zero warnings enforced)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# Run all tests (default grounded features & experimental features)
+cargo test --workspace
+cargo test --workspace --all-features
+
+# Build Lean 4 formal proofs (requires Lean 4 / Lake)
+cd formal_lean && lake build && cd ..
+
+# Run Lean-required integration tests (fail-closed if lean is missing)
+THERMO_SIM_REQUIRE_LEAN=1 cargo test -p thermo-formal --test formal_and_verifiers --test theorem_tree
 ```
 
-To enforce that Lean 4 kernel proofs run (fail-closed if `lean` is missing):
+On Windows PowerShell, `./check.ps1` runs all local gates (formatting, clippy, Lean 4 build when installed, workspace tests, and external Verilog lint when `verilator`/`iverilog`/`yosys` is available).
+
+### CLI Binaries
 
 ```bash
-THERMO_SIM_REQUIRE_LEAN=1 cargo test --all-targets
+# Cycle-by-cycle simulation with coupled PDN droop, cooling, and optional trace exports
+cargo run --bin thermo_sim -- --trace-csv trace.csv --trace-json trace.json --trace-vcd trace.vcd
+
+# Runtime-dispatched host SIMD kernel benchmark (AVX-512 / AVX2 / NEON / scalar)
+# Reports honest min/p50/p95 host latency, RDTSC cycles (x86_64), bit-exact parity & sim deltas
+cargo run --release --bin run_on_host_cpu
+
+# Browse / inspect / test the Agent Project Library
+cargo run --bin thermo_library -- list
+
+# Inspect Theorem DAG status and frontiers (add `--features experimental` for Tier 5/6)
+cargo run --bin thermo_tree -- status
+
+# Manufacture verified Verilog-2001 RTL + Genesis Proof Certificate
+cargo run --bin thermo_foundry -- build streaming-predictor
+
+# Run Clifford+T optimizer, stratified benchmark campaign, and independent verifiers
+cargo run --bin thermo_quantum -- verify-all
 ```
 
-Run the Lean 4 formal library build:
+### Configuration Environment Variables
 
-```bash
-cd formal_lean && lake build
-```
+- `THERMO_SIM_LEAN_ROOT`: Optional override for the `formal_lean/` directory (defaults to resolving relative to `CARGO_MANIFEST_DIR`).
+- `THERMO_SIM_HMAC_KEY`: Optional HMAC-SHA256 signing key for `ProofCertificate` and Lean verification seals (defaults to a clearly labeled `DEV_FALLBACK` key; never claims production attestation without a configured key).
+- `THERMO_SIM_REQUIRE_LEAN=1`: Makes Lean-gated integration tests fail-closed if `lean` is unavailable on `PATH`.
 
-Run the verification harness on Windows:
+## Honest Verified vs. Experimental Feature Matrix
 
-```powershell
-.\check.ps1
-```
-
-### Binaries
-
-| Binary | Purpose |
-| :--- | :--- |
-| `thermo_sim` | Runs the 512-bit bit-sliced primitive CMOS calculator simulation and prints cycle-by-cycle telemetry |
-| `run_on_host_cpu` | Executes host SIMD/scalar microbenchmark with serialized timing and compares against simulation |
-| `thermo_library` | Lists, views, tests, and registers hardware programs in `library/projects/` |
-| `thermo_tree` | Evaluates and visualizes the capability/theorem DAG (`artifacts/skill_tree_overview.html`) |
-| `thermo_foundry` | Synthesizes Verilog RTL and verification receipts for preset hardware targets |
-| `thermo_quantum` | Runs Clifford+T optimization and small state-vector quantum benchmarks |
-
-## Project Layout
-
-- `src/types/` — Strongly typed physical units (`Volts`, `Seconds`, `Joules`, `Watts`, `Kelvin`, `Hertz`, `Meters`, `Farads`) and `ThermoSimError`
-- `src/physics/` — Physical constants, PDN voltage-droop model, and cooling thermal-mass model
-- `src/components/` — 5nm FinFET transistor, CMOS logic gates & adders, SRAM/L1/L2/L3 caches, DDR5 DRAM, NVMe SSD, GPU tensor core, PCH, NIC/USB, CXL mesh, reversible gates
-- `src/engine/` — ISA, cycle-discrete `ClockCycleEngine`, multi-core model, proof certificates, project library, JIT/autotuner, theorem DAG
-- `src/formal/` — Clifford+T optimizer, CHL reversible lowering, independent JIT/Verilog/memory verifiers, Lean 4 kernel bridge
-- `src/foundry/` — Preset RTL synthesis pipeline
-- `formal_lean/` — Isolated Lean 4 package (`FormalLean.lean`) with zero-`sorry`, zero-`axiom` proofs
-- `tests/` — Integration test suite covering physics, components, simulation engine, theorem DAG, verifiers, and foundry
-- `docs/` — Architecture notes, roadmap, and verification standards (`docs/VERIFICATION_PARADIGM.md`)
-
-## Documentation
-
-- [Verification Paradigm & Gap Taxonomy](docs/VERIFICATION_PARADIGM.md)
-- [Master Architecture Blueprint](docs/MASTER_ROADMAP_AND_BLUEPRINT.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Work Ratio Standard](docs/WORK_RATIO_STANDARD.md)
-- [Subagent Cognition Guide](docs/SUBAGENT_COGNITION_GUIDE.md)
+| Subsystem | Status | Verification Method |
+| --- | --- | --- |
+| Semiconductor physics, Landauer/Boltzmann/oxide/RC/PDN/cooling refusal models (`thermo-physics`) | **Grounded** | 23 physics & component refusal/pass integration tests |
+| Cycle-discrete `ClockCycleEngine` with per-cycle PDN droop & thermal stepping (`thermo-sim`) | **Grounded** | 27 system/engine tests + real cycle traces |
+| CSV, Chrome Trace JSON & IEEE 1364 VCD trace exporters + RFC 8259 `json_util` (`thermo-sim`) | **Grounded** | 6 unit tests + project library round-trip integration test |
+| Host CPU SIMD runner (`run_on_host_cpu`) | **Grounded (Measured)** | Runtime-dispatched AVX-512/AVX2/NEON/scalar, warmup + 1,000 samples, bit-exact parity, honest deltas (no RAPL without OS privileges) |
+| Native JIT memory execution (`hardware_deployer`) | **Fail-Closed Stub** | Returns explicit `Err(ThermoSimError::UnsupportedHardwareOperation)` (never fabricates results) |
+| Clifford+T optimizer, CHL isomorphism, independent JIT/Verilog/Memory verifiers (`thermo-formal`) | **Grounded** | Exhaustive truth-table, stratified campaign & corruption-detection tests |
+| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | 48 canonical theorems (Church/adders, `foldPhases_append`, `lowerToNotAnd_sound`, Artin braid group $B_3$ equivalence & abelianization invariant) + instance-specific `import FormalLean` proof obligations |
+| Verilog-2001 RTL synthesis (`tactic_morphogenesis`, `foundry`, `artifacts/foundry/*.v`) | **Grounded** | Parameterized IEEE 1364-2001 RTL validated by Rust structural linter & CI `iverilog` + `verilator` |
+| `hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`, `quantum_vqe`, Tier 5/6 horizons | **Experimental (`--features experimental`)** | Conceptual/analytical models gated off by default |
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+MIT — see [LICENSE](LICENSE).
