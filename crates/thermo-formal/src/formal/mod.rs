@@ -1,0 +1,30 @@
+//! Formal Verification, Lean 4 / Ladderlang Homomorphisms & Constructive Proof Engines
+//!
+//! Bridges abstract mathematical proposition logic to reversible thermodynamic silicon circuits.
+//! Speculative/conceptual horizon modules (`hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`,
+//! `quantum_vqe`) are gated behind the opt-in `experimental` Cargo feature.
+
+pub mod chl_isomorphism;
+pub mod compcert_thermo;
+#[cfg(feature = "experimental")]
+pub mod hybrid_mesh;
+pub mod multi_qubit_topological;
+#[cfg(feature = "experimental")]
+pub mod photonic_crossbar;
+#[cfg(feature = "experimental")]
+pub mod pqc_ledger;
+pub mod proof_by_simulation;
+#[cfg(feature = "experimental")]
+pub mod quantum_vqe;
+pub mod sc_benchmark_ledger;
+pub mod sc_jit_verifier;
+pub mod sc_lean_bridge;
+pub mod sc_memory_verifier;
+pub mod sc_verilog_verifier;
+pub mod scp_attestation;
+pub mod stream_quantization;
+pub mod t_gate_optimizer;
+pub mod tactic_morphogenesis;
+pub mod topoladder_lang;
+pub mod topological_benchmark;
+pub mod topological_quantum;

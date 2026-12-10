@@ -1,6 +1,19 @@
-[package]
-name = "thermo_sim"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+resolver = "2"
+members = [
+    "crates/thermo-physics",
+    "crates/thermo-sim",
+    "crates/thermo-formal",
+    "crates/thermo-cli",
+]
+default-members = [
+    "crates/thermo-physics",
+    "crates/thermo-sim",
+    "crates/thermo-formal",
+    "crates/thermo-cli",
+]
 
-[dependencies]
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"

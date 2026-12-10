@@ -1,0 +1,9 @@
+[package]
+name = "thermo-sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Thermodynamic ISA, clock-cycle execution engine, proof certificates, and project library for thermo_sim"
+
+[dependencies]
+thermo-physics = { path = "../thermo-physics" }

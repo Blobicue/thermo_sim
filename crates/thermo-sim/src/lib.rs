@@ -1,0 +1,13 @@
+//! `thermo-sim` — Clock-Cycle Execution Engine, ISA, Proof Certificates & Project Library
+//!
+//! Builds on `thermo-physics` with zero external crates.io dependencies.
+
+pub mod engine;
+pub mod json_util;
+pub mod trace_export;
+
+pub use engine::core_module::*;
+pub use engine::hardware_deployer::*;
+pub use engine::multi_core::*;
+pub use engine::project_library::*;
+pub use thermo_physics::*;

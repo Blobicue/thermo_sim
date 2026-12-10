@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master", "refactor/**"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust Workspace (fmt, clippy, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy (default features)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Test workspace (default features)
+        run: cargo test --workspace
+      - name: Test workspace (all features)
+        run: cargo test --workspace --all-features
+      - name: Verify tests do not mutate tracked files
+        run: git diff --exit-code
+
+  lean4:
+    name: Lean 4 Formal Kernel Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install elan & Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build FormalLean package
+        working-directory: formal_lean
+        run: lake build
+      - name: Run Lean-required Rust formal & theorem-tree tests
+        env:
+          THERMO_SIM_REQUIRE_LEAN: "1"
+        run: cargo test -p thermo-formal --test formal_and_verifiers --test theorem_tree
+
+  verilog-lint:
+    name: Verilog RTL Lint (Verilator & Icarus Verilog)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Verilator and Icarus Verilog
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator iverilog
+      - name: Lint foundry Verilog-2001 artifacts
+        run: |
+          set -e
+          for f in artifacts/foundry/*.v; do
+            echo "Linting $f with iverilog (-g2001)..."
+            iverilog -t null -g2001 "$f"
+            echo "Linting $f with verilator (--lint-only)..."
+            verilator --lint-only -Wall -Wno-DECLFILENAME "$f"
+          done
