@@ -133,20 +133,31 @@ impl LeanKernelVerifier {
         self
     }
 
-    /// Check if the Lean 4 toolchain is installed and accessible on PATH
+    /// Check if the Lean 4 toolchain is installed and accessible on PATH.
+    /// Runs from `formal_lean/` when present so `elan` resolves `formal_lean/lean-toolchain`
+    /// even when no global default toolchain is configured (`--default-toolchain none`).
     pub fn check_lean_installed() -> bool {
-        Command::new("lean")
-            .arg("--version")
-            .output()
+        let mut cmd = Command::new("lean");
+        cmd.arg("--version");
+        let root = Self::resolve_formal_lean_root();
+        if root.is_dir() {
+            cmd.current_dir(root);
+        }
+        cmd.output()
             .map(|out| out.status.success())
             .unwrap_or(false)
     }
 
-    /// Check if `lake` is installed and accessible on PATH
+    /// Check if `lake` is installed and accessible on PATH.
+    /// Runs from `formal_lean/` when present so `elan` resolves `formal_lean/lean-toolchain`.
     pub fn check_lake_installed() -> bool {
-        Command::new("lake")
-            .arg("--version")
-            .output()
+        let mut cmd = Command::new("lake");
+        cmd.arg("--version");
+        let root = Self::resolve_formal_lean_root();
+        if root.is_dir() {
+            cmd.current_dir(root);
+        }
+        cmd.output()
             .map(|out| out.status.success())
             .unwrap_or(false)
     }
@@ -322,11 +333,18 @@ impl LeanKernelVerifier {
             ))
         };
 
-        let lean_ver = Command::new("lean")
-            .arg("--version")
+        let mut ver_cmd = Command::new("lean");
+        ver_cmd.arg("--version");
+        if self.formal_lean_root.is_dir() {
+            ver_cmd.current_dir(&self.formal_lean_root);
+        }
+        let lean_ver = ver_cmd
             .output()
+            .ok()
+            .filter(|out| out.status.success())
             .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-            .unwrap_or_else(|_| "Lean 4".to_string());
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Lean 4".to_string());
 
         // Compute real cryptographic HMAC-SHA256 seal over Lean source digest, theorems, version, and outcome
         let code_sha256 = crate::engine::proof_certificate::sha256_digest(lean_code.as_bytes());

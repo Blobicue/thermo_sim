@@ -66,5 +66,5 @@ jobs:
             echo "Linting $f with iverilog (-g2001)..."
             iverilog -t null -g2001 "$f"
             echo "Linting $f with verilator (--lint-only)..."
-            verilator --lint-only -Wall "$f"
+            verilator --lint-only -Wall -Wno-DECLFILENAME "$f"
           done

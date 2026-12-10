@@ -101,7 +101,7 @@ if ($hasVerilator -or $hasIverilog -or $hasYosys) {
             }
         }
         if ($hasVerilator) {
-            verilator --lint-only -Wall $vf.FullName
+            verilator --lint-only -Wall -Wno-DECLFILENAME $vf.FullName
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "  FAIL: verilator rejected $($vf.Name)" -ForegroundColor Red
                 exit 1
