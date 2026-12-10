@@ -41,11 +41,14 @@ fn print_help() {
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
-    println!("  thermo run examples/bit_sliced_alu.thermo --cosim --trace-csv trace.csv");
+    println!(
+        "  thermo run examples/chacha20_quarter_round.thermo --cosim-compare --trace-csv trace.csv"
+    );
+    println!("  thermo run examples/sha256_compression_round.thermo --thermal-stress 120");
     println!(
         "  thermo sim --trace-csv artifacts/dag/sample_trace.csv --trace-json artifacts/dag/sample_trace.json"
     );
-    println!("  thermo calibrate --json");
+    println!("  thermo calibrate --save host_profile.json");
     println!("  thermo foundry build streaming-predictor");
     println!("  thermo tree status");
 }
