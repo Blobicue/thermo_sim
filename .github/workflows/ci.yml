@@ -78,12 +78,22 @@ jobs:
               w.wasm_free(p3, mesiBytes.length);
               const r3 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
               const l100 = r3.coherent_lines.find(x => x.line === 100);
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations);
+              // 4. 5nm AES-128 3-Way Side-Channel CPA (Unprotected vs WDDL vs Boolean Masked)
+              const keyBytes = enc.encode("2b7e151628aed2a6abf7158809cf4f3c");
+              const p4 = w.wasm_alloc(keyBytes.length);
+              new Uint8Array(w.memory.buffer, p4, keyBytes.length).set(keyBytes);
+              const st4 = w.run_sidechannel_cpa_json(p4, keyBytes.length, 800, 0.04, 0, 0);
+              w.wasm_free(p4, keyBytes.length);
+              const r4 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16");
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
               if (st3 !== 0 || !r3.ok || r3.swmr_violations !== 0 || r3.mesi_invalidations < 1 || r3.mesi_interventions < 5 || !l100 || l100.c1_hex !== "0xFD3EF201") {
                 throw new Error("WASM MESI SoC check failed");
+              }
+              if (st4 !== 0 || !r4.ok || r4.unprotected.bytes_recovered !== 16 || r4.wddl.bytes_recovered > 1 || r4.masked.bytes_recovered > 1) {
+                throw new Error("WASM 5nm CPA side-channel check failed");
               }
             });
           '
@@ -98,6 +108,7 @@ jobs:
           cargo run --bin thermo -- run examples/chacha20_full_block.thermo
           cargo run --bin thermo -- run examples/sha256_full_abc.thermo
           cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --thermal-stress 150 --compare
+          cargo run --bin thermo -- sidechannel --traces 800 --mode compare
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
           cargo run --bin thermo -- calibrate --json
@@ -144,17 +155,19 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
             verilator --lint-only -Wall -Wno-DECLFILENAME "$f"
           done
-          echo "Linting Dual-Core MESI SoC (thermo_cluster_soc.v + mesi_coherence_ctrl.v) & SAT miter..."
+          echo "Linting Dual-Core MESI SoC & WDDL Side-Channel SAT miters..."
           iverilog -t null -g2001 -Wall artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/thermo_cluster_soc.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module thermo_cluster_soc artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/thermo_cluster_soc.v
           iverilog -t null -g2001 -Wall artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/thermo_mesi_coherence_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_mesi_coherence_swmr artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/thermo_mesi_coherence_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_wddl_constant_weight artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -184,6 +197,17 @@ jobs:
               exit 1
             fi
           done
+          echo "Co-simulating WDDL AES-128 S-Box Shield across all 256 precharge/eval cycles..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/wddl_aes_sbox_shield.vvp \
+            artifacts/foundry/wddl_aes_sbox_shield.v \
+            artifacts/foundry/tb/wddl_aes_sbox_shield_tb.v
+          wddl_out="$(vvp /tmp/thermo_cosim/wddl_aes_sbox_shield.vvp)"
+          echo "$wddl_out"
+          echo "$wddl_out" | grep -q "WDDL_COSIM_PASS:"
+          if echo "$wddl_out" | grep -q "WDDL_COSIM_FAIL"; then
+            echo "FAIL: WDDL AES S-Box Shield co-simulation failed"
+            exit 1
+          fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
         run: |
           set -e
@@ -276,6 +300,16 @@ jobs:
             sat -prove all_invariants_hold 1 -prove inv_swmr_preserved 1 -prove inv_grant_mutex 1 -prove inv_write_invalidate 1 -prove inv_m_to_s_intervention 1 -verify
           "
           echo "  [PASS] Proven MESI SWMR, Grant Mutex, BusRdX Write-Invalidate & M->S Intervention across ALL states!"
+          echo "=== Yosys Exhaustive 2^17 SAT Proof: WDDL AES-128 S-Box Constant Hamming Weight ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v;
+            prep -top miter_wddl_constant_weight;
+            flatten;
+            memory_map;
+            opt;
+            sat -prove all_invariants_hold 1 -prove inv_precharge_zero 1 -prove inv_eval_constant_hw8 1 -prove inv_eval_complementary 1 -prove inv_key_weight_indep 1 -verify
+          "
+          echo "  [PASS] Proven WDDL AES-128 S-Box constant switching weight = 8 & key non-interference across ALL 2^17 inputs!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -373,6 +407,17 @@ jobs:
             tee -q -o /tmp/yosys_soc_stat.txt stat -liberty $LIB
           " > /tmp/yosys_soc.log 2>&1 || { tail -n 60 /tmp/yosys_soc.log; exit 1; }
           check_timing "thermo_cluster_soc(dual-core)" /tmp/yosys_soc.log /tmp/yosys_soc_stat.txt 500.0
+
+          echo "=== 5nm Static Timing Closure: WDDL AES-128 S-Box Side-Channel Shield (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/wddl_aes_sbox_shield.v;
+            synth -top wddl_aes_sbox_shield;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_wddl_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_wddl.log 2>&1 || { tail -n 60 /tmp/yosys_wddl.log; exit 1; }
+          check_timing "wddl_aes_sbox_shield(FIPS-197)" /tmp/yosys_wddl.log /tmp/yosys_wddl_stat.txt 238.1
 
           echo "=== Post-Synthesis 5nm Gate-Level Netlist Co-Simulation & Gate-Level VCD Power (ChaCha20) ==="
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo \

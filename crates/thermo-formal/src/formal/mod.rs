@@ -31,4 +31,5 @@ pub mod thermo_core_rtl;
 pub mod topoladder_lang;
 pub mod topological_benchmark;
 pub mod topological_quantum;
+pub mod wddl_rtl;
 pub mod yosys_sat;

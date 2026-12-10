@@ -349,3 +349,44 @@ fn test_dual_core_mesi_soc_rtl_artifacts_and_cosim() {
 
     let _ = std::fs::remove_dir_all(&work_dir);
 }
+
+#[test]
+fn test_wddl_aes_sbox_shield_rtl_and_sat_artifacts_are_fresh_and_valid() {
+    use std::path::Path;
+    use thermo_formal::formal::sc_verilog_verifier::IndependentVerilogVerifier;
+    use thermo_formal::formal::wddl_rtl::{
+        emit_wddl_aes_sbox_shield_verilog, emit_wddl_aes_sbox_testbench_verilog,
+        emit_wddl_sidechannel_sat_verilog,
+    };
+
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let rtl_file =
+        std::fs::read_to_string(repo_root.join("artifacts/foundry/wddl_aes_sbox_shield.v"))
+            .expect("read checked-in wddl_aes_sbox_shield.v");
+    let tb_file =
+        std::fs::read_to_string(repo_root.join("artifacts/foundry/tb/wddl_aes_sbox_shield_tb.v"))
+            .expect("read checked-in wddl_aes_sbox_shield_tb.v");
+    let sat_file = std::fs::read_to_string(
+        repo_root.join("artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v"),
+    )
+    .expect("read checked-in thermo_wddl_sidechannel_sat.v");
+
+    assert_eq!(
+        rtl_file.replace("\r\n", "\n"),
+        emit_wddl_aes_sbox_shield_verilog().replace("\r\n", "\n"),
+        "checked-in wddl_aes_sbox_shield.v is stale; run `thermo foundry export-sat`"
+    );
+    assert_eq!(
+        tb_file.replace("\r\n", "\n"),
+        emit_wddl_aes_sbox_testbench_verilog().replace("\r\n", "\n"),
+        "checked-in wddl_aes_sbox_shield_tb.v is stale; run `thermo foundry export-sat`"
+    );
+    assert_eq!(
+        sat_file.replace("\r\n", "\n"),
+        emit_wddl_sidechannel_sat_verilog().replace("\r\n", "\n"),
+        "checked-in thermo_wddl_sidechannel_sat.v is stale; run `thermo foundry export-sat`"
+    );
+
+    assert!(IndependentVerilogVerifier::validate_verilog_rtl(&rtl_file).is_valid);
+    assert!(IndependentVerilogVerifier::validate_verilog_rtl(&sat_file).is_valid);
+}

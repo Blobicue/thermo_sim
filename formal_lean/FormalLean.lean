@@ -875,7 +875,75 @@ theorem mesi_write_read_handoff_exact (st : MesiLineSys) (v : Nat) :
   simp [mesiStep]
 
 
-/-! ## 9. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 9. Side-Channel Countermeasures: WDDL Dual-Rail Constant Weight & Boolean Masking -/
+
+/-- Wave Dynamic Differential Logic (WDDL) dual-rail encoding of a Boolean bit `b` as `(b, !b)` -/
+def wddlBit (b : Bool) : Bool × Bool := (b, !b)
+
+/-- Switching transition weight from precharge `(false, false)` to dual-rail pair `(t, f)` -/
+def wddlBitWeight (p : Bool × Bool) : Nat :=
+  (if p.1 then 1 else 0) + (if p.2 then 1 else 0)
+
+/-- Fundamental WDDL invariant: every valid dual-rail bit causes EXACTLY 1 rising transition -/
+theorem wddl_bit_constant_weight (b : Bool) : wddlBitWeight (wddlBit b) = 1 := by
+  cases b <;> rfl
+
+/-- Encode an arbitrary n-bit bus as a WDDL dual-rail bus -/
+def wddlEncode (xs : List Bool) : List (Bool × Bool) := xs.map wddlBit
+
+/-- Total rising transitions across an entire dual-rail bus after precharge `(0, 0)` -/
+def wddlWeight : List (Bool × Bool) -> Nat
+  | [] => 0
+  | p :: ps => wddlBitWeight p + wddlWeight ps
+
+/-- Machine-checked n-bit constant Hamming weight theorem: WDDL switching count equals bus width `n` -/
+theorem wddl_vec_constant_hamming_weight (xs : List Bool) :
+  wddlWeight (wddlEncode xs) = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [wddlEncode, List.map_cons, wddlWeight, wddl_bit_constant_weight, List.length_cons]
+    change 1 + wddlWeight (wddlEncode bs) = bs.length + 1
+    rw [ih]
+    omega
+
+/-- Side-channel data independence: any two equal-width secret vectors have IDENTICAL WDDL weight -/
+theorem wddl_key_independence (xs ys : List Bool) (h : xs.length = ys.length) :
+  wddlWeight (wddlEncode xs) = wddlWeight (wddlEncode ys) := by
+  rw [wddl_vec_constant_hamming_weight xs, wddl_vec_constant_hamming_weight ys, h]
+
+/-- WDDL complementary logic gates preserving dual-rail complementarity `(t, !t)` -/
+def wddlNot (a : Bool × Bool) : Bool × Bool := (a.2, a.1)
+def wddlAnd (a b : Bool × Bool) : Bool × Bool := (a.1 && b.1, a.2 || b.2)
+def wddlOr  (a b : Bool × Bool) : Bool × Bool := (a.1 || b.1, a.2 && b.2)
+def wddlXor (a b : Bool × Bool) : Bool × Bool :=
+  ((a.1 && b.2) || (a.2 && b.1), (a.1 && b.1) || (a.2 && b.2))
+
+theorem wddl_not_sound (a : Bool) : wddlNot (wddlBit a) = wddlBit (!a) := by
+  cases a <;> rfl
+
+theorem wddl_and_sound (a b : Bool) : wddlAnd (wddlBit a) (wddlBit b) = wddlBit (a && b) := by
+  cases a <;> cases b <;> rfl
+
+theorem wddl_or_sound (a b : Bool) : wddlOr (wddlBit a) (wddlBit b) = wddlBit (a || b) := by
+  cases a <;> cases b <;> rfl
+
+theorem wddl_xor_sound (a b : Bool) : wddlXor (wddlBit a) (wddlBit b) = wddlBit (xor a b) := by
+  cases a <;> cases b <;> rfl
+
+/-- First-order Boolean masking theorem: summing over uniform mask `m ∈ {false, true}` yields
+    exact constant expectation 1/2 (zero 1st-order correlation with `secret`) -/
+theorem boolean_mask_first_order_unbiased (secret : Bool) :
+  (if xor secret false then 1 else 0) + (if xor secret true then 1 else 0) = 1 := by
+  cases secret <;> rfl
+
+/-- Boolean masking unmasks losslessly: `(secret ⊕ mask) ⊕ mask = secret` -/
+theorem boolean_mask_involutive (secret mask : Bool) :
+  xor (xor secret mask) mask = secret := by
+  cases secret <;> cases mask <;> rfl
+
+
+/-! ## 10. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -889,5 +957,6 @@ theorem mesi_write_read_handoff_exact (st : MesiLineSys) (v : Nat) :
 #guard prefixOp (true, false) (prefixOp (false, true) (true, true)) == (true, false)
 #guard (mesiStep (mesiStep (mesiInit 0) (.C0Wr 42)) .C1Rd).d1 == 42
 #guard (mesiStep (mesiStep (mesiInit 0) (.C0Wr 42)) .C1Rd).s1 == MesiState.S
+#guard wddlWeight (wddlEncode [true, false, true, true, false, false, true, false]) == 8
 
 end FormalLean

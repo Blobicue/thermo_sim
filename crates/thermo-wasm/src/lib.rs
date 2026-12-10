@@ -19,6 +19,10 @@ use thermo_sim::engine::multi_core_scheduler::{
 };
 use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
 use thermo_sim::json_util::escape_json_string;
+use thermo_sim::sidechannel::{
+    CountermeasureMode, SideChannelConfig, SideChannelCpaReport, parse_aes128_key_hex,
+    run_three_way_cpa_comparison,
+};
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
 
 /// Delimiter separating multiple `.thermo` task programs in `run_cluster_json` input payloads.
@@ -275,6 +279,150 @@ pub fn execute_mesi_soc_json(payload: &str) -> Result<String, String> {
         c1_regs.join(","),
         lines_json.join(","),
         events_json.join(",")
+    ))
+}
+
+/// Execute a 3-way 5nm AES-128 Side-Channel CPA campaign (Unprotected CMOS vs. WDDL Dual-Rail
+/// vs. 1st-Order Boolean Masking) and store structured JSON in `LAST_RESULT`.
+/// `focus_mode`: `0` = Unprotected, `1` = WDDL Dual-Rail, `2` = 1st-Order Boolean Masked.
+/// Returns `0` on success, `1` on key parse error.
+///
+/// # Safety
+/// `key_ptr` must point to `key_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_sidechannel_cpa_json(
+    key_ptr: *const u8,
+    key_len: usize,
+    num_traces: usize,
+    noise_sigma_pj: f64,
+    target_byte: usize,
+    focus_mode: i32,
+) -> i32 {
+    let bytes = if key_ptr.is_null() || key_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(key_ptr, key_len) }
+    };
+
+    let Ok(key_hex) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Key bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    match execute_sidechannel_cpa_json(key_hex, num_traces, noise_sigma_pj, target_byte, focus_mode)
+    {
+        Ok(json) => {
+            store_result(json);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
+/// Pure-Rust 3-way 5nm AES-128 CPA JSON serializer (shared by WASM ABI and native tests).
+pub fn execute_sidechannel_cpa_json(
+    key_hex: &str,
+    num_traces: usize,
+    noise_sigma_pj: f64,
+    target_byte: usize,
+    focus_mode: i32,
+) -> Result<String, String> {
+    let secret_key = parse_aes128_key_hex(key_hex)?;
+    let cfg = SideChannelConfig {
+        secret_key,
+        num_traces: num_traces.clamp(24, 1600),
+        target_byte: target_byte.min(15),
+        noise_sigma_pj: noise_sigma_pj.clamp(0.0, 2.0),
+        ..SideChannelConfig::default()
+    };
+
+    let cmp = run_three_way_cpa_comparison(&cfg);
+    let focus: &SideChannelCpaReport = match focus_mode {
+        1 => &cmp.wddl,
+        2 => &cmp.masked,
+        _ => &cmp.unprotected,
+    };
+
+    let serialize_summary = |r: &SideChannelCpaReport| -> String {
+        let bytes_arr: Vec<String> = r
+            .all_bytes
+            .iter()
+            .map(|b| {
+                format!(
+                    "{{\"idx\":{},\"true_hex\":\"{:02x}\",\"rec_hex\":\"{:02x}\",\"ok\":{},\"rank\":{},\"true_r\":{:.4},\"max_wrong_r\":{:.4}}}",
+                    b.byte_index,
+                    b.true_key_byte,
+                    b.recovered_byte,
+                    b.recovered_correctly,
+                    b.true_key_rank,
+                    b.true_key_abs_r,
+                    b.max_wrong_abs_r
+                )
+            })
+            .collect();
+        let mtd_str = match r.target_mtd_traces {
+            Some(n) => n.to_string(),
+            None => "null".to_string(),
+        };
+        format!(
+            "{{\"mode\":\"{}\",\"label\":\"{}\",\"bytes_recovered\":{},\"recovered_key_hex\":\"{}\",\"avg_energy_pj\":{:.4},\"avg_vdd_droop_mv\":{:.4},\"target_true_r\":{:.5},\"target_max_wrong_r\":{:.5},\"target_rank\":{},\"target_mtd\":{},\"bytes\":[{}]}}",
+            r.mode.slug(),
+            escape_json_string(r.mode.label()),
+            r.bytes_recovered_correctly,
+            r.recovered_key_hex,
+            r.avg_energy_pj_per_enc,
+            r.avg_vdd_droop_mv,
+            r.target_byte_result.true_key_abs_r,
+            r.target_byte_result.max_wrong_abs_r,
+            r.target_byte_result.true_key_rank,
+            mtd_str,
+            bytes_arr.join(",")
+        )
+    };
+
+    let spectrum_json: Vec<String> = focus
+        .target_hypothesis_abs_r
+        .iter()
+        .map(|v| format!("{:.5}", v))
+        .collect();
+    let mtd_json: Vec<String> = focus
+        .mtd_curve
+        .iter()
+        .map(|p| {
+            format!(
+                "{{\"n\":{},\"true_r\":{:.5},\"wrong_r\":{:.5},\"ok\":{}}}",
+                p.trace_count, p.true_key_abs_r, p.max_wrong_abs_r, p.recovered_correctly
+            )
+        })
+        .collect();
+
+    let focus_slug = match focus.mode {
+        CountermeasureMode::UnprotectedCmos => "unprotected",
+        CountermeasureMode::WddlDualRail => "wddl",
+        CountermeasureMode::BooleanMasked => "masked",
+    };
+
+    Ok(format!(
+        "{{\"ok\":true,\"mode\":\"sidechannel\",\"num_traces\":{},\"target_byte\":{},\"target_true_byte_hex\":\"{:02x}\",\"true_key_hex\":\"{}\",\"focus_mode\":\"{}\",\"wddl_energy_overhead_ratio\":{:.4},\"masked_energy_overhead_ratio\":{:.4},\"unprotected\":{},\"wddl\":{},\"masked\":{},\"focus_spectrum\":[{}],\"focus_mtd\":[{}]}}",
+        cfg.num_traces,
+        cfg.target_byte,
+        cfg.secret_key[cfg.target_byte],
+        cmp.unprotected.true_key_hex,
+        focus_slug,
+        cmp.wddl_energy_overhead_ratio,
+        cmp.masked_energy_overhead_ratio,
+        serialize_summary(&cmp.unprotected),
+        serialize_summary(&cmp.wddl),
+        serialize_summary(&cmp.masked),
+        spectrum_json.join(","),
+        mtd_json.join(",")
     ))
 }
 
@@ -773,5 +921,29 @@ mod tests {
         assert!(json.contains("\"mode\":\"mesi_soc\""));
         assert!(json.contains("\"swmr_violations\":0"));
         assert!(json.contains("0xFD3EF201"));
+    }
+
+    #[test]
+    fn test_wasm_sidechannel_cpa_abi_three_way() {
+        let key_hex = "2b7e151628aed2a6abf7158809cf4f3c";
+        let bytes = key_hex.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_sidechannel_cpa_json(ptr, bytes.len(), 800, 0.04, 0, 0);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"sidechannel\""));
+        assert!(json.contains("\"bytes_recovered\":16"));
     }
 }

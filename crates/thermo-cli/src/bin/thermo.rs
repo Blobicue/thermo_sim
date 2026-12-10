@@ -44,6 +44,9 @@ fn print_help() {
     println!(
         "  vcd-power  Analyze IEEE 1364 VCD toggle activity & couple 5nm switching power into thermal mesh"
     );
+    println!(
+        "  sidechannel Run 5nm AES-128 CPA power-attack & WDDL/Boolean-masking countermeasure lab"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -90,6 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "foundry" => thermo_cli::commands::foundry::run(&forwarded),
         "quantum" => thermo_cli::commands::quantum::run(&forwarded),
         "vcd-power" => thermo_cli::commands::vcd_power::run(&forwarded),
+        "sidechannel" => thermo_cli::commands::sidechannel::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

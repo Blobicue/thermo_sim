@@ -1,7 +1,7 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 > **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, and live **Hardware MESI Snooping Coherence SoC** directly in your browser!
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, **Hardware MESI Snooping Coherence SoC**, and the **5nm AES-128 Side-Channel CPA Attack & WDDL Countermeasure Lab** directly in your browser!
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -20,6 +20,8 @@ thermo_sim/
 │   │                           # `.thermo` asm, ClockCycleEngine (coupled PDN + 2x4 CCD thermal + DVFS),
 │   │                           # MultiCoreScheduler (8-core 2x4 CCD concurrent scheduler w/ thermal-aware
 │   │                           # thread migration, 16-cycle L3/IF state transfer & MESI invalidation),
+│   │                           # mesi_bus (hardware-faithful dual-core MESI snooping simulator),
+│   │                           # sidechannel (5nm AES-128 Pearson CPA attack + WDDL Dual-Rail & Boolean masking),
 │   │                           # vcd_power (zero-dep IEEE 1364 VCD toggle-activity -> thermal coupling),
 │   │                           # ProofCertificate (RFC 2104 HMAC-SHA256, real UTC timestamps),
 │   │                           # host_telemetry (RDTSC/CNTVCT_EL0/QPC/Linux RAPL + OLS CalibrationProfile),
@@ -32,10 +34,11 @@ thermo_sim/
 │   │                           # thermo_cluster_soc_rtl (Dual-Core Coherent SoC + Hardware MESI Snooping
 │   │                           # Coherence Controller + Shared L2 SRAM + inductive SAT SWMR miter),
 │   │                           # rtl_cosim (self-checking *_tb.v + Yosys cell/DFF cross-check),
-│   │                           # yosys_sat (9 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR),
+│   │                           # yosys_sat (10 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR + WDDL HW=8),
+│   │                           # wddl_rtl (synthesizable WDDL Dual-Rail AES-128 S-Box Shield + 256-vector TB),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
-│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`run`, `cluster`, `sim`, `host`,
+│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`run`, `cluster`, `sidechannel`, `sim`, `host`,
 │   │                           # `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
 │   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~395 KB `.wasm`)
 ├── web/                        # Zero-install browser WASM playground (`index.html` + `examples.js`)
@@ -99,6 +102,9 @@ cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chach
 cargo run --bin thermo -- cluster --cosim-mesi-demo --cosim-vcd-power
 cargo run --bin thermo -- cluster examples/sha256_full_abc.thermo examples/chacha20_full_block.thermo --cosim
 
+# Run 5nm AES-128 Side-Channel CPA 3-Way Comparison (Unprotected 16/16 leaked vs. WDDL Dual-Rail & Boolean Masking 0/16)
+cargo run --bin thermo -- sidechannel --traces 800 --mode compare
+
 # Build the 100% zero-dependency WebAssembly playground module (`target/wasm32-unknown-unknown/release/thermo_wasm.wasm`)
 rustup target add wasm32-unknown-unknown
 cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
@@ -155,7 +161,8 @@ All 6 legacy standalone binaries (`thermo_sim`, `run_on_host_cpu`, `thermo_libra
 | Host CPU SIMD runner & persistable OLS `CalibrationProfile` (`host_telemetry`, `thermo host` / `thermo calibrate --save`) | **Grounded (Measured)** | Runtime-dispatched AVX-512/AVX2/NEON/scalar, native RDTSC / ARM64 `CNTVCT_EL0` / Windows QPC / Linux RAPL (fail-closed if unprivileged), save/load JSON profile & honest RMSE/residuals |
 | Native JIT memory execution (`hardware_deployer`) | **Fail-Closed Stub** | Returns explicit `Err(ThermoSimError::UnsupportedHardwareOperation)` (never fabricates results) |
 | Clifford+T optimizer, CHL isomorphism, independent JIT/Verilog/Memory verifiers (`thermo-formal`) | **Grounded** | Exhaustive truth-table, 300-circuit unitary & 250-AST CHL randomized property tests |
-| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness, Kogge-Stone parallel-prefix associativity, `ThermoCore` WB→ID / WB→EX double-hazard forwarding soundness, and **Hardware MESI Coherence SWMR, Data Coherence, Multi-Step Trace Safety & M→S Producer-Consumer Handoff** |
+| 5nm AES-128 Side-Channel CPA Attack & WDDL/Boolean Masking Lab (`sidechannel`, `wddl_rtl`, `thermo sidechannel`) | **Grounded, Co-Simulated & Formally Proven** | Full 16-byte FIPS 197 CPA recovers `16/16` key bytes on Unprotected 5nm CMOS and collapses to `0/16` under WDDL Dual-Rail & 1st-Order Boolean Masking (honest `1.79×` energy cost); backed by **Lean 4** (`wddl_vec_constant_hamming_weight`, `wddl_key_independence`, `boolean_mask_first_order_unbiased`), **10th exhaustive Yosys SAT proof** (all $2^{17}$ inputs constant `HW = 8`), 256-vector `iverilog` co-sim, 5nm ABC 4.20 GHz timing closure, and live browser WASM lab |
+| Lean 4 formal proofs (`formal_lean/FormalLean.lean` + `sc_lean_bridge`) | **Machine-Checked (Lean 4.33.0)** | Canonical theorems covering Church/adders, Clifford+T `foldPhases`, CHL `lowerToNotAnd_sound`, Artin braid group $B_3$ writhe invariant, full Toffoli/Fredkin/Feynman bijectivity, `CompCert-Thermo` uncomputation & peephole soundness, Kogge-Stone parallel-prefix associativity, `ThermoCore` WB→ID / WB→EX double-hazard forwarding soundness, Hardware MESI Coherence SWMR & Data Coherence, and **WDDL Dual-Rail Constant Hamming Weight & 1st-Order Boolean Masking Unbiasedness** |
 | Verilog-2001 RTL synthesis, Single- & Dual-Core MESI SoC Co-Sim, 9 Yosys SAT Proofs & 5nm ABC Timing Closure (`tactic_morphogenesis`, `thermo_core_rtl`, `thermo_cluster_soc_rtl`, `rtl_cosim`, `yosys_sat`) | **Grounded, Co-Simulated, SAT-Proven & Timing-Closed** | 4 Foundry modules + 256×128 4-stage `thermo_core` + **Dual-Core `thermo_cluster_soc` with `mesi_coherence_ctrl` & Shared L2 SRAM** linted by `iverilog`+`verilator`, A/B co-simulated across all 7 single-core workloads + Dual-Core concurrent SHA-256/ChaCha20 + Shared-Memory MESI spin-lock Producer-Consumer, **9 exhaustive Yosys SAT proofs** (incl. inductive MESI SWMR, Grant Mutex, BusRdX Write-Invalidate & M→S Intervention), strictly timing-closed in 5nm ABC (`<= 238.1 ps` Foundry & `mesi_coherence_ctrl`; `<= 500.0 ps` `thermo_core` & `thermo_cluster_soc`), and post-synthesis 5nm gate-level co-sim with VCD switching power in CI |
 | `hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`, `quantum_vqe`, Tier 5/6 horizons | **Experimental (`--features experimental`)** | Conceptual/analytical models gated off by default |
 
