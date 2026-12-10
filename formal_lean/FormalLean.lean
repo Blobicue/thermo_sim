@@ -1058,7 +1058,119 @@ theorem const_fold_xor_self_sound (x : Nat) : Nat.xor x x = 0 := Nat.xor_self x
 theorem const_fold_xor_zero_sound (x : Nat) : Nat.xor x 0 = x := Nat.xor_zero x
 
 
-/-! ## 11. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 11. 2D Physical Silicon Placement, Row Legalization, HPWL & Elmore Wire-RC Soundness -/
+
+/-- Axis-aligned 2D standard-cell rectangle in integer nanometers `(x, y, w, h)` -/
+structure PlacedRect where
+  x : Nat
+  y : Nat
+  w : Nat
+  h : Nat
+deriving DecidableEq, Repr
+
+/-- Geometric non-overlap predicate between two placed cells on a 2D silicon die -/
+def NoOverlap (a b : PlacedRect) : Prop :=
+  a.x + a.w ≤ b.x ∨ b.x + b.w ≤ a.x ∨ a.y + a.h ≤ b.y ∨ b.y + b.h ≤ a.y
+
+/-- Two cells placed on distinct standard-cell rows of height `rowH` NEVER overlap -/
+theorem disjoint_rows_no_overlap (x1 x2 w1 w2 row1 row2 rowH : Nat) (hne : row1 ≠ row2) :
+  NoOverlap
+    { x := x1, y := row1 * rowH, w := w1, h := rowH }
+    { x := x2, y := row2 * rowH, w := w2, h := rowH } := by
+  unfold NoOverlap
+  rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
+  · right; right; left
+    have hstep : row1 + 1 ≤ row2 := hlt
+    have hmul : (row1 + 1) * rowH ≤ row2 * rowH := Nat.mul_le_mul_right rowH hstep
+    simpa [Nat.add_mul] using hmul
+  · right; right; right
+    have hstep : row2 + 1 ≤ row1 := hgt
+    have hmul : (row2 + 1) * rowH ≤ row1 * rowH := Nat.mul_le_mul_right rowH hstep
+    simpa [Nat.add_mul] using hmul
+
+/-- Two cells packed sequentially along the same standard-cell row never overlap -/
+theorem same_row_cursor_no_overlap (a b : PlacedRect) (hpack : a.x + a.w ≤ b.x) :
+  NoOverlap a b := Or.inl hpack
+
+/-- Deterministic left-to-right Abacus-style row legalization returning `(x, w)` placements -/
+def legalizeRow (cursor : Nat) : List Nat -> List (Nat × Nat)
+  | [] => []
+  | w :: ws => (cursor, w) :: legalizeRow (cursor + w) ws
+
+/-- Every cell emitted by `legalizeRow cursor ws` starts at or to the right of `cursor` -/
+theorem legalizeRow_starts_ge (cursor : Nat) (ws : List Nat) (p : Nat × Nat)
+    (hmem : p ∈ legalizeRow cursor ws) : cursor ≤ p.1 := by
+  induction ws generalizing cursor with
+  | nil => simp [legalizeRow] at hmem
+  | cons w rest ih =>
+    simp only [legalizeRow, List.mem_cons] at hmem
+    rcases hmem with rfl | hrest
+    · exact Nat.le_refl cursor
+    · have hge := ih (cursor + w) hrest
+      omega
+
+/-- Machine-checked Legalization Non-Overlap Theorem:
+    Every pair of cells packed by `legalizeRow` satisfies strict horizontal non-overlap `a.1 + a.2 ≤ b.1` -/
+theorem legalizeRow_pairwise_non_overlapping (cursor : Nat) (ws : List Nat) :
+  List.Pairwise (fun a b => a.1 + a.2 ≤ b.1) (legalizeRow cursor ws) := by
+  induction ws generalizing cursor with
+  | nil => exact List.Pairwise.nil
+  | cons w rest ih =>
+    simp only [legalizeRow]
+    apply List.Pairwise.cons
+    · intro b hb
+      exact legalizeRow_starts_ge (cursor + w) rest b hb
+    · exact ih (cursor + w)
+
+/-- Exact natural-number Manhattan distance `|a - b|` -/
+def absDiff (a b : Nat) : Nat := (a - b) + (b - a)
+
+/-- Two-pin Half-Perimeter Wirelength (HPWL) in 2D Manhattan geometry -/
+def hpwl2 (x1 y1 x2 y2 : Nat) : Nat := absDiff x1 x2 + absDiff y1 y2
+
+theorem absDiff_symm (a b : Nat) : absDiff a b = absDiff b a := by
+  unfold absDiff; omega
+
+theorem absDiff_translation_invariant (a b d : Nat) : absDiff (a + d) (b + d) = absDiff a b := by
+  unfold absDiff; omega
+
+theorem absDiff_triangle (a b c : Nat) : absDiff a c ≤ absDiff a b + absDiff b c := by
+  unfold absDiff; omega
+
+theorem hpwl2_symm (x1 y1 x2 y2 : Nat) : hpwl2 x1 y1 x2 y2 = hpwl2 x2 y2 x1 y1 := by
+  unfold hpwl2
+  rw [absDiff_symm x1 x2, absDiff_symm y1 y2]
+
+theorem hpwl2_translation_invariant (x1 y1 x2 y2 dx dy : Nat) :
+  hpwl2 (x1 + dx) (y1 + dy) (x2 + dx) (y2 + dy) = hpwl2 x1 y1 x2 y2 := by
+  unfold hpwl2
+  rw [absDiff_translation_invariant x1 x2 dx, absDiff_translation_invariant y1 y2 dy]
+
+/-- Manhattan HPWL Lower-Bound / Triangle Inequality:
+    Any routed path via intermediate Steiner/via point `(x2, y2)` is at least the direct HPWL! -/
+theorem hpwl2_triangle_ineq (x1 y1 x2 y2 x3 y3 : Nat) :
+  hpwl2 x1 y1 x3 y3 ≤ hpwl2 x1 y1 x2 y2 + hpwl2 x2 y2 x3 y3 := by
+  unfold hpwl2
+  have hx := absDiff_triangle x1 x2 x3
+  have hy := absDiff_triangle y1 y2 y3
+  omega
+
+/-- Exact integer-scaled Elmore RC wire delay `2 * R_wire * (0.5 * C_wire + C_load) = r*L*(c*L + 2*C_load)` -/
+def elmoreDelayScaled (rPerUm cPerUm cLoad len : Nat) : Nat :=
+  rPerUm * len * (cPerUm * len + 2 * cLoad)
+
+/-- Machine-checked Elmore RC Monotonicity Theorem:
+    Reducing physical Manhattan wirelength `len1 ≤ len2` monotonically reduces BEOL Elmore RC delay! -/
+theorem elmore_delay_monotone_wire_len (rPerUm cPerUm cLoad len1 len2 : Nat) (hle : len1 ≤ len2) :
+  elmoreDelayScaled rPerUm cPerUm cLoad len1 ≤ elmoreDelayScaled rPerUm cPerUm cLoad len2 := by
+  unfold elmoreDelayScaled
+  have h1 : rPerUm * len1 ≤ rPerUm * len2 := Nat.mul_le_mul_left rPerUm hle
+  have h2 : cPerUm * len1 + 2 * cLoad ≤ cPerUm * len2 + 2 * cLoad :=
+    Nat.add_le_add_right (Nat.mul_le_mul_left cPerUm hle) (2 * cLoad)
+  exact Nat.mul_le_mul h1 h2
+
+
+/-! ## 12. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -1074,5 +1186,8 @@ theorem const_fold_xor_zero_sound (x : Nat) : Nat.xor x 0 = x := Nat.xor_zero x
 #guard (mesiStep (mesiStep (mesiInit 0) (.C0Wr 42)) .C1Rd).s1 == MesiState.S
 #guard wddlWeight (wddlEncode [true, false, true, true, false, false, true, false]) == 8
 #guard Nat.xor 0xCAFE 0xCAFE == 0
+#guard legalizeRow 0 [180, 240, 120] == [(0, 180), (180, 240), (420, 120)]
+#guard hpwl2 10 20 35 5 == 40
+#guard elmoreDelayScaled 80 18 70 10 ≤ elmoreDelayScaled 80 18 70 25
 
 end FormalLean
