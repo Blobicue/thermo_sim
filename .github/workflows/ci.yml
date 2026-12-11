@@ -129,7 +129,10 @@ jobs:
               const st10 = w.run_ml_kem_pqc_json(p10, pqcMsgBytes.length, 256);
               w.wasm_free(p10, pqcMsgBytes.length);
               const r10 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32");
+              // 10. 5nm Weight-Stationary Systolic AI Tensor Core & Tiled Attention Lab
+              const st11 = w.run_systolic_ai_json(0, 8, 32, 256);
+              const r11 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x");
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -157,6 +160,9 @@ jobs:
               if (st10 !== 0 || !r10.ok || !r10.ntt.bit_exact || r10.ntt.matching !== 256 || !r10.kem.exact || !r10.timing_variance_eliminated || r10.ct_barrett.stddev_cyc !== 0) {
                 throw new Error("WASM FIPS 203 ML-KEM PQC / KyberSlash check failed");
               }
+              if (st11 !== 0 || !r11.ok || !r11.verification.gemm_bit_exact || !r11.verification.attention_bit_exact || r11.dram_reduction_factor < 2.0 || r11.wavefront_frames.length < 10) {
+                throw new Error("WASM 5nm Systolic AI / Tiled Attention check failed");
+              }
             });
           '
       - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
@@ -180,6 +186,8 @@ jobs:
           cargo run --bin thermo -- spectre --mode compare
           cargo run --bin thermo -- dfa --mode compare
           cargo run --bin thermo -- pqc --mode compare
+          cargo run --bin thermo -- systolic --workload compare
+          cargo run --bin thermo -- systolic --workload attention
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
@@ -227,7 +235,7 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/systolic_mac_pe.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
@@ -248,6 +256,8 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_icg_glitch_free artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/thermo_clk_gate_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/sat/thermo_kyber_ntt_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_kyber_butterfly_ct artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/sat/thermo_kyber_ntt_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_systolic_mac_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_systolic_mac_pe artifacts/foundry/sat/thermo_systolic_mac_sat.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -330,6 +340,17 @@ jobs:
           echo "$kyber_out" | grep -q "KYBER_NTT_COSIM_PASS:"
           if echo "$kyber_out" | grep -q "KYBER_NTT_COSIM_FAIL"; then
             echo "FAIL: Kyber NTT Butterfly co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating 5nm Systolic Saturating MAC PE across 1024 signed INT8xINT8->INT32 vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/systolic_mac_pe.vvp \
+            artifacts/foundry/systolic_mac_pe.v \
+            artifacts/foundry/tb/systolic_mac_pe_tb.v
+          sys_out="$(vvp /tmp/thermo_cosim/systolic_mac_pe.vvp)"
+          echo "$sys_out"
+          echo "$sys_out" | grep -q "SYSTOLIC_MAC_COSIM_PASS:"
+          if echo "$sys_out" | grep -q "SYSTOLIC_MAC_COSIM_FAIL"; then
+            echo "FAIL: 5nm Systolic MAC PE co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -470,6 +491,15 @@ jobs:
             sat -prove all_invariants_hold 1 -prove inv_range_safe 1 -prove inv_butterfly_sum_2a 1 -prove inv_butterfly_diff_2t 1 -prove inv_barrett14_exact 1 -verify
           "
           echo "  [PASS] Proven Kyber butterfly range safety, sum/diff conservation (u+v=2a, u-v=2t) & exact 14-bit Barrett across ALL inputs!"
+          echo "=== 15th Exhaustive Yosys SAT Proof: 5nm Systolic INT8xINT8->INT32 Saturating MAC (2^48 states) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/sat/thermo_systolic_mac_sat.v;
+            prep -top miter_systolic_mac_pe;
+            flatten;
+            opt;
+            sat -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven exact INT32 saturation, zero silent wraparound overflow & zero-weight pass-through across ALL 2^48 states!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -624,6 +654,17 @@ jobs:
             tee -q -o /tmp/yosys_kyber_stat.txt stat -liberty $LIB
           " > /tmp/yosys_kyber.log 2>&1 || { tail -n 60 /tmp/yosys_kyber.log; exit 1; }
           check_timing "kyber_ntt_butterfly(FIPS203-CT)" /tmp/yosys_kyber.log /tmp/yosys_kyber_stat.txt 238.1
+
+          echo "=== 5nm Static Timing Closure: 5nm Systolic AI Saturating MAC PE (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/systolic_mac_pe.v;
+            synth -top systolic_mac_pe;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_systolic_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_systolic.log 2>&1 || { tail -n 60 /tmp/yosys_systolic.log; exit 1; }
+          check_timing "systolic_mac_pe(INT8xINT8->INT32)" /tmp/yosys_systolic.log /tmp/yosys_systolic_stat.txt 238.1
 
           echo "=== Real Yosys 5nm Gate Netlists -> 2D Placement, M1-M4 Routing & Binary GDSII v6.0 Tapeout ==="
           cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg --export-gds /tmp/wddl_5nm.gds

@@ -62,6 +62,9 @@ fn print_help() {
     println!(
         "  pqc        Run FIPS 203 ML-KEM (Kyber) NTT accelerator & KyberSlash timing side-channel lab"
     );
+    println!(
+        "  systolic   Run 5nm Weight-Stationary Systolic AI Tensor Core, Tiled Attention & Roofline A/B"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -114,6 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "spectre" => thermo_cli::commands::spectre::run(&forwarded),
         "dfa" => thermo_cli::commands::dfa::run(&forwarded),
         "pqc" => thermo_cli::commands::pqc::run(&forwarded),
+        "systolic" => thermo_cli::commands::systolic::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

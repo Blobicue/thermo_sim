@@ -34,6 +34,7 @@ use thermo_sim::sidechannel::{
     run_three_way_cpa_comparison,
 };
 use thermo_sim::speculative_ooo::{SpectreConfig, SpectreModeReport, run_spectre_v1_three_way};
+use thermo_sim::systolic_array::{SystolicConfig, SystolicWorkload, run_systolic_simulation};
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
 
 /// Delimiter separating multiple `.thermo` task programs in `run_cluster_json` input payloads.
@@ -1136,6 +1137,51 @@ pub unsafe extern "C" fn run_ml_kem_pqc_json(
     0
 }
 
+/// Run the 5nm Weight-Stationary Systolic AI / Tensor Core & Tiled Transformer Attention lab
+/// and store structured JSON in `LAST_RESULT`.
+/// `workload_code`: `0` = Compare GEMM (SRAM vs DRAM), `1` = GEMM only, `2` = Tiled Attention (`Q*K^T*V`).
+/// Returns `0` on success.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_systolic_ai_json(
+    workload_code: i32,
+    array_dim: usize,
+    matrix_dim: usize,
+    sram_kb: usize,
+) -> i32 {
+    store_result(execute_systolic_ai_json(
+        workload_code,
+        array_dim,
+        matrix_dim,
+        sram_kb,
+    ));
+    0
+}
+
+/// Pure-Rust 5nm Systolic AI & Tiled Attention JSON serializer (shared by WASM ABI & tests).
+pub fn execute_systolic_ai_json(
+    workload_code: i32,
+    array_dim: usize,
+    matrix_dim: usize,
+    sram_kb: usize,
+) -> String {
+    let workload = match workload_code {
+        1 => SystolicWorkload::Gemm,
+        2 => SystolicWorkload::TiledAttention,
+        _ => SystolicWorkload::CompareGemm,
+    };
+    let cfg = SystolicConfig {
+        workload,
+        array_dim,
+        matrix_dim,
+        sram_kb,
+        ..SystolicConfig::default()
+    };
+    let report = run_systolic_simulation(&cfg);
+    let inner = report.to_json();
+    let trimmed = inner.strip_prefix('{').unwrap_or(&inner);
+    format!("{{\"ok\":true,\"mode\":\"systolic\",{}", trimmed)
+}
+
 /// Pure-Rust FIPS 203 ML-KEM-512 PQC & KyberSlash A/B JSON serializer.
 pub fn execute_ml_kem_pqc_json(msg: &str, samples: usize) -> String {
     let rep = run_ml_kem_pqc_campaign(msg, samples);
@@ -1863,5 +1909,22 @@ mod tests {
         assert!(json.contains("\"bit_exact\":true"));
         assert!(json.contains("\"bytes_matched\":32"));
         assert!(json.contains("\"timing_variance_eliminated\":true"));
+    }
+
+    #[test]
+    fn test_wasm_systolic_ai_abi() {
+        let status = run_systolic_ai_json(0, 8, 32, 256);
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"systolic\""));
+        assert!(json.contains("\"gemm_bit_exact\":true"));
+        assert!(json.contains("\"attention_bit_exact\":true"));
+        assert!(json.contains("\"wavefront_frames\":["));
     }
 }

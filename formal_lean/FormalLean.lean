@@ -1461,7 +1461,104 @@ theorem kyber_ct_barrett_zero_timing_leak (s1 s2 c1 c2 : Nat) :
   kyberCtButterflyCycles s1 c1 = kyberCtButterflyCycles s2 c2 := rfl
 
 
-/-! ## 17. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 17. 5nm Systolic AI Tensor Core: Saturating INT8xINT8->INT32 MAC, Wavefront Dot-Product & SRAM Tiling -/
+
+/-- Signed 32-bit saturating accumulator bounds matching `systolic_mac_pe.v` -/
+def INT32_MIN : Int := -2147483648
+def INT32_MAX : Int := 2147483647
+
+/-- Exact saturating INT32 clamp preventing silent two's-complement wraparound overflow -/
+def satInt32 (x : Int) : Int :=
+  if x > INT32_MAX then INT32_MAX
+  else if x < INT32_MIN then INT32_MIN
+  else x
+
+/-- Single Weight-Stationary Systolic PE saturating MAC step: `satInt32(psum + a * w)` -/
+def systolicMacStep (a w psum : Int) : Int :=
+  satInt32 (psum + a * w)
+
+/-- Machine-checked Saturation Safety Theorem: `satInt32` output ALWAYS stays within `[INT32_MIN, INT32_MAX]` -/
+theorem satInt32_bounds (x : Int) :
+  INT32_MIN ≤ satInt32 x ∧ satInt32 x ≤ INT32_MAX := by
+  unfold satInt32 INT32_MIN INT32_MAX
+  split
+  · omega
+  · split <;> omega
+
+/-- Machine-checked Saturation Idempotence: any in-range accumulator passes through `satInt32` losslessly -/
+theorem satInt32_in_range_exact (x : Int) (hlo : INT32_MIN ≤ x) (hhi : x ≤ INT32_MAX) :
+  satInt32 x = x := by
+  unfold satInt32 INT32_MIN INT32_MAX at *
+  split
+  · omega
+  · split <;> omega
+
+/-- Machine-checked Zero-Weight Gating Theorem: when stationary weight `w = 0`, partial sum is preserved -/
+theorem systolicMacStep_zero_weight (a psum : Int) :
+  systolicMacStep a 0 psum = satInt32 psum := by
+  simp [systolicMacStep]
+
+/-- Sequential Weight-Stationary wavefront accumulation down a systolic column -/
+def systolicColumnAccum (init : Int) : List (Int × Int) -> Int
+  | [] => init
+  | (a, w) :: rest => systolicColumnAccum (init + a * w) rest
+
+/-- Exact algebraic inner product `∑ a_k * w_k` -/
+def exactDotProduct : List (Int × Int) -> Int
+  | [] => 0
+  | (a, w) :: rest => a * w + exactDotProduct rest
+
+/-- Machine-checked Systolic Wavefront Equivalence Theorem:
+    Weight-Stationary column accumulation computes exact `init + dotProduct(a, w)` for every vector length -/
+theorem systolicColumnAccum_eq_dotProduct (init : Int) (pairs : List (Int × Int)) :
+  systolicColumnAccum init pairs = init + exactDotProduct pairs := by
+  induction pairs generalizing init with
+  | nil => simp [systolicColumnAccum, exactDotProduct]
+  | cons p rest ih =>
+    rcases p with ⟨a, w⟩
+    simp only [systolicColumnAccum, exactDotProduct]
+    rw [ih (init + a * w)]
+    omega
+
+/-- Machine-checked Zero-Initialized Systolic GEMM Cell Theorem:
+    Starting at `psum = 0`, a systolic column produces the exact matrix multiplication element `C_{ij}` -/
+theorem systolicColumnAccum_zero_init (pairs : List (Int × Int)) :
+  systolicColumnAccum 0 pairs = exactDotProduct pairs := by
+  rw [systolicColumnAccum_eq_dotProduct]
+  omega
+
+/-- Naive DRAM-streaming INT8 GEMM input fetch bytes for `N x N` (`N = tiles * tileDim`) -/
+def naiveDramInputBytes (tiles tileDim : Nat) : Nat :=
+  2 * (tiles * tileDim) * (tiles * tileDim) * (tiles * tileDim)
+
+/-- On-chip SRAM-tiled Weight-Stationary Systolic DRAM input fetch bytes for `tileDim x tileDim` array -/
+def tiledDramInputBytes (tiles tileDim : Nat) : Nat :=
+  2 * tiles * (tiles * tileDim) * (tiles * tileDim)
+
+/-- Machine-checked SRAM Tiling Reuse Identity:
+    Weight-Stationary systolic tiling reduces off-chip DRAM input reads by an EXACT factor of `tileDim` -/
+theorem tiled_sram_exact_reuse_factor (tiles tileDim : Nat) :
+  tiledDramInputBytes tiles tileDim * tileDim = naiveDramInputBytes tiles tileDim := by
+  unfold tiledDramInputBytes naiveDramInputBytes
+  have h1 : 2 * tiles * (tiles * tileDim) * (tiles * tileDim) * tileDim =
+            2 * (tiles * tileDim) * (tiles * tileDim) * (tiles * tileDim) := by
+    calc 2 * tiles * (tiles * tileDim) * (tiles * tileDim) * tileDim
+        = 2 * tiles * tileDim * (tiles * tileDim) * (tiles * tileDim) := by
+            rw [Nat.mul_right_comm (2 * tiles * (tiles * tileDim)) (tiles * tileDim) tileDim]
+            rw [Nat.mul_right_comm (2 * tiles) (tiles * tileDim) tileDim]
+      _ = 2 * (tiles * tileDim) * (tiles * tileDim) * (tiles * tileDim) := by
+            rw [Nat.mul_assoc 2 tiles tileDim]
+  exact h1
+
+/-- Machine-checked SRAM Tiling DRAM Reduction Theorem:
+    For every tile dimension `tileDim ≥ 1`, tiled SRAM systolic traffic never exceeds naive DRAM streaming -/
+theorem tiled_sram_reduces_dram_traffic (tiles tileDim : Nat) (ht : 1 ≤ tileDim) :
+  tiledDramInputBytes tiles tileDim ≤ naiveDramInputBytes tiles tileDim := by
+  rw [← tiled_sram_exact_reuse_factor tiles tileDim]
+  exact Nat.le_mul_of_pos_right _ ht
+
+
+/-! ## 18. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -1491,5 +1588,9 @@ theorem kyber_ct_barrett_zero_timing_leak (s1 s2 c1 c2 : Nat) :
 #guard kyberBarrettReduce24 (3328 * 3328) == (3328 * 3328) % 3329
 #guard kyberBarrettReduce24 (17 * 1729) == (17 * 1729) % 3329
 #guard kyberBarrettReduce24 (2580 * 3289) == (2580 * 3289) % 3329
+#guard systolicMacStep 127 127 2147483640 == INT32_MAX
+#guard systolicMacStep (-128) 127 (-2147483640) == INT32_MIN
+#guard systolicColumnAccum 0 [(3, -4), (7, 5), (-2, 6)] == 11
+#guard tiledDramInputBytes 4 8 * 8 == naiveDramInputBytes 4 8
 
 end FormalLean

@@ -1,7 +1,7 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 > **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, **Hardware MESI Snooping Coherence SoC**, the **5nm AES-128 Side-Channel CPA Attack & WDDL Countermeasure Lab**, the **5nm $V_{dd}$/Clock-Glitch AES-128 Round-9 DFA & TMR/Dual-Rail Fault-Trap Lab**, the **NIST FIPS 203 ML-KEM (Kyber) Constant-Time NTT & KyberSlash Timing Side-Channel Lab**, the **High-Level `.th` Compiler + Thermodynamic DAG Scheduler**, the **5nm Complete RTL-to-GDSII Sign-Off Explorer (M1–M4 + M5/M6 Clock H-Tree CTS + DRC/LVS)**, and the **Out-of-Order Spectre-v1 Flush+Reload & `LFENCE`/InvisiSpec Defense Lab** directly in your browser!
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, **Hardware MESI Snooping Coherence SoC**, the **5nm AES-128 Side-Channel CPA Attack & WDDL Countermeasure Lab**, the **5nm $V_{dd}$/Clock-Glitch AES-128 Round-9 DFA & TMR/Dual-Rail Fault-Trap Lab**, the **NIST FIPS 203 ML-KEM (Kyber) Constant-Time NTT & KyberSlash Timing Side-Channel Lab**, the **5nm Weight-Stationary Systolic AI Tensor Core & FlashAttention-Style Tiled Attention Lab**, the **High-Level `.th` Compiler + Thermodynamic DAG Scheduler**, the **5nm Complete RTL-to-GDSII Sign-Off Explorer (M1–M4 + M5/M6 Clock H-Tree CTS + DRC/LVS)**, and the **Out-of-Order Spectre-v1 Flush+Reload & `LFENCE`/InvisiSpec Defense Lab** directly in your browser!
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -26,6 +26,8 @@ thermo_sim/
 │   │                           # Piret-Quisquater Round-9 DFA recovering 16/16 master key bytes vs. TMR & Dual-Rail Trap),
 │   │                           # ml_kem_ntt (NIST FIPS 203 ML-KEM-512 q=3329 Cooley-Tukey NTT/INTT, Module-LWE KeyGen/Enc/Dec
 │   │                           # & KyberSlash Timing Side-Channel A/B Lab: Leaky Branch-Div vs. CT 5nm Barrett Silicon),
+│   │                           # systolic_array (5nm Weight-Stationary NxN INT8xINT8->INT32 Systolic AI Tensor Core,
+│   │                           # FlashAttention-style Tiled Q*K^T*V Attention, SRAM vs. DRAM A/B Roofline, PDN Droop & 2D Thermal),
 │   │                           # speculative_ooo (2-wide OoO speculative core, 2-bit BTB, ROB, 256-slot Flush+Reload
 │   │                           # Spectre-v1 attack + LFENCE barrier & InvisiSpec shadow-buffer defenses),
 │   │                           # compiler (zero-dep high-level `.th` DSL compiler, linear-scan regalloc w/ L1 spill,
@@ -46,14 +48,14 @@ thermo_sim/
 │   │                           # thermo_cluster_soc_rtl (Dual-Core Coherent SoC + Hardware MESI Snooping
 │   │                           # Coherence Controller + Shared L2 SRAM + inductive SAT SWMR miter),
 │   │                           # rtl_cosim (self-checking *_tb.v + Yosys cell/DFF cross-check),
-│   │                           # yosys_sat (14 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR + WDDL HW=8 + Speculative Non-Interference + TMR/Dual-Rail + Glitch-Free ICG + FIPS 203 Kyber NTT/Barrett),
-│   │                           # wddl_rtl, spec_barrier_rtl, tmr_fault_rtl, clock_gate_rtl & kyber_ntt_rtl (synthesizable WDDL, LFENCE/InvisiSpec, AES TMR Voter, Glitch-Free ICG & Kyber NTT Butterfly + TBs),
+│   │                           # yosys_sat (15 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR + WDDL HW=8 + Speculative Non-Interference + TMR/Dual-Rail + Glitch-Free ICG + FIPS 203 Kyber NTT/Barrett + 2^48 Systolic Saturating MAC),
+│   │                           # wddl_rtl, spec_barrier_rtl, tmr_fault_rtl, clock_gate_rtl, kyber_ntt_rtl & systolic_mac_rtl (synthesizable WDDL, LFENCE/InvisiSpec, AES TMR Voter, Glitch-Free ICG, Kyber NTT Butterfly & 5nm Systolic MAC PE + TBs),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
-│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`compile`, `layout`, `spectre`, `dfa`, `pqc`, `run`, `cluster`,
+│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`compile`, `layout`, `spectre`, `dfa`, `pqc`, `systolic`, `run`, `cluster`,
 │   │                           # `sidechannel`, `sim`, `host`, `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
-│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~850 KB `.wasm`, incl. M1-M6 GDSII + PQC)
-├── web/                        # Zero-install 9-tab browser WASM playground (`index.html` + `examples.js`)
+│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~880 KB `.wasm`, incl. M1-M6 GDSII, PQC & Systolic AI)
+├── web/                        # Zero-install 10-tab browser WASM playground (`index.html` + `examples.js`)
 ├── examples/                   # 7 `.thermo` workloads + 3 high-level `.th` compiler examples in `examples/lang/`
 │                               # (ChaCha20 QR, ARX Stream Checksum loop, Parallel ARX Energy Schedule)
 ├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)
