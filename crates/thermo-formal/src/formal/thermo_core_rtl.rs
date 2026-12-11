@@ -97,7 +97,7 @@ pub fn encode_thermo_core_instruction(instr: &ThermoInstruction) -> Result<u32, 
     };
 
     match instr.opcode {
-        ThermoOpcode::Nop => pack(OP_NOP, 0, 0, 0, 0, 0),
+        ThermoOpcode::Nop | ThermoOpcode::Lfence => pack(OP_NOP, 0, 0, 0, 0, 0),
         ThermoOpcode::VecAnd {
             dest_reg,
             src1_reg,

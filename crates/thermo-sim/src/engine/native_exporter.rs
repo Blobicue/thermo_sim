@@ -37,6 +37,9 @@ impl NativeBinaryExporter {
                 ThermoOpcode::Nop => {
                     asm.push_str("    nop\n");
                 }
+                ThermoOpcode::Lfence => {
+                    asm.push_str("    lfence\n");
+                }
                 ThermoOpcode::VecAnd {
                     dest_reg,
                     src1_reg,

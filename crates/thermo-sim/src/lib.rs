@@ -7,6 +7,7 @@ pub mod engine;
 pub mod json_util;
 pub mod physical_layout;
 pub mod sidechannel;
+pub mod speculative_ooo;
 pub mod trace_export;
 pub mod vcd_power;
 

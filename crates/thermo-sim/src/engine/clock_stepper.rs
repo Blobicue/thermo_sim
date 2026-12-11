@@ -685,7 +685,7 @@ impl ClockCycleEngine {
                         .iter()
                         .any(|&b| b);
                 }
-                ThermoOpcode::Nop | ThermoOpcode::Halt => {}
+                ThermoOpcode::Nop | ThermoOpcode::Lfence | ThermoOpcode::Halt => {}
             }
 
             self.current_instruction = None;

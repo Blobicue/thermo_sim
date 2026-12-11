@@ -491,7 +491,7 @@ fn step_core_tile(core: &mut CoreTileState, prog: &AssembledThermoProgram) {
             core.halted = true;
             return;
         }
-        ThermoOpcode::Nop => {
+        ThermoOpcode::Nop | ThermoOpcode::Lfence => {
             core.pc += 1;
         }
         ThermoOpcode::VecAnd {

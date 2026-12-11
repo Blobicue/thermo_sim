@@ -23,6 +23,7 @@ pub mod sc_lean_bridge;
 pub mod sc_memory_verifier;
 pub mod sc_verilog_verifier;
 pub mod scp_attestation;
+pub mod spec_barrier_rtl;
 pub mod stream_quantization;
 pub mod t_gate_optimizer;
 pub mod tactic_morphogenesis;
