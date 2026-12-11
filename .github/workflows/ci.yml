@@ -1328,7 +1328,11 @@ jobs:
           set -e
           cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
           mkdir -p /tmp/thermo_site
-          cp web/index.html web/examples.js /tmp/thermo_site/
+          cargo run --bin thermo -- sec-audit --demo --tier 2 --order 2 \
+            --html /tmp/thermo_site/sample_audit_dossier.html \
+            --sarif /tmp/thermo_site/sample_audit_dossier.sarif \
+            --fips-gate
+          cp web/index.html web/services.html web/social_card.svg web/examples.js /tmp/thermo_site/
           cp -r web/js /tmp/thermo_site/js
           cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm /tmp/thermo_site/thermo_wasm.wasm
       - name: Run Headless Chromium Playwright E2E across all 19 live interactive WASM tabs
@@ -1487,11 +1491,42 @@ jobs:
               }, { timeout: 15000 });
               console.log("  [E2E PASS] Deep-link URL hydration (#tab=ternary) verified live");
 
+              // Exercise Commercial Funnel Page (services.html) + UTM attribution + Scope Estimator + Sample Audit Dossier
+              const svcPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+              svcPage.on("pageerror", (e) => errors.push("SVC_PAGEERROR: " + e.message));
+              svcPage.on("console", (msg) => {
+                if (msg.type() === "error") errors.push("SVC_CONSOLE_ERROR: " + msg.text());
+              });
+              svcPage.on("response", (res) => {
+                if (res.status() >= 400) errors.push("SVC_HTTP_" + res.status() + ": " + res.url());
+              });
+              await svcPage.goto("http://127.0.0.1:8765/services.html?utm_source=ci_e2e&utm_campaign=funnel", { waitUntil: "networkidle" });
+              await svcPage.waitForFunction(() => {
+                const b = document.getElementById("utmBadge");
+                const pre = document.getElementById("scopingBriefPreview");
+                return b && b.textContent.includes("utm_source=ci_e2e") && pre && pre.textContent.includes("utm_campaign=funnel");
+              }, null, { timeout: 10000 });
+              await svcPage.selectOption("#estDepth", "full_formal");
+              await svcPage.waitForFunction(() => document.getElementById("estTierOut").innerText.includes("Tier 3"), null, { timeout: 5000 });
+              await svcPage.fill("#leadName", "CI Auditor");
+              await svcPage.fill("#leadEmail", "auditor@example.com");
+              await svcPage.click("#scopingForm button[type=submit]");
+              await svcPage.waitForFunction(() => document.getElementById("formStatusMsg").innerText.includes("scoping brief"), null, { timeout: 5000 });
+              const dossierResp = await svcPage.request.get("http://127.0.0.1:8765/sample_audit_dossier.html");
+              if (dossierResp.status() !== 200 || !(await dossierResp.text()).includes("<svg")) {
+                errors.push("SAMPLE_DOSSIER_HTML_CHECK_FAILED");
+              }
+              const sarifResp = await svcPage.request.get("http://127.0.0.1:8765/sample_audit_dossier.sarif");
+              if (sarifResp.status() !== 200 || !(await sarifResp.text()).includes("2.1.0")) {
+                errors.push("SAMPLE_DOSSIER_SARIF_CHECK_FAILED");
+              }
+              console.log("  [E2E PASS] Commercial funnel services.html, UTM capture, Scope Estimator & live Sample Audit Dossier verified");
+
               await browser.close();
               if (errors.length > 0) {
                 console.error("E2E FAILURES:\n" + errors.join("\n"));
                 process.exit(1);
               }
-              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 19 WASM tabs, 10 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
+              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 19 WASM tabs, 10 Guided Demos, Deep-Links & services.html funnel verified with 0 errors!");
             })();
           '

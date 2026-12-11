@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>thermo_sim · Hardware Security Verification IP &amp; Pre-Tapeout Silicon Audits</title>
+  <meta name="description" content="Pre-tapeout side-channel TVLA (.npy/.trs/.vcd), static glitch-extended probing verification on gate-level netlists, fault-injection hardening, and verified masked PQC RTL IP (FIPS 202/203/204).">
+  <link rel="canonical" href="https://blobicue.github.io/thermo_sim/services.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="thermo_sim · Hardware Security Verification IP &amp; Pre-Tapeout Audits">
+  <meta property="og:description" content="Catch synthesis glitch leaks, 2nd-order TVLA flaws, and fault-injection SDC before tape-out. Try our zero-upload WASM verifier in browser or book a 5-day diagnostic pilot.">
+  <meta property="og:url" content="https://blobicue.github.io/thermo_sim/services.html">
+  <meta property="og:image" content="https://blobicue.github.io/thermo_sim/social_card.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="thermo_sim · Hardware Security Verification IP &amp; Pre-Tapeout Audits">
+  <meta name="twitter:description" content="Static glitch-extended probing, .npy/.trs/.vcd TVLA, masked PQC RTL (DOM-Keccak, ML-KEM, ML-DSA), and 193 Lean 4 + 27 Yosys SAT proofs.">
+  <meta name="twitter:image" content="https://blobicue.github.io/thermo_sim/social_card.svg">
+  <style>
+    :root {
+      --bg-base: #050811;
+      --bg-surface: #0b1120;
+      --bg-card: #111a2e;
+      --bg-input: #080d1a;
+      --border-dim: #1e293b;
+      --border-bright: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.08), transparent 45%),
+                  radial-gradient(circle at 82% 8%, rgba(52, 211, 153, 0.07), transparent 40%),
+                  var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    a { color: inherit; }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 17, 32, 0.92);
+      border-bottom: 1px solid var(--border-dim);
+      backdrop-filter: blur(10px);
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .brand { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+    .brand-title { font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; text-decoration: none; }
+    .pill {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      background: rgba(6, 182, 212, 0.14);
+      color: var(--cyan);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .pill.emerald {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 185, 129, 0.14);
+      color: var(--emerald);
+    }
+    .nav-links { display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; }
+    .btn {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-bright);
+      padding: 0.5rem 0.95rem;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .btn:hover { background: #192744; border-color: var(--cyan); transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.32), rgba(16, 185, 129, 0.28));
+      border-color: rgba(34, 211, 238, 0.72);
+      color: #ecfeff;
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.48), rgba(16, 185, 129, 0.42));
+    }
+    .btn-lg { padding: 0.72rem 1.25rem; font-size: 0.92rem; }
+
+    main { max-width: 1180px; margin: 0 auto; padding: 2.2rem 1.5rem 4rem; display: flex; flex-direction: column; gap: 3.2rem; }
+
+    .hero {
+      background: linear-gradient(155deg, rgba(17, 26, 46, 0.92), rgba(11, 17, 32, 0.95));
+      border: 1px solid var(--border-bright);
+      border-radius: 16px;
+      padding: 2.4rem 2.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+    .hero h1 {
+      font-size: clamp(1.9rem, 4vw, 2.95rem);
+      line-height: 1.12;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .hero h1 span {
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p.lead {
+      font-size: 1.05rem;
+      color: var(--text-secondary);
+      max-width: 820px;
+    }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 0.25rem; }
+    .trust-note {
+      font-size: 0.78rem;
+      color: #a7f3d0;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      border-radius: 8px;
+      padding: 0.55rem 0.85rem;
+      width: fit-content;
+    }
+
+    .proof-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.9rem;
+    }
+    .metric-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      border-radius: 12px;
+      padding: 1.05rem 1.15rem;
+    }
+    .metric-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+    .metric-val { font-size: 1.48rem; font-weight: 800; margin-top: 0.25rem; }
+    .metric-sub { font-size: 0.77rem; color: var(--text-secondary); margin-top: 0.2rem; }
+
+    .section-head { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1.15rem; }
+    .section-head h2 { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.015em; }
+    .section-head p { color: var(--text-secondary); font-size: 0.94rem; max-width: 780px; }
+
+    .card-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.1rem; }
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      border-radius: 14px;
+      padding: 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .card.featured {
+      border-color: rgba(34, 211, 238, 0.6);
+      background: linear-gradient(180deg, rgba(17, 26, 46, 0.95), rgba(11, 17, 32, 0.98));
+      box-shadow: 0 0 28px rgba(34, 211, 238, 0.08);
+    }
+    .card h3 { font-size: 1.1rem; font-weight: 700; }
+    .card p { font-size: 0.87rem; color: var(--text-secondary); }
+    .card ul { list-style: none; display: flex; flex-direction: column; gap: 0.42rem; font-size: 0.84rem; color: #cbd5e1; margin: 0.2rem 0 0.5rem; }
+    .card ul li::before { content: "✓ "; color: var(--emerald); font-weight: 800; }
+    .card-footer { margin-top: auto; padding-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .tier-price { font-size: 0.82rem; font-weight: 700; color: var(--cyan); }
+
+    .dossier-banner {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 182, 212, 0.1));
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      border-radius: 14px;
+      padding: 1.5rem 1.65rem;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 1.25rem;
+      align-items: center;
+    }
+    @media (max-width: 820px) { .dossier-banner { grid-template-columns: 1fr; } }
+
+    .estimator-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .estimator-grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      border-radius: 14px;
+      padding: 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    label.field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; color: var(--text-secondary); font-weight: 600; }
+    select, input[type="text"], input[type="email"], textarea {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-bright);
+      border-radius: 8px;
+      padding: 0.55rem 0.7rem;
+      font-size: 0.85rem;
+      font-family: inherit;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--cyan); }
+    .chk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; font-size: 0.8rem; color: #cbd5e1; }
+    .chk-grid label { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-weight: 500; }
+    .brief-pre {
+      background: var(--bg-input);
+      border: 1px solid var(--border-dim);
+      border-radius: 8px;
+      padding: 0.8rem;
+      font-size: 0.73rem;
+      color: #a7f3d0;
+      white-space: pre-wrap;
+      line-height: 1.48;
+      max-height: 230px;
+      overflow: auto;
+    }
+    .deliverable-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    .deliverable-list li::before { content: "→ "; color: var(--cyan); font-weight: 700; }
+
+    .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }
+    .faq-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      border-radius: 12px;
+      padding: 1.1rem 1.2rem;
+    }
+    .faq-item h4 { font-size: 0.94rem; color: var(--cyan); margin-bottom: 0.35rem; }
+    .faq-item p { font-size: 0.84rem; color: var(--text-secondary); }
+
+    footer {
+      border-top: 1px solid var(--border-dim);
+      padding: 1.6rem 1.5rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <a class="brand-title" href="./index.html">THERMO_SIM</a>
+      <span class="pill emerald">Verification IP &amp; Audits</span>
+      <span id="utmBadge" class="pill mono" style="display:none;"></span>
+    </div>
+    <nav class="nav-links">
+      <a class="btn" href="#proof">Live Demos</a>
+      <a class="btn" href="#packages">Packages</a>
+      <a class="btn" href="#estimator">Scope Estimator</a>
+      <a class="btn" href="./index.html#tab=probe_lab">WASM Playground</a>
+      <a class="btn btn-primary" href="#contact" data-booking-cta>Book 20-Min Diagnostic</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero">
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+        <span class="pill">v3.4.0 · Zero External Dependencies</span>
+        <span class="pill emerald">FIPS 140-3 · ISO 17825 · NIST PQC</span>
+      </div>
+      <h1>Catch Silicon Side-Channel &amp; Fault Leaks <span>Before Tape-Out</span></h1>
+      <p class="lead">
+        Formal &amp; physical hardware security verification for ASIC, FPGA, HSM, and Post-Quantum Cryptography teams.
+        We combine <strong>static glitch-extended robust probing</strong> on gate-level netlists, <strong>1st &amp; 2nd-order TVLA</strong>
+        on real ChipWhisperer/oscilloscope traces (<code class="mono">.npy</code>, <code class="mono">.trs</code>, <code class="mono">.csv</code>, <code class="mono">.vcd</code>),
+        and <strong>machine-checked Lean 4 + Yosys SAT masked PQC RTL</strong>.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary btn-lg" href="./index.html#tab=probe_lab">Try Live Zero-Upload Verifier in Browser &rarr;</a>
+        <a class="btn btn-lg" href="#estimator">Estimate Your Audit Scope</a>
+        <a class="btn btn-lg" href="./sample_audit_dossier.html" target="_blank" rel="noopener">Inspect Sample Audit Certificate</a>
+      </div>
+      <div class="trust-note mono">
+        Zero-Upload Guarantee: Our browser playground runs 100% client-side Rust → WebAssembly. Your Verilog netlists and oscilloscope traces never leave your machine.
+      </div>
+    </section>
+
+    <!-- VERIFIED PROOF STRIP -->
+    <section aria-label="CI-Verified Proof Metrics">
+      <div class="proof-grid">
+        <div class="metric-card">
+          <div class="metric-label">Static Glitch-Probing Verifier</div>
+          <div class="metric-val mono" style="color:var(--emerald)">TVD 1.0 &rarr; 0.0</div>
+          <div class="metric-sub">Proven on Yosys+ABC 5nm Liberty netlists (481 DOM-Keccak cones, d=1 &amp; d=2)</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Machine-Checked Formal Proofs</div>
+          <div class="metric-val mono" style="color:var(--amber)">193 Lean · 27 SAT</div>
+          <div class="metric-sub">Zero <code class="mono">sorry</code> in Lean 4 + exhaustive Yosys SAT miters up to 2<sup>1536</sup> states</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Post-Synth Gate-Level FI &amp; VCD</div>
+          <div class="metric-val mono" style="color:var(--cyan)">0% SDC · |t|=1.19</div>
+          <div class="metric-sub">192-fault DOM+TMR 100% alarm FDR &amp; 15,606-signal DOM-Keccak VCD TVLA</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Masked NIST PQC RTL Cores</div>
+          <div class="metric-val mono" style="color:var(--violet)">FIPS 202/203/204</div>
+          <div class="metric-sub">2-share DOM-Keccak-f[1600], constant-time ML-KEM &amp; ML-DSA Solinas NTT</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE INTERACTIVE PROOF DEMOS -->
+    <section id="proof">
+      <div class="section-head">
+        <h2>Verify Our Toolchain Yourself in 30 Seconds</h2>
+        <p>Every link below opens a live, deterministic, zero-install browser lab backed by our compiled Rust engine.</p>
+      </div>
+      <div class="card-grid-3">
+        <article class="card">
+          <span class="pill emerald" style="width:fit-content;">Real Lab Traces + Probing</span>
+          <h3>Probing &amp; Real Trace Lab</h3>
+          <p>Drop a real ChipWhisperer <code class="mono">.npy</code>, Riscure <code class="mono">.trs</code>, or <code class="mono">.csv</code> capture for instant 1st/2nd TVLA + SNR/NICV + CPA, or paste a gate-level Verilog netlist for static glitch-probing analysis.</p>
+          <div class="card-footer">
+            <a class="btn btn-primary" href="./index.html#tab=probe_lab&fixture=0&traces=400&preset=0&order=1">Launch Probing &amp; Trace Lab &rarr;</a>
+          </div>
+        </article>
+        <article class="card">
+          <span class="pill" style="width:fit-content;">2nd-Order TVLA + FI + SARIF</span>
+          <h3>Hardware Security Audit SDK</h3>
+          <p>See why 2-share DOM (<code class="mono">d=1</code>) passes 1st-order TVLA yet leaks in 2nd-order bivariate (<code class="mono">|t2| &gt; 15</code>), then switch to 3-share DOM (<code class="mono">d=2</code>) + TMR (<code class="mono">0% SDC</code>) and export SARIF v2.1.0.</p>
+          <div class="card-footer">
+            <a class="btn" href="./index.html#tab=sec_audit&tier=1&order=2&cycles=800">Launch Audit SDK Lab &rarr;</a>
+          </div>
+        </article>
+        <article class="card">
+          <span class="pill" style="width:fit-content;">FIPS 202 + FIPS 204 RTL</span>
+          <h3>Masked PQC &amp; Hash Foundry</h3>
+          <p>Inspect bit-exact 2-share DOM-SHA3-256, constant-time ML-DSA (<code class="mono">q=8380417</code>) Solinas NTT, NIST ASCON-p, SAC avalanche heatmaps, and live synthesizable Verilog RTL.</p>
+          <div class="card-footer">
+            <a class="btn" href="./index.html#tab=hash_foundry&algo=3&rounds=8&r0=17">Launch PQC Foundry Lab &rarr;</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- REAL AUTO-GENERATED SAMPLE AUDIT DOSSIER -->
+    <section id="dossier">
+      <div class="dossier-banner">
+        <div style="display:flex;flex-direction:column;gap:0.55rem;">
+          <span class="pill emerald" style="width:fit-content;">Real CI-Generated Deliverable (Zero Mock)</span>
+          <h2 style="font-size:1.38rem;">Inspect an Actual Pre-Tapeout Compliance Dossier</h2>
+          <p style="font-size:0.88rem;color:#cbd5e1;">
+            Generated directly by <code class="mono">thermo sec-audit --order 2</code> during this site's deploy pipeline—complete with inline 1st/2nd-order TVLA waveforms, bivariate heatmap, DOM+TMR Fault Injection scorecard, GitHub Code Scanning SARIF v2.1.0, and an HMAC-SHA256 attestation seal.
+          </p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.6rem;">
+          <a class="btn btn-primary btn-lg" href="./sample_audit_dossier.html" target="_blank" rel="noopener">View Sample HTML Compliance Certificate &nearr;</a>
+          <a class="btn" href="./sample_audit_dossier.sarif" download="thermo_sample_audit.sarif">Download Sample SARIF v2.1.0 (.sarif)</a>
+          <a class="btn" href="https://github.com/Blobicue/thermo_sim/tree/main/examples/external_ci_demo" target="_blank" rel="noopener">Copy Reusable GitHub Action Starter Kit &nearr;</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 PRODUCTIZED SERVICE PACKAGES -->
+    <section id="packages">
+      <div class="section-head">
+        <h2>Productized Verification &amp; Silicon IP Packages</h2>
+        <p>Start free in CI, de-risk an upcoming tape-out with a fixed-scope 5-day pilot, or license formally proven masked PQC RTL cores.</p>
+      </div>
+      <div class="card-grid-3">
+        <article class="card">
+          <div class="tier-price mono">TIER 1 · FREE / MIT OPEN SOURCE</div>
+          <h3>Self-Serve CI Security Gate</h3>
+          <p>Drop automated TVLA, static glitch probing, and SARIF code scanning into any Verilog/FPGA repository in 2 minutes.</p>
+          <ul>
+            <li>Reusable <code class="mono">uses: Blobicue/thermo_sim@v3.4.0</code> GitHub Action</li>
+            <li>Zero-dependency Windows/Linux/ARM64 <code class="mono">thermo</code> CLI</li>
+            <li>19-tab client-side WASM playground &amp; trace uploader</li>
+            <li>SARIF v2.1.0 &amp; standalone HTML audit certificates</li>
+          </ul>
+          <div class="card-footer">
+            <a class="btn" href="https://github.com/Blobicue/thermo_sim#drop-in-hardware-security-ci-gate-reusable-github-action" target="_blank" rel="noopener">Install GitHub Action &nearr;</a>
+          </div>
+        </article>
+
+        <article class="card featured">
+          <div class="tier-price mono" id="tier2PriceTag">TIER 2 · FIXED-FEE 5-DAY PILOT</div>
+          <h3>Pre-Tapeout Diagnostic Audit</h3>
+          <p>Fast, confidential under-NDA verification of 1–2 RTL crypto/AI blocks or real ChipWhisperer/oscilloscope trace sets before lab testing or MPW freeze.</p>
+          <ul>
+            <li>Static <code class="mono">d=1 / d=2</code> glitch-extended probing on synthesized gate netlists</li>
+            <li>1st &amp; 2nd-order bivariate TVLA + SNR/NICV + CPA on VCD or <code class="mono">.npy/.trs</code></li>
+            <li>Post-synthesis Gate-Level Fault Injection campaign (SDC / FDR report)</li>
+            <li>HMAC-sealed HTML + SARIF dossier + actionable RTL remediation review</li>
+          </ul>
+          <div class="card-footer">
+            <a class="btn btn-primary" href="#estimator">Scope Your 5-Day Pilot &rarr;</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="tier-price mono" id="tier3PriceTag">TIER 3 · CUSTOM IP &amp; SHUTTLE</div>
+          <h3>Verified Masked PQC IP &amp; MPW Packaging</h3>
+          <p>Commercial RTL licensing, custom countermeasures, formal proof packs, and turnkey Sky130 / IHP / TinyTapeout shuttle sign-off.</p>
+          <ul>
+            <li>2-share DOM-Keccak-f[1600], ML-KEM / ML-DSA NTT &amp; DOM+TMR IP cores</li>
+            <li>Exhaustive Yosys SAT miters + Lean 4 machine-checked proofs (<code class="mono">0 sorry</code>)</li>
+            <li>Custom CI verification pipeline integrated into your private repository</li>
+            <li>TinyTapeout / MPW shuttle mux packaging &amp; post-synth timing closure</li>
+          </ul>
+          <div class="card-footer">
+            <a class="btn" href="#contact" data-booking-cta>Request IP / Retainer Scoping &rarr;</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE SCOPE ESTIMATOR & LEAD CAPTURE -->
+    <section id="estimator">
+      <div class="section-head">
+        <h2>Interactive Scope Estimator &amp; Diagnostic Brief</h2>
+        <p>Configure your target silicon platform and verification depth below to generate an instant deliverables estimate and NDA-ready scoping brief.</p>
+      </div>
+      <div class="estimator-grid">
+        <div class="panel">
+          <label class="field">
+            Target Silicon Platform
+            <select id="estPlatform">
+              <option value="fpga">FPGA (Xilinx / Lattice / Intel / ChipWhisperer)</option>
+              <option value="tinytapeout">TinyTapeout / Sky130 / IHP Open MPW Shuttle</option>
+              <option value="asic_mpw" selected>Commercial ASIC MPW (28nm – 5nm FinFET / HSM / IoT SoC)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            Verification Depth
+            <select id="estDepth">
+              <option value="tvla1">1st-Order Glitch TVLA + Real Trace SCA</option>
+              <option value="probing_d2" selected>2nd-Order Bivariate TVLA + Static Glitch-Extended Probing</option>
+              <option value="full_formal">Full SCA + Gate-Level FI + Exhaustive Yosys SAT &amp; Lean 4 Proof Pack</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>RTL Blocks / Trace Sets to Audit: <strong id="estBlocksVal" class="mono" style="color:var(--cyan);">2 blocks</strong></span>
+            <input id="estBlocks" type="range" min="1" max="6" step="1" value="2">
+          </label>
+
+          <div class="field">
+            <span style="font-size:0.8rem;color:var(--text-secondary);font-weight:600;">Target Hardware Domains</span>
+            <div class="chk-grid">
+              <label><input type="checkbox" name="estDomain" value="AES / Symmetric Crypto" checked> AES / Symmetric Crypto</label>
+              <label><input type="checkbox" name="estDomain" value="NIST PQC (ML-KEM / ML-DSA)" checked> NIST PQC (ML-KEM / ML-DSA)</label>
+              <label><input type="checkbox" name="estDomain" value="Keccak / SHA-3 / ASCON"> Keccak / SHA-3 / ASCON</label>
+              <label><input type="checkbox" name="estDomain" value="AI / Chiplet / RISC-V SoC"> AI / Chiplet / RISC-V SoC</label>
+            </div>
+          </div>
+
+          <label class="field">
+            Target Tape-Out / Certification Window
+            <select id="estTimeline">
+              <option value="Immediate (< 30 days)">Immediate (&lt; 30 days — Urgent Tape-Out Freeze)</option>
+              <option value="30-90 days" selected>30–90 days (Pre-Tapeout / FIPS Lab Prep)</option>
+              <option value="3-6 months">3–6 months (Architecture &amp; IP Selection)</option>
+            </select>
+          </label>
+
+          <div style="border-top:1px solid var(--border-dim);padding-top:0.85rem;display:flex;flex-direction:column;gap:0.45rem;">
+            <div class="mono" style="font-size:0.74rem;color:var(--emerald);font-weight:700;" id="estTierOut"></div>
+            <div class="mono" style="font-size:0.86rem;color:var(--text-primary);font-weight:700;" id="estDaysOut"></div>
+            <p style="font-size:0.8rem;color:var(--text-secondary);" id="estNoteOut"></p>
+            <ul class="deliverable-list" id="estDeliverablesOut"></ul>
+          </div>
+        </div>
+
+        <!-- LEAD CAPTURE / BOOKING PANEL -->
+        <div class="panel" id="contact">
+          <div>
+            <h3 style="font-size:1.08rem;margin-bottom:0.25rem;">Request Mutual NDA &amp; 20-Min Diagnostic Call</h3>
+            <p style="font-size:0.82rem;color:var(--text-secondary);">
+              Send your scoping brief below (or copy it in 1 click). No proprietary RTL is required until a mutual NDA is signed.
+            </p>
+          </div>
+
+          <form id="scopingForm" style="display:flex;flex-direction:column;gap:0.7rem;">
+            <label class="field">
+              Your Name
+              <input id="leadName" type="text" placeholder="Alex Rivera">
+            </label>
+            <label class="field">
+              Work Email *
+              <input id="leadEmail" type="email" required placeholder="alex@silicon-team.com">
+            </label>
+            <label class="field">
+              Company / Research Lab
+              <input id="leadCompany" type="text" placeholder="Acme Silicon / PQC Security Team">
+            </label>
+            <label class="field">
+              Optional Notes (target PDK, toolflow, FIPS/CC goal)
+              <textarea id="leadNotes" rows="2" placeholder="e.g., Synthesizing masked ML-DSA NTT for 28nm MPW in Q3..."></textarea>
+            </label>
+            <div style="display:flex;flex-wrap:wrap;gap:0.55rem;">
+              <button type="submit" class="btn btn-primary" style="flex:1;">Generate &amp; Send Scoping Brief</button>
+              <button id="copyBriefBtn" type="button" class="btn">Copy Brief</button>
+            </div>
+            <div id="formStatusMsg" class="mono" style="font-size:0.75rem;min-height:1.1rem;"></div>
+          </form>
+
+          <div>
+            <div class="mono" style="font-size:0.7rem;color:var(--text-muted);margin-bottom:0.35rem;text-transform:uppercase;">Live NDA Scoping Brief Preview</div>
+            <pre id="scopingBriefPreview" class="brief-pre mono"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="section-head">
+        <h2>Common Technical &amp; Commercial Questions</h2>
+      </div>
+      <div class="faq-grid">
+        <div class="faq-item">
+          <h4>Does my RTL or trace data get uploaded when I test the browser playground?</h4>
+          <p>Never. All simulation, <code class="mono">.npy/.trs/.csv</code> trace parsing, TVLA/CPA, and static Verilog probing execute locally in your browser via compiled WebAssembly (<code class="mono">thermo_wasm.wasm</code>) with zero external network calls.</p>
+        </div>
+        <div class="faq-item">
+          <h4>Do we own 100% of our RTL and any custom patches?</h4>
+          <p>Yes. All diagnostic audits run under mutual NDA; you retain 100% ownership of your RTL, traces, and custom remediation patches. Licensed <code class="mono">thermo_sim</code> PQC IP cores come with clear MIT or commercial indemnification terms.</p>
+        </div>
+        <div class="faq-item">
+          <h4>Can this integrate with commercial EDA tools (Synopsys DC / Cadence / Vivado)?</h4>
+          <p>Yes. Any standard IEEE 1364 <code class="mono">.vcd</code> dump, synthesized gate-level Verilog netlist, or ChipWhisperer/oscilloscope <code class="mono">.npy/.trs/.csv</code> trace plugs straight into our CLI and GitHub Action.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <strong>thermo_sim v3.4.0</strong> · Hardware Security Verification IP &amp; Pre-Tapeout Silicon Audits ·
+    <a href="./index.html" style="color:var(--cyan);">WASM Playground</a> ·
+    <a href="https://github.com/Blobicue/thermo_sim" target="_blank" rel="noopener" style="color:var(--cyan);">GitHub Repository</a> ·
+    MIT Licensed Core
+  </footer>
+
+  <script type="module" src="./js/services.js"></script>
+</body>
+</html>

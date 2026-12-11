@@ -10,6 +10,9 @@
 
 > **Live Zero-Install Browser Playground (`v3.4.0` Zero-Dep Rust → WebAssembly, 19 Interactive Labs):**
 > **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Every lab supports bi-directional shareable URL deep links (`#tab=...`) and is verified end-to-end in Headless Chromium CI.
+>
+> **Pre-Tapeout Hardware Security Audits & Verified PQC RTL IP Services:**
+> **[https://blobicue.github.io/thermo_sim/services.html](https://blobicue.github.io/thermo_sim/services.html)** — Fixed-scope 5-day diagnostic audits (static glitch-probing, `.npy`/`.trs`/`.vcd` TVLA, gate-level FI, HMAC-sealed HTML/SARIF dossiers) and commercial masked PQC RTL IP licensing.
 
 ### 1-Click Live Experiments (No Install Required)
 
@@ -53,7 +56,7 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.4.0`) �
 | **Lean 4 Machine-Checked Proofs** | **193 theorems** + **65 `#guard`s** across **29 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
 | **Checked-In Verilog-2001 Artifacts** | **27 RTL** · **27 Co-Sim TBs** · **27 SAT/Golden Miters** | `artifacts/foundry/` |
 | **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
-| **Browser WASM Playground** | **19 live tabs** · **14 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
+| **Browser WASM Playground** | **19 live tabs** · **15 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
 
 | ID | Hardware Domain | Artifact | Exhaustive SAT / SPICE Proof | Lean 4 Kernel Proof | 5nm Timing |
 | --- | --- | --- | --- | --- | --- |
