@@ -7,6 +7,8 @@
 pub enum ThermoOpcode {
     /// No Operation (1 cycle)
     Nop,
+    /// Load Fence / Speculation Barrier (1 cycle; stalls younger loads behind unresolved branches in OoO cores)
+    Lfence,
     /// 512-bit Vector Bitwise AND (1 cycle)
     VecAnd {
         dest_reg: usize,
@@ -182,6 +184,7 @@ impl ThermoInstruction {
     pub fn execution_latency_cycles_with_mispredict(&self, branch_mispredicted: bool) -> u64 {
         match &self.opcode {
             ThermoOpcode::Nop => 1,
+            ThermoOpcode::Lfence => 1,
             ThermoOpcode::VecAnd { .. } => 1,
             ThermoOpcode::VecXor { .. } => 1,
             ThermoOpcode::VecOr { .. } => 1,
@@ -261,6 +264,7 @@ impl ThermoProgram {
             };
             let repr = match &instr.opcode {
                 ThermoOpcode::Nop => "{\"op\":\"Nop\"}".to_string(),
+                ThermoOpcode::Lfence => "{\"op\":\"Lfence\"}".to_string(),
                 ThermoOpcode::VecAnd {
                     dest_reg,
                     src1_reg,

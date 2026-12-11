@@ -25,6 +25,9 @@ fn print_usage() {
     println!("  -o <file.thermo>   Write emitted `.thermo` assembly to disk");
     println!("  --no-schedule      Disable Thermodynamic DAG instruction scheduling");
     println!(
+        "  --spectre-shield   Automatically insert LFENCE speculation barriers after every `if` branch"
+    );
+    println!(
         "  --compare          Run A/B comparison: Unscheduled vs. Thermo-Scheduled on 5nm engine"
     );
     println!("  --run              Execute compiled program on ClockCycleEngine");
@@ -42,6 +45,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut input_path: Option<String> = None;
     let mut output_path: Option<String> = None;
     let mut enable_schedule = true;
+    let mut spectre_shield = false;
     let mut compare_mode = false;
     let mut run_sim = false;
     let mut cosim_mode = false;
@@ -59,6 +63,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 output_path = Some(args.get(i).ok_or("Missing file path for -o")?.clone());
             }
             "--no-schedule" => enable_schedule = false,
+            "--spectre-shield" => spectre_shield = true,
             "--compare" => compare_mode = true,
             "--run" => run_sim = true,
             "--cosim" => cosim_mode = true,
@@ -106,6 +111,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 
     let opts = CompileOptions {
         enable_thermo_scheduler: enable_schedule,
+        enable_spectre_shield: spectre_shield,
         ..CompileOptions::default()
     };
     let compiled = compile_thermo_lang(&src, &opts)?;

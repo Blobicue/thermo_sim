@@ -28,6 +28,7 @@ use thermo_sim::sidechannel::{
     CountermeasureMode, SideChannelConfig, SideChannelCpaReport, parse_aes128_key_hex,
     run_three_way_cpa_comparison,
 };
+use thermo_sim::speculative_ooo::{SpectreConfig, SpectreModeReport, run_spectre_v1_three_way};
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
 
 /// Delimiter separating multiple `.thermo` task programs in `run_cluster_json` input payloads.
@@ -702,6 +703,139 @@ pub fn execute_physical_layout_json(
     ))
 }
 
+/// Run a 3-way Out-of-Order Spectre-v1 Flush+Reload campaign (Unprotected OoO vs. LFENCE Barrier
+/// vs. InvisiSpec Shadow Buffer) and store structured JSON in `LAST_RESULT`.
+/// `focus_mode`: `0` = Unprotected OoO, `1` = LFENCE Barrier, `2` = InvisiSpec Shadow Buffer.
+/// Returns `0` on success, `1` on UTF-8 error.
+///
+/// # Safety
+/// `secret_ptr` must point to `secret_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_spectre_v1_json(
+    secret_ptr: *const u8,
+    secret_len: usize,
+    btb_train_iters: usize,
+    focus_byte_idx: usize,
+    focus_mode: i32,
+) -> i32 {
+    let bytes = if secret_ptr.is_null() || secret_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(secret_ptr, secret_len) }
+    };
+
+    let Ok(secret) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Secret bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    let json = execute_spectre_v1_json(secret, btb_train_iters, focus_byte_idx, focus_mode);
+    store_result(json);
+    0
+}
+
+/// Pure-Rust 3-way Spectre-v1 OoO Flush+Reload JSON serializer (shared by WASM ABI and native tests).
+pub fn execute_spectre_v1_json(
+    secret: &str,
+    btb_train_iters: usize,
+    focus_byte_idx: usize,
+    focus_mode: i32,
+) -> String {
+    let cfg = SpectreConfig {
+        secret: secret.to_string(),
+        btb_train_iters: btb_train_iters.clamp(1, 16),
+        focus_byte_idx,
+    };
+    let cmp = run_spectre_v1_three_way(&cfg);
+    let focus: &SpectreModeReport = match focus_mode {
+        1 => &cmp.lfence,
+        2 => &cmp.invisispec,
+        _ => &cmp.unprotected,
+    };
+
+    let ser_mode = |r: &SpectreModeReport| -> String {
+        let bytes_arr: Vec<String> = r
+            .byte_results
+            .iter()
+            .map(|b| {
+                let rec_hex = match b.recovered_byte {
+                    Some(v) => format!("\"0x{:02X}\"", v),
+                    None => "null".to_string(),
+                };
+                format!(
+                    "{{\"idx\":{},\"true_hex\":\"0x{:02X}\",\"true_char\":\"{}\",\"rec_hex\":{},\"leaked\":{},\"true_lat\":{},\"other_lat\":{},\"l1_polluted\":{},\"shadow_flushed\":{}}}",
+                    b.index,
+                    b.true_byte,
+                    escape_json_string(&if b.true_byte.is_ascii_graphic() || b.true_byte == b' ' {
+                        (b.true_byte as char).to_string()
+                    } else {
+                        ".".to_string()
+                    }),
+                    rec_hex,
+                    b.leaked_correctly,
+                    b.true_slot_latency_cyc,
+                    b.min_other_latency_cyc,
+                    b.l1_polluted,
+                    b.shadow_flushed
+                )
+            })
+            .collect();
+        format!(
+            "{{\"mode\":\"{}\",\"label\":\"{}\",\"bytes_leaked\":{},\"secret_len\":{},\"recovered_string\":\"{}\",\"total_victim_cycles\":{},\"benign_train_cycles\":{},\"rob_squashes\":{},\"transient_loads\":{},\"l1_pollutions\":{},\"shadow_flushes\":{},\"arch_violations\":{},\"bytes\":[{}]}}",
+            r.mode.slug(),
+            escape_json_string(r.mode.label()),
+            r.bytes_leaked,
+            r.secret_len,
+            escape_json_string(&r.recovered_string),
+            r.total_victim_cycles,
+            r.benign_train_cycles,
+            r.rob_mispredict_squashes,
+            r.transient_loads_executed,
+            r.l1_pollutions_leaked,
+            r.shadow_flushes_contained,
+            r.architectural_memory_violations,
+            bytes_arr.join(",")
+        )
+    };
+
+    let probes: Vec<String> = focus
+        .focus_probe_latencies
+        .iter()
+        .map(|v| v.to_string())
+        .collect();
+    let timeline: Vec<String> = focus
+        .rob_timeline
+        .iter()
+        .map(|ev| {
+            format!(
+                "{{\"cycle\":{},\"stage\":\"{}\",\"detail\":\"{}\",\"speculative\":{},\"leaked\":{}}}",
+                ev.cycle,
+                escape_json_string(&ev.stage),
+                escape_json_string(&ev.detail),
+                ev.speculative,
+                ev.leaked_to_l1
+            )
+        })
+        .collect();
+
+    format!(
+        "{{\"ok\":true,\"mode\":\"spectre\",\"secret\":\"{}\",\"btb_train_iters\":{},\"focus_byte_idx\":{},\"focus_true_byte\":{},\"focus_mode\":\"{}\",\"lfence_overhead_pct\":{:.2},\"invisispec_overhead_pct\":{:.2},\"unprotected\":{},\"lfence\":{},\"invisispec\":{},\"focus_probe_latencies\":[{}],\"focus_timeline\":[{}]}}",
+        escape_json_string(&cmp.secret),
+        cmp.btb_train_iters,
+        cmp.focus_byte_idx,
+        focus.focus_true_byte,
+        focus.mode.slug(),
+        cmp.lfence_overhead_pct,
+        cmp.invisispec_overhead_pct,
+        ser_mode(&cmp.unprotected),
+        ser_mode(&cmp.lfence),
+        ser_mode(&cmp.invisispec),
+        probes.join(","),
+        timeline.join(",")
+    )
+}
+
 /// Pure-Rust single-core execution returning structured JSON (shared by WASM ABI and native tests).
 pub fn execute_single_core_json(
     src: &str,
@@ -1278,5 +1412,30 @@ mod tests {
         assert!(json.contains("\"mode\":\"layout\""));
         assert!(json.contains("\"both_legal_zero_overlaps\":true"));
         assert!(json.contains("VERSION 5.8 ;"));
+    }
+
+    #[test]
+    fn test_wasm_spectre_v1_abi_three_way() {
+        let secret = "THERMO_SECRET_5NM!";
+        let bytes = secret.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_spectre_v1_json(ptr, bytes.len(), 6, 0, 0);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"spectre\""));
+        assert!(json.contains("\"recovered_string\":\"THERMO_SECRET_5NM!\""));
+        assert!(json.contains("\"bytes_leaked\":0"));
     }
 }

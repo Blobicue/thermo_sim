@@ -53,6 +53,9 @@ fn print_help() {
     println!(
         "  sidechannel Run 5nm AES-128 CPA power-attack & WDDL/Boolean-masking countermeasure lab"
     );
+    println!(
+        "  spectre    Run Out-of-Order Spectre-v1 Flush+Reload attack & LFENCE/InvisiSpec defense lab"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -102,6 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "quantum" => thermo_cli::commands::quantum::run(&forwarded),
         "vcd-power" => thermo_cli::commands::vcd_power::run(&forwarded),
         "sidechannel" => thermo_cli::commands::sidechannel::run(&forwarded),
+        "spectre" => thermo_cli::commands::spectre::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

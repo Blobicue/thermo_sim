@@ -8,5 +8,6 @@ pub mod quantum;
 pub mod run;
 pub mod sidechannel;
 pub mod sim;
+pub mod spectre;
 pub mod tree;
 pub mod vcd_power;

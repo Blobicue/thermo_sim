@@ -1181,7 +1181,10 @@ fn execute_instruction_on_core(
             e_dyn += 1.0e-15;
             stored_l1 = Some(idx);
         }
-        ThermoOpcode::Jnz { .. } | ThermoOpcode::Nop | ThermoOpcode::Halt => {}
+        ThermoOpcode::Jnz { .. }
+        | ThermoOpcode::Nop
+        | ThermoOpcode::Lfence
+        | ThermoOpcode::Halt => {}
         other => {
             return Err(ThermoSimError::UnsupportedHardwareOperation {
                 operation: format!("MultiCoreScheduler::{:?}", other),

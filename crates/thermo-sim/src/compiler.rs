@@ -31,6 +31,8 @@ pub struct CompileOptions {
     pub enable_constant_folding: bool,
     pub enable_dead_write_elim: bool,
     pub enable_thermo_scheduler: bool,
+    /// Automatic Spectre-v1 mitigation: inserts `LFENCE` at the entry of every `if` branch body.
+    pub enable_spectre_shield: bool,
 }
 
 impl Default for CompileOptions {
@@ -39,6 +41,7 @@ impl Default for CompileOptions {
             enable_constant_folding: true,
             enable_dead_write_elim: true,
             enable_thermo_scheduler: true,
+            enable_spectre_shield: false,
         }
     }
 }
@@ -49,6 +52,7 @@ pub struct CompileStats {
     pub constant_folds: usize,
     pub dead_writes_eliminated: usize,
     pub dag_reorderings: usize,
+    pub lfences_inserted: usize,
     pub l1_spills_used: usize,
     pub const_pool_entries: usize,
     pub instruction_count: usize,
@@ -381,6 +385,7 @@ enum Stmt {
         cond: Expr,
         body: Vec<Stmt>,
     },
+    Lfence,
 }
 
 struct AstProgram {
@@ -546,6 +551,13 @@ impl Parser {
                 self.expect(TokenKind::RParen, "')'")?;
                 let body = self.parse_block()?;
                 Ok(Stmt::IfNonZero { cond, body })
+            }
+            TokenKind::Ident(kw) if kw.eq_ignore_ascii_case("lfence") => {
+                self.advance();
+                self.expect(TokenKind::LParen, "'('")?;
+                self.expect(TokenKind::RParen, "')'")?;
+                self.expect(TokenKind::Semi, "';'")?;
+                Ok(Stmt::Lfence)
             }
             TokenKind::Ident(kw) if kw == "for" => {
                 // Syntax: for (i = 0; i < 8; i = i + 1) { ... }
@@ -968,6 +980,7 @@ fn fold_stmts(stmts: Vec<Stmt>, folds: &mut usize) -> Vec<Stmt> {
                 cond: fold_expr(cond, folds),
                 body: fold_stmts(body, folds),
             },
+            Stmt::Lfence => Stmt::Lfence,
         })
         .collect()
 }
@@ -997,11 +1010,13 @@ struct Lowerer {
     const_pool: HashMap<u64, usize>,
     next_const_slot: usize,
     next_label_id: usize,
+    enable_spectre_shield: bool,
+    lfences_inserted: usize,
     items: Vec<SymbolicItem>,
 }
 
 impl Lowerer {
-    fn new(seeds: ProgramSeeds) -> Self {
+    fn new(seeds: ProgramSeeds, enable_spectre_shield: bool) -> Self {
         Self {
             seeds,
             vars: HashMap::new(),
@@ -1010,6 +1025,8 @@ impl Lowerer {
             const_pool: HashMap::new(),
             next_const_slot: CONST_POOL_BASE,
             next_label_id: 0,
+            enable_spectre_shield,
+            lfences_inserted: 0,
             items: Vec::new(),
         }
     }
@@ -1308,8 +1325,16 @@ impl Lowerer {
                     label: lbl_end.clone(),
                 });
                 self.items.push(SymbolicItem::Label(lbl_then));
+                if self.enable_spectre_shield {
+                    self.items.push(SymbolicItem::Instr(ThermoOpcode::Lfence));
+                    self.lfences_inserted += 1;
+                }
                 self.lower_stmts(body)?;
                 self.items.push(SymbolicItem::Label(lbl_end));
+            }
+            Stmt::Lfence => {
+                self.items.push(SymbolicItem::Instr(ThermoOpcode::Lfence));
+                self.lfences_inserted += 1;
             }
             Stmt::ForRange {
                 var,
@@ -1654,8 +1679,10 @@ fn schedule_basic_block_thermo(
             let war = v_wr.is_some_and(|r| u_rd.contains(&r));
             let waw = u_wr.is_some() && u_wr == v_wr;
             let mem_dep = (u_store && v_mem) || (u_mem && v_store);
+            let barrier_dep = matches!(block[u], ThermoOpcode::Lfence)
+                || matches!(block[v], ThermoOpcode::Lfence);
 
-            if raw || war || waw || mem_dep {
+            if raw || war || waw || mem_dep || barrier_dep {
                 succ[u].push(v);
                 indeg[v] += 1;
             }
@@ -1775,8 +1802,9 @@ pub fn compile_thermo_lang(
         ast.stmts = fold_stmts(ast.stmts, &mut stats.constant_folds);
     }
 
-    let mut lowerer = Lowerer::new(ast.seeds);
+    let mut lowerer = Lowerer::new(ast.seeds, opts.enable_spectre_shield);
     lowerer.lower_stmts(&ast.stmts)?;
+    stats.lfences_inserted = lowerer.lfences_inserted;
     stats.l1_spills_used = lowerer.next_spill - SPILL_BASE;
     stats.const_pool_entries = lowerer.const_pool.len();
 
@@ -1836,6 +1864,7 @@ pub fn compile_and_compare_th(src: &str) -> Result<CompilerComparisonReport, Str
         enable_constant_folding: true,
         enable_dead_write_elim: true,
         enable_thermo_scheduler: false,
+        enable_spectre_shield: false,
     };
     let sched_opts = CompileOptions::default();
 

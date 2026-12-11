@@ -136,6 +136,7 @@ impl AssembledThermoProgram {
 fn format_opcode(op: &ThermoOpcode) -> String {
     match op {
         ThermoOpcode::Nop => "NOP".to_string(),
+        ThermoOpcode::Lfence => "LFENCE".to_string(),
         ThermoOpcode::VecAnd {
             dest_reg,
             src1_reg,
@@ -456,6 +457,15 @@ pub fn parse_thermo_assembly(source: &str) -> Result<AssembledThermoProgram, The
                     });
                 }
                 ThermoOpcode::Nop
+            }
+            "LFENCE" => {
+                if !ops.is_empty() {
+                    return Err(ThermoAsmError {
+                        line: line_no,
+                        message: "LFENCE takes 0 operands".to_string(),
+                    });
+                }
+                ThermoOpcode::Lfence
             }
             "HALT" => {
                 if !ops.is_empty() {
