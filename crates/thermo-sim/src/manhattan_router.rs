@@ -362,10 +362,21 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
     let mut used_pin_coords = vec![false; ROUTE_GRID_Y * ROUTE_GRID_X];
     let mut cell_pin_counter = vec![0usize; layout.cells.len()];
     let mut net_pin_lists: Vec<Vec<(usize, usize)>> = Vec::with_capacity(layout.nets.len());
+    let mut net_pins_complete: Vec<bool> = vec![true; layout.nets.len()];
     let mut pin_taps: Vec<RoutedPinTap> = Vec::new();
     for (nid, net) in layout.nets.iter().enumerate() {
+        let mut unique_cells = Vec::with_capacity(1 + net.sink_cells.len());
+        unique_cells.push(net.driver_cell);
+        for &s in &net.sink_cells {
+            if !unique_cells.contains(&s) {
+                unique_cells.push(s);
+            }
+        }
         let mut pins = Vec::new();
-        let mut tap_cell = |cid: usize| {
+        let mut candidate_taps = Vec::new();
+        let mut all_placed = true;
+
+        for &cid in &unique_cells {
             let c = &layout.cells[cid];
             let slot = cell_pin_counter[cid];
             cell_pin_counter[cid] += 1;
@@ -374,8 +385,8 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
             let base_gx = to_grid_x(c.x_um + frac_x * c.width_um);
             let base_gy = to_grid_y(c.y_um + frac_y * c.height_um);
 
-            let mut chosen = (base_gx, base_gy);
-            'spiral: for radius in 0isize..=8 {
+            let mut found: Option<(usize, usize)> = None;
+            'spiral: for radius in 0isize..=10 {
                 for dy in -radius..=radius {
                     for dx in -radius..=radius {
                         if dx.abs().max(dy.abs()) != radius {
@@ -387,16 +398,16 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
                             (base_gy as isize + dy).clamp(0, (ROUTE_GRID_Y - 1) as isize) as usize;
                         let key = ny * ROUTE_GRID_X + nx;
                         if !used_pin_coords[key] {
-                            used_pin_coords[key] = true;
-                            chosen = (nx, ny);
+                            found = Some((nx, ny));
                             break 'spiral;
                         }
                     }
                 }
             }
-            if !pins.contains(&chosen) {
+            if let Some(chosen) = found {
+                used_pin_coords[chosen.1 * ROUTE_GRID_X + chosen.0] = true;
                 pins.push(chosen);
-                pin_taps.push(RoutedPinTap {
+                candidate_taps.push(RoutedPinTap {
                     net_id: nid,
                     net_name: net.name.clone(),
                     cell_id: cid,
@@ -404,13 +415,23 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
                     x_um: die_margin_um + (chosen.0 as f64) * step_x,
                     y_um: die_margin_um + (chosen.1 as f64) * step_y,
                 });
+            } else {
+                all_placed = false;
+                break;
             }
-        };
-        tap_cell(net.driver_cell);
-        for &s in &net.sink_cells {
-            tap_cell(s);
         }
-        net_pin_lists.push(pins);
+
+        if all_placed {
+            pin_taps.extend(candidate_taps);
+            net_pin_lists.push(pins);
+        } else {
+            // Release partial pins cleanly so grid-saturated nets never cause M1 pin-pad shorts
+            for &(px, py) in &pins {
+                used_pin_coords[py * ROUTE_GRID_X + px] = false;
+            }
+            net_pins_complete[nid] = false;
+            net_pin_lists.push(Vec::new());
+        }
     }
 
     // Order nets shortest-HPWL first (standard detailed-routing heuristic)
@@ -439,6 +460,9 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
     // Pass 1: Strict non-shorting 3D A* routing
     let mut failed_nets = Vec::new();
     for &nid in &net_order {
+        if !net_pins_complete[nid] {
+            continue;
+        }
         let mst_edges = build_pin_mst(&net_pin_lists[nid]);
         let mut all_ok = true;
         let mut trunk_paths = Vec::with_capacity(mst_edges.len());

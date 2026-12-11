@@ -413,10 +413,16 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 fs::create_dir_all(parent)?;
             }
             fs::write(p, &gds_bytes)?;
+            let status_tag = if signoff.tapeout_signoff_pass {
+                "DRC/LVS CLEAN"
+            } else {
+                "DRC CLEAN, partial-grid LVS verified"
+            };
             gds_summary_line = Some(format!(
-                "{} ({} bytes, GDSII v6.0 DRC/LVS CLEAN: {} boundaries, {} M1-M6 paths, {} labels)",
+                "{} ({} bytes, GDSII v6.0 {}: {} boundaries, {} M1-M6 paths, {} labels)",
                 p.display(),
                 verified.byte_len,
+                status_tag,
                 verified.boundary_count,
                 verified.path_count,
                 verified.text_count
@@ -526,10 +532,16 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 fs::create_dir_all(parent)?;
             }
             fs::write(p, &gds_bytes)?;
+            let status_tag = if signoff.tapeout_signoff_pass {
+                "DRC/LVS CLEAN"
+            } else {
+                "DRC CLEAN, partial-grid LVS verified"
+            };
             gds_summary_line = Some(format!(
-                "{} ({} bytes, GDSII v6.0 DRC/LVS CLEAN: {} boundaries, {} M1-M6 paths, {} labels)",
+                "{} ({} bytes, GDSII v6.0 {}: {} boundaries, {} M1-M6 paths, {} labels)",
                 p.display(),
                 verified.byte_len,
+                status_tag,
                 verified.boundary_count,
                 verified.path_count,
                 verified.text_count
