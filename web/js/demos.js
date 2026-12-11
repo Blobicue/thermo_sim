@@ -43,6 +43,13 @@ export const GUIDED_DEMOS = [
     tag: "TinyTapeout · ngspice · SAT-22",
     hash: "#tab=shuttle&pdk=5nm&cycles=600",
     watch: "Inspect our 4-mode TinyTapeout Sky130/IHP shuttle ASIC (DOM+W4A8+MoE+NoC), 36-point MOSFET SPICE delay curves, and real gate-level VCD glitch TVLA."
+  },
+  {
+    id: "sec_audit_sdk",
+    title: "2nd-Order TVLA & FI SDK",
+    tag: "SARIF · DOM+TMR · SAT-23",
+    hash: "#tab=sec_audit&tier=1&order=2&cycles=800",
+    watch: "Watch 2-share DOM (d=1) pass 1st-order TVLA (|t1|<4.5) yet trigger a bright red 2nd-order bivariate leak (|t2|>15), then switch to 3-share DOM (d=2) + TMR to pass with 0% SDC & export SARIF/HTML!"
   }
 ];
 
@@ -97,7 +104,7 @@ export function initGuidedDemos(onSelectMode) {
   toggleBtn.addEventListener("click", () => {
     const collapsed = wrap.style.display === "none";
     wrap.style.display = collapsed ? "flex" : "none";
-    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 5 Guided Demos";
+    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 7 Guided Demos";
     if (!collapsed && callout) callout.style.display = "none";
     else if (collapsed && activeDemoId) setActiveCard(activeDemoId);
   });

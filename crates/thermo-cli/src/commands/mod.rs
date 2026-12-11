@@ -14,6 +14,7 @@ pub mod pqc;
 pub mod quantum;
 pub mod report;
 pub mod run;
+pub mod sec_audit;
 pub mod sidechannel;
 pub mod sim;
 pub mod soc;

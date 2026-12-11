@@ -1,0 +1,22 @@
+{
+  "title": "thermo_sim: Physics-Grounded Hardware Simulator, Multi-Chiplet LLM Engine & Formal Verification Workspace",
+  "version": "3.1.0",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Cruise, Owen",
+      "orcid": "0009-0004-2597-8942"
+    }
+  ],
+  "keywords": [
+    "hardware simulator",
+    "formal verification",
+    "Yosys SAT",
+    "Lean 4",
+    "WebAssembly",
+    "side-channel security",
+    "TVLA",
+    "chiplet LLM"
+  ]
+}

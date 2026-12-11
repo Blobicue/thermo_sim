@@ -341,6 +341,13 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "[+] Exported TinyTapeout 4-Mode Shuttle ASIC (tt_um_thermo_sec_ai) + info.yaml + SAT-22 artifacts!"
             );
 
+            thermo_formal::formal::dom_tmr_rtl::export_dom_tmr_artifacts(std::path::Path::new(
+                "artifacts/foundry",
+            ))?;
+            println!(
+                "[+] Exported Combined SCA+FI DOM+TMR (dom_tmr_sec_and) RTL + Gate-FI TB + SAT-23 artifacts!"
+            );
+
             if let Ok(chacha_th) = fs::read_to_string("examples/lang/chacha20_quarter_round.th")
                 && let Ok(hls_rep) =
                     thermo_sim::hls_synth::synthesize_th_to_hls(&chacha_th, Some("hls_chacha20_qr"))

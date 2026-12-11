@@ -89,6 +89,12 @@ fn print_help() {
     println!(
         "  char-cell  Run 36-point transistor-level CMOS cell characterization (INV/NAND2/NOR2/XOR2 via ngspice)"
     );
+    println!(
+        "  sec-audit  Run 1st+2nd-order VCD TVLA + Fault Injection audit & export SARIF/HTML/JSON certificates"
+    );
+    println!(
+        "  fault-inject Run single-bit fault-injection campaign (dom_and_gadget vs dom_tmr_sec_and) or parse iverilog FI logs"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -150,6 +156,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "report" => thermo_cli::commands::report::run(&forwarded),
         "tvla-vcd" => thermo_cli::commands::tvla_vcd::run(&forwarded),
         "char-cell" => thermo_cli::commands::char_cell::run(&forwarded),
+        "sec-audit" => thermo_cli::commands::sec_audit::run(&forwarded),
+        "fault-inject" => thermo_cli::commands::sec_audit::run_fault_inject(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())
