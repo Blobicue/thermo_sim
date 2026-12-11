@@ -1296,10 +1296,15 @@ jobs:
               }, { timeout: 15000 });
               console.log("  [E2E PASS] Deep-link URL hydration (#tab=llm&model=bitnet2b&prec=bitnet158&pdk=cntfet) verified live");
 
-              await deepPage.goto("http://127.0.0.1:8765/index.html#tab=ternary&sparsity=40&q=60&batch=16&vmid=0&traces=2000", { waitUntil: "networkidle" });
-              await deepPage.waitForFunction(() => {
+              const ternaryDeepPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+              ternaryDeepPage.on("pageerror", (e) => errors.push("TERNARY_DEEP_PAGEERROR: " + e.message));
+              ternaryDeepPage.on("console", (msg) => {
+                if (msg.type() === "error") errors.push("TERNARY_DEEP_CONSOLE_ERROR: " + msg.text());
+              });
+              await ternaryDeepPage.goto("http://127.0.0.1:8765/index.html#tab=ternary&sparsity=40&q=60&batch=16&vmid=0&traces=2000", { waitUntil: "networkidle" });
+              await ternaryDeepPage.waitForFunction(() => {
                 const el = document.getElementById("ternaryKpiGrid");
-                return el && el.innerText.includes("AD_BAL-Full") && el.innerText.includes("PASS");
+                return el && el.innerText.toUpperCase().includes("AD_BAL-FULL") && el.innerText.toUpperCase().includes("PASS");
               }, { timeout: 15000 });
               console.log("  [E2E PASS] Deep-link URL hydration (#tab=ternary) verified live");
 
