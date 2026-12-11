@@ -369,6 +369,7 @@
             <button id="modeScaBtn" class="btn btn-tab" type="button">5nm Side-Channel CPA</button>
             <button id="modeCompileBtn" class="btn btn-tab" type="button">High-Level Compiler (.th)</button>
             <button id="modeLayoutBtn" class="btn btn-tab" type="button">5nm Physical Layout</button>
+            <button id="modeSpectreBtn" class="btn btn-tab" type="button">Spectre-v1 OoO Lab</button>
             <button id="modeSingleBtn" class="btn btn-tab" type="button">Single-Core Editor</button>
           </div>
         </div>
@@ -500,6 +501,35 @@
           <div class="check-row">
             <label><input id="layoutShowHeatChk" type="checkbox" checked> 16&times;16 Thermal Underlay</label>
             <label><input id="layoutShowNetsChk" type="checkbox" checked> M1&ndash;M4 Routing Flightlines</label>
+          </div>
+        </div>
+
+        <!-- Spectre-v1 Out-of-Order Speculative Lab Controls -->
+        <div id="spectreControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            Cycle-accurate 2-wide OoO speculative core (2-bit BTB + ROB + 256-slot Flush+Reload L1 timing): extracts out-of-bounds secret bytes with <strong>0 architectural violations</strong> on Unprotected OoO vs. <strong>0 leaked bytes</strong> on Lean 4 &amp; 11th Yosys SAT proven <code class="mono">LFENCE</code> &amp; <code class="mono">InvisiSpec</code>.
+          </div>
+          <div>
+            <label class="field-label" for="spectreSecretInput"><span>Target Out-of-Bounds Secret String</span><span class="mono">ASCII/UTF-8</span></label>
+            <input id="spectreSecretInput" type="text" value="THERMO_SECRET_5NM!" maxlength="40" style="width:100%;background:var(--bg-input);color:var(--rose);border:1px solid var(--border-bright);border-radius:6px;padding:0.42rem 0.55rem;font-size:0.78rem;font-family:monospace;">
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="spectreFocusModeSelect"><span>Inspected Timing &amp; ROB View</span><span class="mono">3-way live</span></label>
+              <select id="spectreFocusModeSelect">
+                <option value="0">Unprotected OoO (Leaks Secret)</option>
+                <option value="1">LFENCE Barrier (Shielded)</option>
+                <option value="2">InvisiSpec Shadow Buffer (Shielded)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="spectreTrainSlider"><span>BTB Training Calls</span><span id="spectreTrainVal" class="mono">6</span></label>
+              <input id="spectreTrainSlider" type="range" min="1" max="12" step="1" value="6">
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="spectreByteInput"><span>Inspected Secret Byte Offset</span><span id="spectreByteVal" class="mono">Byte 0</span></label>
+            <input id="spectreByteInput" type="range" min="0" max="17" step="1" value="0">
           </div>
         </div>
 
@@ -674,6 +704,42 @@
             </div>
             <div id="layoutNetTable" class="scroll-box mono" style="max-height:220px;"></div>
           </div>
+        </section>
+
+        <!-- Spectre-v1 Out-of-Order Speculative Lab View (visible in Spectre mode) -->
+        <section id="spectreView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Spectre-v1 OoO Flush+Reload: Unprotected vs. LFENCE vs. InvisiSpec</span>
+              <span id="spectreBadge" class="pill ready">LFENCE + INVISISPEC: 0 BYTES LEAKED (LEAN 4 + 11TH YOSYS SAT PROVEN)</span>
+            </div>
+            <div id="spectreKpiGrid" class="ab-grid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--rose)">256-Slot Flush+Reload L1 Cache-Timing Histogram (L1 Hit = 4 cyc vs. L3 Miss = 52 cyc)</span>
+              <span id="spectreHistMeta" class="panel-sub mono"></span>
+            </div>
+            <svg id="plotSpectreTiming" class="plot" viewBox="0 0 720 185" style="height:185px;"></svg>
+          </div>
+
+          <section class="state-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--cyan)">Cycle-Level ROB &amp; Speculative Squash Timeline</span>
+                <span id="spectreRobMeta" class="panel-sub mono"></span>
+              </div>
+              <div id="spectreRobLog" class="scroll-box mono" style="max-height:240px;"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--amber)">Byte-by-Byte Flush+Reload Recovery Comparison</span>
+                <span id="spectreMatrixMeta" class="panel-sub mono"></span>
+              </div>
+              <div id="spectreByteMatrix" class="scroll-box mono" style="max-height:240px;"></div>
+            </div>
+          </section>
         </section>
 
         <!-- Thermal & Waveform View (visible in Cluster & Single modes) -->
@@ -940,6 +1006,19 @@
       }
     }
 
+    function runWasmSpectreV1(secret, trainIters, focusByte, focusMode) {
+      const bytes = encoder.encode(secret);
+      const ptr = wasm.wasm_alloc(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      try {
+        return callWasmJson(() =>
+          wasm.run_spectre_v1_json(ptr, bytes.length, trainIters, focusByte, focusMode)
+        );
+      } finally {
+        wasm.wasm_free(ptr, bytes.length);
+      }
+    }
+
     function renderSlotList() {
       const container = document.getElementById("clusterSlotList");
       document.getElementById("slotCountLabel").textContent = String(clusterSlots.length);
@@ -1017,6 +1096,12 @@
           const weight = Number(document.getElementById("layoutWeightSlider").value);
           const showTherm = document.getElementById("layoutViewSelect").value === "1";
           res = runWasmPhysicalLayout(slug, ambientK, weight, showTherm);
+        } else if (currentMode === "spectre") {
+          const secret = document.getElementById("spectreSecretInput").value || "THERMO_SECRET_5NM!";
+          const train = Number(document.getElementById("spectreTrainSlider").value);
+          const fByte = Number(document.getElementById("spectreByteInput").value);
+          const fMode = Number(document.getElementById("spectreFocusModeSelect").value);
+          res = runWasmSpectreV1(secret, train, fByte, fMode);
         } else {
           const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
           const enableMig = document.getElementById("enableMigrationChk").checked;
@@ -1037,7 +1122,9 @@
             ? `Compiled ${lastResult.instruction_count} .thermo instructions & A/B verified (${lastResult.unscheduled_cycles} -> ${lastResult.scheduled_cycles} cycles)`
             : (lastResult.mode === "layout"
               ? `Placed & legalized ${lastResult.placed_cell_count} 5nm blocks across ${lastResult.row_count} rows + 16x16 thermal grid (A/B)`
-              : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`));
+              : (lastResult.mode === "spectre"
+                ? `Executed 3-way Spectre-v1 Flush+Reload attack across ${lastResult.unprotected.secret_len} secret bytes (3 x 256 L1 probe scans)`
+                : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`)));
         document.getElementById("perfMeta").textContent = `${unitLabel} in ${dtMs} ms (in-browser Rust WASM)`;
         document.getElementById("downloadCsvBtn").disabled = !lastResult.csv_trace;
         document.getElementById("downloadJsonBtn").disabled = false;
@@ -1047,6 +1134,7 @@
           document.getElementById("scaView").style.display = "none";
           document.getElementById("compileView").style.display = "none";
           document.getElementById("layoutView").style.display = "none";
+          document.getElementById("spectreView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderMesiResults(lastResult);
           return;
@@ -1056,6 +1144,7 @@
           document.getElementById("scaView").style.display = "flex";
           document.getElementById("compileView").style.display = "none";
           document.getElementById("layoutView").style.display = "none";
+          document.getElementById("spectreView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderSideChannelResults(lastResult);
           return;
@@ -1065,6 +1154,7 @@
           document.getElementById("scaView").style.display = "none";
           document.getElementById("compileView").style.display = "flex";
           document.getElementById("layoutView").style.display = "none";
+          document.getElementById("spectreView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderCompileResults(lastResult);
           return;
@@ -1074,8 +1164,19 @@
           document.getElementById("scaView").style.display = "none";
           document.getElementById("compileView").style.display = "none";
           document.getElementById("layoutView").style.display = "flex";
+          document.getElementById("spectreView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderLayoutResults(lastResult);
+          return;
+        }
+        if (lastResult.mode === "spectre") {
+          document.getElementById("mesiView").style.display = "none";
+          document.getElementById("scaView").style.display = "none";
+          document.getElementById("compileView").style.display = "none";
+          document.getElementById("layoutView").style.display = "none";
+          document.getElementById("spectreView").style.display = "flex";
+          document.getElementById("thermalView").style.display = "none";
+          renderSpectreResults(lastResult);
           return;
         }
 
@@ -1083,6 +1184,7 @@
         document.getElementById("scaView").style.display = "none";
         document.getElementById("compileView").style.display = "none";
         document.getElementById("layoutView").style.display = "none";
+        document.getElementById("spectreView").style.display = "none";
         document.getElementById("thermalView").style.display = "flex";
 
         const traceLen = lastResult.cycle_trace.length;
@@ -1703,6 +1805,93 @@
       document.getElementById("layoutNetTable").innerHTML = hdr + rows;
     }
 
+    function renderSpectreResults(r) {
+      const u = r.unprotected, lf = r.lfence, inv = r.invisispec;
+      const focusObj = r.focus_mode === "lfence" ? lf : (r.focus_mode === "invisispec" ? inv : u);
+
+      const byteSlider = document.getElementById("spectreByteInput");
+      byteSlider.max = String(Math.max(0, u.secret_len - 1));
+      byteSlider.value = String(r.focus_byte_idx);
+      document.getElementById("spectreByteVal").textContent =
+        `Byte ${r.focus_byte_idx} (0x${r.focus_true_byte.toString(16).toUpperCase().padStart(2, "0")})`;
+
+      document.getElementById("spectreKpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Unprotected OoO (Vulnerable)</div>
+          <div class="kpi-val mono" style="color:var(--rose)">${u.bytes_leaked} / ${u.secret_len} leaked</div>
+          <div class="kpi-sub mono">"${u.recovered_string}" · 0 arch violations · ${u.l1_pollutions} L1 pollutions</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">LFENCE Speculation Barrier</div>
+          <div class="kpi-val mono" style="color:var(--emerald)">${lf.bytes_leaked} / ${lf.secret_len} leaked</div>
+          <div class="kpi-sub mono">0 transient loads · +${r.lfence_overhead_pct.toFixed(1)}% benign cycle overhead</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">InvisiSpec Shadow Buffer</div>
+          <div class="kpi-val mono" style="color:var(--cyan)">${inv.bytes_leaked} / ${inv.secret_len} leaked</div>
+          <div class="kpi-sub mono">${inv.shadow_flushes} shadow flushes · +${r.invisispec_overhead_pct.toFixed(1)}% benign overhead</div>
+        </div>
+      `;
+
+      // 256-Slot Flush+Reload Timing Histogram
+      const svg = document.getElementById("plotSpectreTiming");
+      const W = 720, H = 185, padL = 46, padR = 14, padT = 14, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxCyc = 60;
+      const barW = plotW / 256;
+      const yFor = (c) => padT + (1 - Math.min(c, maxCyc) / maxCyc) * plotH;
+
+      document.getElementById("spectreHistMeta").textContent =
+        `${focusObj.label} | Secret[${r.focus_byte_idx}] = 0x${r.focus_true_byte.toString(16).toUpperCase().padStart(2, "0")} | Probe Latency = ${r.focus_probe_latencies[r.focus_true_byte]} cyc`;
+
+      let grid = "";
+      for (const tick of [0, 20, 40, 60]) {
+        const y = yFor(tick);
+        grid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${tick === 20 ? "#fbbf24" : "#1e293b"}" stroke-width="${tick === 20 ? "1.2" : "1"}" ${tick === 20 ? 'stroke-dasharray="4 3"' : ""}/>`;
+        grid += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" fill="${tick === 20 ? "#fbbf24" : "#64748b"}" font-size="9.5" font-family="monospace" text-anchor="end">${tick}c</text>`;
+      }
+
+      let bars = "";
+      r.focus_probe_latencies.forEach((cyc, slot) => {
+        const x = padL + slot * barW;
+        const y = yFor(cyc);
+        const h = padT + plotH - y;
+        const isSecret = slot === r.focus_true_byte;
+        const isHit = cyc < 20;
+        const fill = isHit ? "#fb7185" : (isSecret ? "#34d399" : "#334155");
+        bars += `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${(isSecret ? Math.max(barW * 2.1, 3.0) : Math.max(barW, 1.8)).toFixed(2)}" height="${h.toFixed(2)}" fill="${fill}"><title>Probe Slot 0x${slot.toString(16).toUpperCase().padStart(2, "0")} ('${slot >= 32 && slot <= 126 ? String.fromCharCode(slot) : "."}'): ${cyc} cycles</title></rect>`;
+      });
+
+      const sx = padL + r.focus_true_byte * barW;
+      const secretMarker = `<line x1="${sx.toFixed(1)}" y1="${padT}" x2="${sx.toFixed(1)}" y2="${padT + plotH}" stroke="#22d3ee" stroke-width="1.2" stroke-dasharray="3 2"/>`;
+      svg.innerHTML = `${grid}${bars}${secretMarker}<text x="${padL}" y="${H - 6}" fill="#64748b" font-size="9.5" font-family="monospace">Slot 0x00</text><text x="${padL + plotW / 2}" y="${H - 6}" fill="#94a3b8" font-size="9.5" font-family="monospace" text-anchor="middle">Yellow dashed = 20 cyc L1 Hit Threshold | Red drop = Secret Byte Leaked via L1 Cache Hit!</text><text x="${W - padR}" y="${H - 6}" fill="#64748b" font-size="9.5" font-family="monospace" text-anchor="end">Slot 0xFF</text>`;
+
+      // ROB Timeline
+      document.getElementById("spectreRobMeta").textContent = `${r.focus_timeline.length} events · ${focusObj.rob_squashes} total ROB squashes`;
+      document.getElementById("spectreRobLog").innerHTML = r.focus_timeline.map((ev) => `
+        <div style="margin-bottom:0.45rem;padding-bottom:0.4rem;border-bottom:1px solid rgba(30,41,59,0.5);">
+          <span style="color:#64748b">cyc ${String(ev.cycle).padStart(3, " ")}</span> ·
+          <span style="color:${ev.leaked ? "var(--rose)" : (ev.speculative ? "var(--amber)" : "var(--emerald)")};font-weight:700">[${ev.stage}]</span>
+          <span style="color:#e2e8f0">${ev.detail}</span>
+        </div>
+      `).join("");
+
+      // Byte-by-Byte Matrix
+      document.getElementById("spectreMatrixMeta").textContent = `${u.secret_len} bytes attacked`;
+      const hdr = `<div style="display:grid;grid-template-columns:46px 76px 125px 115px 115px;gap:0.35rem;color:#94a3b8;padding-bottom:0.35rem;border-bottom:1px solid #1e293b;font-weight:700;"><span>Idx</span><span>Secret</span><span>Unprotected</span><span>LFENCE</span><span>InvisiSpec</span></div>`;
+      const fmtCell = (b) => `<span style="color:${b.leaked ? "#fb7185" : "#34d399"}">${b.leaked ? `${b.rec_hex} (${b.true_lat}c)` : `SAFE (${b.true_lat}c)`}</span>`;
+      const mRows = u.bytes.map((_, i) => `
+        <div style="display:grid;grid-template-columns:46px 76px 125px 115px 115px;gap:0.35rem;padding:0.22rem 0;border-bottom:1px solid rgba(30,41,59,0.45);${i === r.focus_byte_idx ? "background:rgba(34,211,238,0.08);" : ""}">
+          <span style="color:#94a3b8">#${i}</span>
+          <span style="color:var(--cyan);font-weight:700">'${u.bytes[i].true_char}' ${u.bytes[i].true_hex}</span>
+          ${fmtCell(u.bytes[i])}
+          ${fmtCell(lf.bytes[i])}
+          ${fmtCell(inv.bytes[i])}
+        </div>
+      `).join("");
+      document.getElementById("spectreByteMatrix").innerHTML = hdr + mRows;
+    }
+
     // UI Wiring
     function setMode(mode) {
       currentMode = mode;
@@ -1711,12 +1900,14 @@
       document.getElementById("modeScaBtn").classList.toggle("active", mode === "sidechannel");
       document.getElementById("modeCompileBtn").classList.toggle("active", mode === "compiler");
       document.getElementById("modeLayoutBtn").classList.toggle("active", mode === "layout");
+      document.getElementById("modeSpectreBtn").classList.toggle("active", mode === "spectre");
       document.getElementById("modeSingleBtn").classList.toggle("active", mode === "single");
       document.getElementById("clusterControls").style.display = mode === "cluster" ? "flex" : "none";
       document.getElementById("mesiControls").style.display = mode === "mesi_soc" ? "flex" : "none";
       document.getElementById("scaControls").style.display = mode === "sidechannel" ? "flex" : "none";
       document.getElementById("compileControls").style.display = mode === "compiler" ? "flex" : "none";
       document.getElementById("layoutControls").style.display = mode === "layout" ? "flex" : "none";
+      document.getElementById("spectreControls").style.display = mode === "spectre" ? "flex" : "none";
       document.getElementById("singleControls").style.display = mode === "single" ? "flex" : "none";
       if (mode === "single") {
         document.getElementById("stressSlider").value = "0";
@@ -1734,7 +1925,18 @@
     document.getElementById("modeScaBtn").addEventListener("click", () => setMode("sidechannel"));
     document.getElementById("modeCompileBtn").addEventListener("click", () => setMode("compiler"));
     document.getElementById("modeLayoutBtn").addEventListener("click", () => setMode("layout"));
+    document.getElementById("modeSpectreBtn").addEventListener("click", () => setMode("spectre"));
     document.getElementById("modeSingleBtn").addEventListener("click", () => setMode("single"));
+
+    document.getElementById("spectreFocusModeSelect").addEventListener("change", runSimulation);
+    document.getElementById("spectreTrainSlider").addEventListener("input", (e) => {
+      document.getElementById("spectreTrainVal").textContent = e.target.value;
+    });
+    document.getElementById("spectreTrainSlider").addEventListener("change", runSimulation);
+    document.getElementById("spectreByteInput").addEventListener("input", (e) => {
+      document.getElementById("spectreByteVal").textContent = `Byte ${e.target.value}`;
+    });
+    document.getElementById("spectreByteInput").addEventListener("change", runSimulation);
 
     document.getElementById("layoutDesignSelect").addEventListener("change", runSimulation);
     document.getElementById("layoutViewSelect").addEventListener("change", runSimulation);
