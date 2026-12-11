@@ -617,10 +617,10 @@ pub fn build_v2_verification_matrix() -> Vec<VerificationMatrixRow> {
         VerificationMatrixRow {
             id: "SAT-27".into(),
             domain: "DOM-Keccak-f[1600] Core".into(),
-            artifact: "keccak_dom_core.v (2-cyc/rnd)".into(),
+            artifact: "keccak_dom_core.v (10,591 cells)".into(),
             sat_proof: "2^608 Full-Round + FIPS 202 Co-Sim".into(),
             lean_theorem: "Sec 27: Theta/RhoPi/Iota Linear".into(),
-            fmax_5nm: ">= 2.00 GHz".into(),
+            fmax_5nm: "1.54 GHz".into(),
             status: "VERIFIED",
         },
         VerificationMatrixRow {

@@ -79,7 +79,7 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.4.0`) â€
 | `CNTFET-SPICE` | 3-Rail ZVS Analog TVLA | `ternary_zvs_3tier.cir (Q=50 LC)` | Live ngspice -b (<1% AD_BAL Delta) | `Sec 25: ternaryMacSat_sign_sym` | 17.5x-30.4x Win |
 | `SAT-25` | FIPS 202 DOM-Keccak | `keccak_dom_chi.v (762 cells)` | 2^120 DOM Chi + 5-Bit Bijection | `Sec 26: keccakChi5_bijective` | 60.35 GHz |
 | `SAT-26` | FIPS 204 ML-DSA NTT | `mldsa_ntt_butterfly.v (5,016 cells)` | 2^71 Solinas + Butterfly Conserv | `Sec 26: mldsaButterfly_conserv` | 2.15 GHz |
-| `SAT-27` | DOM-Keccak-f[1600] Core | `keccak_dom_core.v (2-cyc/rnd)` | 2^608 Full-Round + FIPS 202 Co-Sim | `Sec 27: Theta/RhoPi/Iota Linear` | >= 2.00 GHz |
+| `SAT-27` | DOM-Keccak-f[1600] Core | `keccak_dom_core.v (10,591 cells)` | 2^608 Full-Round + FIPS 202 Co-Sim | `Sec 27: Theta/RhoPi/Iota Linear` | 1.54 GHz |
 | `PROBE-VERIFY` | Static Glitch Probing | `probe_verifier.rs (5nm Liberty)` | Exact d=1/d=2 TVD on Yosys Gates | `Sec 27: glitchCone_dom_reg_unif` | TVD 1.0 -> 0.0 |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |

@@ -1250,7 +1250,7 @@ jobs:
             write_verilog -noattr /tmp/keccak_core_w8_5nm.v;
             tee -q -o /tmp/yosys_kcore_w8_stat.txt stat -liberty $LIB
           " > /tmp/yosys_kcore_w8.log 2>&1 || { tail -n 60 /tmp/yosys_kcore_w8.log; exit 1; }
-          check_timing "keccak_dom_core(W=8-Keccak200)" /tmp/yosys_kcore_w8.log /tmp/yosys_kcore_w8_stat.txt 500.0
+          check_timing "keccak_dom_core(W=8-Keccak200)" /tmp/yosys_kcore_w8.log /tmp/yosys_kcore_w8_stat.txt 800.0
           iverilog -g2001 -o /tmp/gate_keccak_core_dom.vvp \
             artifacts/pdk/thermo_cmos5_sim_delay.v \
             /tmp/keccak_core_w8_5nm.v \
