@@ -283,16 +283,14 @@ pub fn analytical_cell_point(cell: StdCellKind, pdk: PdkNode, c_load_ff: f64) ->
 }
 
 fn parse_measure_value(stdout: &str, name: &str) -> Option<f64> {
-    let key = format!("{} =", name);
     for line in stdout.lines() {
         let trimmed = line.trim();
-        if let Some(pos) = trimmed.find(&key) {
-            let rest = trimmed[pos + key.len()..].trim();
-            if let Some(tok) = rest.split_whitespace().next()
-                && let Ok(v) = tok.parse::<f64>()
-            {
-                return Some(v);
-            }
+        if let Some((lhs, rhs)) = trimmed.split_once('=')
+            && lhs.trim().eq_ignore_ascii_case(name)
+            && let Some(tok) = rhs.split_whitespace().next()
+            && let Ok(v) = tok.parse::<f64>()
+        {
+            return Some(v);
         }
     }
     None
@@ -484,6 +482,18 @@ mod tests {
         assert!(rep.node_scaling_monotonicity_pass);
         assert!(rep.sample_spice_deck.contains(".MEASURE TRAN tphl"));
         assert!(rep.sample_spice_deck.contains(".MODEL NCH NMOS"));
+
+        // Verify parser handles ngspice's column-aligned `.MEASURE TRAN` output
+        let sample_ngspice = "tphl                =  1.849680e-12 targ=  6.434968e-11 trig=  6.250000e-11\n\
+                              tplh                =  1.822123e-12 targ=  2.093221e-10 trig=  2.075000e-10\n\
+                              q_vdd               =   -1.15519e-15 from=  0.00000e+00 to=  4.00000e-10\n";
+        assert!((parse_measure_value(sample_ngspice, "tphl").unwrap() - 1.84968e-12).abs() < 1e-18);
+        assert!(
+            (parse_measure_value(sample_ngspice, "tplh").unwrap() - 1.822123e-12).abs() < 1e-18
+        );
+        assert!(
+            (parse_measure_value(sample_ngspice, "q_vdd").unwrap() + 1.15519e-15).abs() < 1e-21
+        );
     }
 
     #[test]
