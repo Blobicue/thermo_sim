@@ -367,9 +367,10 @@
             <button id="modeClusterBtn" class="btn btn-tab active" type="button">8-Core Thermal Migration</button>
             <button id="modeMesiBtn" class="btn btn-tab" type="button">Hardware MESI SoC</button>
             <button id="modeScaBtn" class="btn btn-tab" type="button">5nm Side-Channel CPA</button>
+            <button id="modeDfaBtn" class="btn btn-tab" type="button">5nm Fault-Injection DFA</button>
+            <button id="modeSpectreBtn" class="btn btn-tab" type="button">Spectre-v1 OoO Lab</button>
             <button id="modeCompileBtn" class="btn btn-tab" type="button">High-Level Compiler (.th)</button>
             <button id="modeLayoutBtn" class="btn btn-tab" type="button">5nm Physical Layout</button>
-            <button id="modeSpectreBtn" class="btn btn-tab" type="button">Spectre-v1 OoO Lab</button>
             <button id="modeSingleBtn" class="btn btn-tab" type="button">Single-Core Editor</button>
           </div>
         </div>
@@ -545,6 +546,32 @@
             <label class="field-label" for="spectreByteInput"><span>Inspected Secret Byte Offset</span><span id="spectreByteVal" class="mono">Byte 0</span></label>
             <input id="spectreByteInput" type="range" min="0" max="17" step="1" value="0">
           </div>
+        </div>
+
+        <!-- 5nm Active Fault-Injection AES-128 DFA Controls -->
+        <div id="dfaControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            Injects a 5nm CMOS V<sub>dd</sub> voltage-droop glitch during FIPS 197 AES-128 Round 9, runs genuine <strong>Piret&ndash;Quisquater DFA</strong> (collapsing 2<sup>32</sup> &rarr; ~1000 &rarr; 1 per column in 2 faults!), and compares Unprotected AES-128 against Lean 4 &amp; 12th Yosys SAT proven <code class="mono">TMR Majority Voter</code> &amp; <code class="mono">Dual-Rail Fault Trap</code>.
+          </div>
+          <div>
+            <label class="field-label" for="dfaKeyInput"><span>Target 128-Bit AES Master Key (32 hex)</span><span class="mono">FIPS 197</span></label>
+            <input id="dfaKeyInput" type="text" value="2b7e151628aed2a6abf7158809cf4f3c" maxlength="40" style="width:100%;background:var(--bg-input);color:var(--amber);border:1px solid var(--border-bright);border-radius:6px;padding:0.42rem 0.55rem;font-size:0.78rem;font-family:monospace;">
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="dfaGlitchSlider"><span>V<sub>dd</sub> Glitch Droop</span><span id="dfaGlitchVal" class="mono">155 mV</span></label>
+              <input id="dfaGlitchSlider" type="range" min="0" max="300" step="5" value="155">
+            </div>
+            <div>
+              <label class="field-label" for="dfaFocusSelect"><span>Inspected Diffusion Matrix</span><span class="mono">3-way live</span></label>
+              <select id="dfaFocusSelect">
+                <option value="0">Unprotected 5nm AES-128 (Broken)</option>
+                <option value="1">TMR Majority Voter (Masked)</option>
+                <option value="2">Dual-Rail Fault Trap (Zeroized)</option>
+              </select>
+            </div>
+          </div>
+          <div id="dfaSlackGauge" class="scroll-box mono" style="padding:0.48rem 0.65rem;font-size:0.74rem;"></div>
         </div>
 
         <!-- Single-Core Controls -->
@@ -753,6 +780,35 @@
                 <span id="spectreMatrixMeta" class="panel-sub mono"></span>
               </div>
               <div id="spectreByteMatrix" class="scroll-box mono" style="max-height:240px;"></div>
+            </div>
+          </section>
+        </section>
+
+        <!-- 5nm Active Fault-Injection DFA View (visible in DFA mode) -->
+        <section id="dfaView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">5nm Active Fault-Injection (AES-128 Round-9 DFA): Unprotected vs. TMR vs. Dual-Rail Trap</span>
+              <span id="dfaBadge" class="pill ready">TMR + DUAL-RAIL TRAP: 0 BYTES LEAKED (LEAN 4 + 12TH YOSYS SAT PROVEN)</span>
+            </div>
+            <div id="dfaKpiGrid" class="ab-grid"></div>
+          </div>
+
+          <section class="state-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--rose)">4&times;4 AES State Differential Mask (Clean CT &oplus; Glitched CT, Col 0)</span>
+                <span id="dfaMatrixMeta" class="panel-sub mono"></span>
+              </div>
+              <div id="dfaStateMatrix" style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.45rem;"></div>
+              <div id="dfaCtSummary" class="scroll-box mono" style="margin-top:0.35rem;font-size:0.72rem;"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--cyan)">Piret&ndash;Quisquater Subkey Search Collapse (2<sup>32</sup> &rarr; ~1000 &rarr; 1)</span>
+                <span id="dfaColMeta" class="panel-sub mono"></span>
+              </div>
+              <div id="dfaColTable" class="scroll-box mono" style="max-height:260px;"></div>
             </div>
           </section>
         </section>
@@ -1034,6 +1090,19 @@
       }
     }
 
+    function runWasmFaultDfa(keyHex, droopMv, focusMode) {
+      const bytes = encoder.encode(keyHex);
+      const ptr = wasm.wasm_alloc(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      try {
+        return callWasmJson(() =>
+          wasm.run_fault_dfa_json(ptr, bytes.length, droopMv, focusMode)
+        );
+      } finally {
+        wasm.wasm_free(ptr, bytes.length);
+      }
+    }
+
     function renderSlotList() {
       const container = document.getElementById("clusterSlotList");
       document.getElementById("slotCountLabel").textContent = String(clusterSlots.length);
@@ -1117,6 +1186,11 @@
           const fByte = Number(document.getElementById("spectreByteInput").value);
           const fMode = Number(document.getElementById("spectreFocusModeSelect").value);
           res = runWasmSpectreV1(secret, train, fByte, fMode);
+        } else if (currentMode === "dfa") {
+          const keyHex = document.getElementById("dfaKeyInput").value;
+          const droop = Number(document.getElementById("dfaGlitchSlider").value);
+          const fMode = Number(document.getElementById("dfaFocusSelect").value);
+          res = runWasmFaultDfa(keyHex, droop, fMode);
         } else {
           const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
           const enableMig = document.getElementById("enableMigrationChk").checked;
@@ -1139,7 +1213,9 @@
               ? `Placed & legalized ${lastResult.placed_cell_count} 5nm blocks across ${lastResult.row_count} rows + 16x16 thermal grid (A/B)`
               : (lastResult.mode === "spectre"
                 ? `Executed 3-way Spectre-v1 Flush+Reload attack across ${lastResult.unprotected.secret_len} secret bytes (3 x 256 L1 probe scans)`
-                : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`)));
+                : (lastResult.mode === "dfa"
+                  ? `Ran 3-way 10-round FIPS 197 AES-128 Round-9 Piret-Quisquater DFA (${lastResult.glitch.droop_mv} mV Vdd droop, slack ${lastResult.glitch.setup_slack_ps.toFixed(1)} ps)`
+                  : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`))));
         document.getElementById("perfMeta").textContent = `${unitLabel} in ${dtMs} ms (in-browser Rust WASM)`;
         document.getElementById("downloadCsvBtn").disabled = !lastResult.csv_trace;
         document.getElementById("downloadJsonBtn").disabled = false;
@@ -1150,6 +1226,7 @@
           document.getElementById("compileView").style.display = "none";
           document.getElementById("layoutView").style.display = "none";
           document.getElementById("spectreView").style.display = "none";
+          document.getElementById("dfaView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderMesiResults(lastResult);
           return;
@@ -1160,6 +1237,7 @@
           document.getElementById("compileView").style.display = "none";
           document.getElementById("layoutView").style.display = "none";
           document.getElementById("spectreView").style.display = "none";
+          document.getElementById("dfaView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderSideChannelResults(lastResult);
           return;
@@ -1170,6 +1248,7 @@
           document.getElementById("compileView").style.display = "flex";
           document.getElementById("layoutView").style.display = "none";
           document.getElementById("spectreView").style.display = "none";
+          document.getElementById("dfaView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderCompileResults(lastResult);
           return;
@@ -1180,6 +1259,7 @@
           document.getElementById("compileView").style.display = "none";
           document.getElementById("layoutView").style.display = "flex";
           document.getElementById("spectreView").style.display = "none";
+          document.getElementById("dfaView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderLayoutResults(lastResult);
           return;
@@ -1190,8 +1270,20 @@
           document.getElementById("compileView").style.display = "none";
           document.getElementById("layoutView").style.display = "none";
           document.getElementById("spectreView").style.display = "flex";
+          document.getElementById("dfaView").style.display = "none";
           document.getElementById("thermalView").style.display = "none";
           renderSpectreResults(lastResult);
+          return;
+        }
+        if (lastResult.mode === "dfa") {
+          document.getElementById("mesiView").style.display = "none";
+          document.getElementById("scaView").style.display = "none";
+          document.getElementById("compileView").style.display = "none";
+          document.getElementById("layoutView").style.display = "none";
+          document.getElementById("spectreView").style.display = "none";
+          document.getElementById("dfaView").style.display = "flex";
+          document.getElementById("thermalView").style.display = "none";
+          renderDfaResults(lastResult);
           return;
         }
 
@@ -1200,6 +1292,7 @@
         document.getElementById("compileView").style.display = "none";
         document.getElementById("layoutView").style.display = "none";
         document.getElementById("spectreView").style.display = "none";
+        document.getElementById("dfaView").style.display = "none";
         document.getElementById("thermalView").style.display = "flex";
 
         const traceLen = lastResult.cycle_trace.length;
@@ -1932,12 +2025,85 @@
       document.getElementById("spectreByteMatrix").innerHTML = hdr + mRows;
     }
 
+    function renderDfaResults(r) {
+      const g = r.glitch;
+      const u = r.unprotected, t = r.tmr, d = r.dual_rail;
+      const focusObj = r.focus_mode === "tmr" ? t : (r.focus_mode === "dual_rail" ? d : u);
+
+      const regCol = g.regime === "dfa_window" ? "var(--rose)" : (g.regime === "safe" ? "var(--emerald)" : "var(--amber)");
+      document.getElementById("dfaSlackGauge").innerHTML = `
+        <div style="color:${regCol};font-weight:700">${g.regime_label}</div>
+        <div style="color:#94a3b8;margin-top:0.2rem">V<sub>eff</sub>=${g.vdd_eff_v.toFixed(3)} V · T<sub>crit</sub>=${g.crit_path_ps.toFixed(1)} ps vs T<sub>clk</sub>=${g.clock_period_ps.toFixed(1)} ps · Slack <strong style="color:${regCol}">${g.setup_slack_ps >= 0 ? "+" : ""}${g.setup_slack_ps.toFixed(1)} ps</strong></div>
+      `;
+
+      document.getElementById("dfaKpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Unprotected 5nm AES-128</div>
+          <div class="kpi-val mono" style="color:${u.bytes_recovered === 16 ? "var(--rose)" : "var(--emerald)"}">${u.bytes_recovered} / 16 stolen</div>
+          <div class="kpi-sub mono">${u.recovered_key_hex.slice(0, 16)}... · 1.00&times; area</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">TMR Majority Voter (3-Way)</div>
+          <div class="kpi-val mono" style="color:var(--emerald)">${t.bytes_recovered} / 16 stolen</div>
+          <div class="kpi-sub mono">${t.faults_masked}/${t.faults_injected} faults masked · ${t.area_overhead.toFixed(2)}&times; area</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Dual-Rail Fault Trap</div>
+          <div class="kpi-val mono" style="color:var(--cyan)">${d.bytes_recovered} / 16 stolen</div>
+          <div class="kpi-sub mono">${d.zeroized}/${d.faults_injected} outputs zeroized · ${d.area_overhead.toFixed(2)}&times; area</div>
+        </div>
+      `;
+
+      // 4x4 Column-Major AES Ciphertext Differential Grid
+      document.getElementById("dfaMatrixMeta").textContent = `${focusObj.label}`;
+      let gridHtml = "";
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+          const idx = col * 4 + row;
+          const hex = focusObj.diff_mask[idx];
+          const hot = hex !== "00";
+          const bg = hot
+            ? (focusObj.mode === "dual_rail" ? "rgba(34,211,238,0.16)" : "rgba(251,113,133,0.22)")
+            : "var(--bg-card)";
+          const br = hot
+            ? (focusObj.mode === "dual_rail" ? "rgba(34,211,238,0.65)" : "rgba(251,113,133,0.7)")
+            : "var(--border-dim)";
+          gridHtml += `
+            <div class="mono" style="background:${bg};border:1px solid ${br};border-radius:6px;padding:0.45rem;text-align:center;">
+              <div style="font-size:0.65rem;color:#94a3b8">CT[${idx}]</div>
+              <div style="font-size:0.95rem;font-weight:700;color:${hot ? "#f8fafc" : "#64748b"}">0x${hex.toUpperCase()}</div>
+            </div>
+          `;
+        }
+      }
+      document.getElementById("dfaStateMatrix").innerHTML = gridHtml;
+      document.getElementById("dfaCtSummary").innerHTML =
+        `<div><span style="color:#94a3b8">Clean FIPS CT :</span> <span style="color:var(--emerald)">${r.clean_ct_hex}</span></div>` +
+        `<div><span style="color:#94a3b8">Glitched CT   :</span> <span style="color:${focusObj.faulty_ct_hex === r.clean_ct_hex ? "var(--emerald)" : "var(--rose)"}">${focusObj.faulty_ct_hex}</span></div>` +
+        `<div><span style="color:#94a3b8">Recovered Key :</span> <span style="color:${focusObj.bytes_recovered === 16 ? "var(--rose)" : "var(--cyan)"}">${focusObj.recovered_key_hex}</span></div>`;
+
+      // Per-Column Candidate Collapse Table
+      document.getElementById("dfaColMeta").textContent = `2 glitches/col = 8 total faults`;
+      const hdr = `<div style="display:grid;grid-template-columns:56px 96px 86px 86px 1fr;gap:0.35rem;color:#94a3b8;padding-bottom:0.35rem;border-bottom:1px solid #1e293b;font-weight:700;"><span>Col</span><span>CT Bytes</span><span>Fault #1</span><span>Fault #2</span><span>Verdict</span></div>`;
+      const rows = focusObj.columns.map((c) => `
+        <div style="display:grid;grid-template-columns:56px 96px 86px 86px 1fr;gap:0.35rem;padding:0.32rem 0;border-bottom:1px solid rgba(30,41,59,0.45);">
+          <span style="color:var(--cyan);font-weight:700">Col ${c.col}</span>
+          <span style="color:#94a3b8">[${c.ct_idx.join(",")}]</span>
+          <span>${c.cands1.toLocaleString()}</span>
+          <span style="color:${c.unique ? "var(--rose)" : "var(--emerald)"};font-weight:700">${c.cands2.toLocaleString()}</span>
+          <span style="color:${c.unique ? "var(--rose)" : "var(--emerald)"}">${c.unique ? `K10=[${c.true_k10.join("")}] BROKEN` : "SHIELDED"}</span>
+        </div>
+      `).join("");
+      document.getElementById("dfaColTable").innerHTML = hdr + rows;
+    }
+
     // UI Wiring
     function setMode(mode) {
       currentMode = mode;
       document.getElementById("modeClusterBtn").classList.toggle("active", mode === "cluster");
       document.getElementById("modeMesiBtn").classList.toggle("active", mode === "mesi_soc");
       document.getElementById("modeScaBtn").classList.toggle("active", mode === "sidechannel");
+      document.getElementById("modeDfaBtn").classList.toggle("active", mode === "dfa");
       document.getElementById("modeCompileBtn").classList.toggle("active", mode === "compiler");
       document.getElementById("modeLayoutBtn").classList.toggle("active", mode === "layout");
       document.getElementById("modeSpectreBtn").classList.toggle("active", mode === "spectre");
@@ -1945,6 +2111,7 @@
       document.getElementById("clusterControls").style.display = mode === "cluster" ? "flex" : "none";
       document.getElementById("mesiControls").style.display = mode === "mesi_soc" ? "flex" : "none";
       document.getElementById("scaControls").style.display = mode === "sidechannel" ? "flex" : "none";
+      document.getElementById("dfaControls").style.display = mode === "dfa" ? "flex" : "none";
       document.getElementById("compileControls").style.display = mode === "compiler" ? "flex" : "none";
       document.getElementById("layoutControls").style.display = mode === "layout" ? "flex" : "none";
       document.getElementById("spectreControls").style.display = mode === "spectre" ? "flex" : "none";
@@ -1963,10 +2130,17 @@
     document.getElementById("modeClusterBtn").addEventListener("click", () => setMode("cluster"));
     document.getElementById("modeMesiBtn").addEventListener("click", () => setMode("mesi_soc"));
     document.getElementById("modeScaBtn").addEventListener("click", () => setMode("sidechannel"));
+    document.getElementById("modeDfaBtn").addEventListener("click", () => setMode("dfa"));
     document.getElementById("modeCompileBtn").addEventListener("click", () => setMode("compiler"));
     document.getElementById("modeLayoutBtn").addEventListener("click", () => setMode("layout"));
     document.getElementById("modeSpectreBtn").addEventListener("click", () => setMode("spectre"));
     document.getElementById("modeSingleBtn").addEventListener("click", () => setMode("single"));
+
+    document.getElementById("dfaGlitchSlider").addEventListener("input", (e) => {
+      document.getElementById("dfaGlitchVal").textContent = `${e.target.value} mV`;
+    });
+    document.getElementById("dfaGlitchSlider").addEventListener("change", runSimulation);
+    document.getElementById("dfaFocusSelect").addEventListener("change", runSimulation);
 
     document.getElementById("spectreFocusModeSelect").addEventListener("change", runSimulation);
     document.getElementById("spectreTrainSlider").addEventListener("input", (e) => {

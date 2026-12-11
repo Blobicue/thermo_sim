@@ -270,6 +270,13 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "[+] Exported Speculative Execution Barrier RTL/TB/SAT artifacts to artifacts/foundry/"
             );
+
+            thermo_formal::formal::tmr_fault_rtl::export_tmr_fault_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported AES TMR Majority Voter & Dual-Rail Fault Trap RTL/TB/SAT artifacts to artifacts/foundry/"
+            );
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");

@@ -1,5 +1,6 @@
 pub mod cluster;
 pub mod compile;
+pub mod dfa;
 pub mod foundry;
 pub mod host;
 pub mod layout;

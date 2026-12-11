@@ -19,6 +19,7 @@ use thermo_sim::engine::multi_core_scheduler::{
     ClusterTaskSpec, MigrationPolicy, MultiCoreScheduler,
 };
 use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
+use thermo_sim::fault_injection::{DfaModeReport, run_dfa_three_way};
 use thermo_sim::gdsii::{export_layout_gdsii, verify_gdsii_stream};
 use thermo_sim::json_util::escape_json_string;
 use thermo_sim::manhattan_router::route_manhattan_m1_m4;
@@ -919,6 +920,123 @@ pub fn execute_spectre_v1_json(
     )
 }
 
+/// Execute a 3-way 5nm Active Fault-Injection AES-128 Round-9 DFA campaign
+/// (Unprotected AES-128 vs. TMR Majority Voter vs. Dual-Rail Fault Trap) and store JSON in `LAST_RESULT`.
+/// `focus_mode`: `0` = Unprotected, `1` = TMR Majority Voter, `2` = Dual-Rail Fault Trap.
+/// Returns `0` on success, `1` on key parse error.
+///
+/// # Safety
+/// `key_ptr` must point to `key_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_fault_dfa_json(
+    key_ptr: *const u8,
+    key_len: usize,
+    glitch_droop_mv: f64,
+    focus_mode: i32,
+) -> i32 {
+    let bytes = if key_ptr.is_null() || key_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(key_ptr, key_len) }
+    };
+
+    let Ok(key_hex) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Key bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    match execute_fault_dfa_json(key_hex, glitch_droop_mv, focus_mode) {
+        Ok(json) => {
+            store_result(json);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
+/// Pure-Rust 3-way 5nm Active Fault-Injection AES-128 DFA JSON serializer.
+pub fn execute_fault_dfa_json(
+    key_hex: &str,
+    glitch_droop_mv: f64,
+    focus_mode: i32,
+) -> Result<String, String> {
+    let cmp = run_dfa_three_way(key_hex, glitch_droop_mv)?;
+    let focus: &DfaModeReport = match focus_mode {
+        1 => &cmp.tmr,
+        2 => &cmp.dual_rail,
+        _ => &cmp.unprotected,
+    };
+
+    let ser_mode = |r: &DfaModeReport| -> String {
+        let cols: Vec<String> = r
+            .columns
+            .iter()
+            .map(|c| {
+                format!(
+                    "{{\"col\":{},\"cands1\":{},\"cands2\":{},\"unique\":{},\"ct_idx\":[{},{},{},{}],\"true_k10\":[\"{:02x}\",\"{:02x}\",\"{:02x}\",\"{:02x}\"]}}",
+                    c.col,
+                    c.candidates_after_fault1,
+                    c.candidates_after_fault2,
+                    c.unique_subkey_recovered,
+                    c.ct_indices[0],
+                    c.ct_indices[1],
+                    c.ct_indices[2],
+                    c.ct_indices[3],
+                    c.true_k10_bytes[0],
+                    c.true_k10_bytes[1],
+                    c.true_k10_bytes[2],
+                    c.true_k10_bytes[3]
+                )
+            })
+            .collect();
+        let diff_arr: Vec<String> = r
+            .sample_diff_mask
+            .iter()
+            .map(|b| format!("\"{:02x}\"", b))
+            .collect();
+        format!(
+            "{{\"mode\":\"{}\",\"label\":\"{}\",\"bytes_recovered\":{},\"recovered_key_hex\":\"{}\",\"faults_injected\":{},\"faults_masked\":{},\"alarms\":{},\"zeroized\":{},\"area_overhead\":{:.2},\"faulty_ct_hex\":\"{}\",\"diff_mask\":[{}],\"columns\":[{}]}}",
+            r.mode.slug(),
+            escape_json_string(r.mode.label()),
+            r.bytes_recovered,
+            r.recovered_key_hex,
+            r.faults_injected,
+            r.faults_masked_by_tmr,
+            r.fault_alarms_raised,
+            r.zeroized_outputs,
+            r.area_energy_overhead_ratio,
+            r.sample_faulty_ciphertext_hex,
+            diff_arr.join(","),
+            cols.join(",")
+        )
+    };
+
+    Ok(format!(
+        "{{\"ok\":true,\"mode\":\"dfa\",\"true_key_hex\":\"{}\",\"plaintext_hex\":\"{}\",\"clean_ct_hex\":\"{}\",\"focus_mode\":\"{}\",\"glitch\":{{\"droop_mv\":{:.1},\"vdd_eff_v\":{:.3},\"crit_path_ps\":{:.1},\"clock_period_ps\":{:.1},\"setup_slack_ps\":{:.1},\"regime\":\"{}\",\"regime_label\":\"{}\"}},\"unprotected\":{},\"tmr\":{},\"dual_rail\":{}}}",
+        cmp.true_key_hex,
+        cmp.plaintext_hex,
+        cmp.clean_ciphertext_hex,
+        focus.mode.slug(),
+        cmp.glitch.glitch_droop_mv,
+        cmp.glitch.effective_vdd_v,
+        cmp.glitch.glitched_crit_path_ps,
+        cmp.glitch.clock_period_ps,
+        cmp.glitch.setup_slack_ps,
+        cmp.glitch.regime.slug(),
+        escape_json_string(cmp.glitch.regime.label()),
+        ser_mode(&cmp.unprotected),
+        ser_mode(&cmp.tmr),
+        ser_mode(&cmp.dual_rail)
+    ))
+}
+
 /// Pure-Rust single-core execution returning structured JSON (shared by WASM ABI and native tests).
 pub fn execute_single_core_json(
     src: &str,
@@ -1527,5 +1645,30 @@ mod tests {
         assert!(json.contains("\"mode\":\"spectre\""));
         assert!(json.contains("\"recovered_string\":\"THERMO_SECRET_5NM!\""));
         assert!(json.contains("\"bytes_leaked\":0"));
+    }
+
+    #[test]
+    fn test_wasm_fault_dfa_abi_three_way() {
+        let key_hex = "2b7e151628aed2a6abf7158809cf4f3c";
+        let bytes = key_hex.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_fault_dfa_json(ptr, bytes.len(), 155.0, 0);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"dfa\""));
+        assert!(json.contains("\"bytes_recovered\":16"));
+        assert!(json.contains("\"bytes_recovered\":0"));
     }
 }

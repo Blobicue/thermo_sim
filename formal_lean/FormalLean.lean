@@ -1300,7 +1300,45 @@ theorem via_rc_monotone (rPerUm cPerUm rVia cLoad len1 len2 v1 v2 : Nat)
   exact Nat.add_le_add h1 h4
 
 
-/-! ## 14. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 14. Active Fault-Injection Defenses: TMR Majority Voting & Dual-Rail Fault Trap -/
+
+/-- Bitwise Triple Modular Redundancy (TMR) majority voter matching `aes_tmr_fault_voter.v` -/
+def tmrVoteBit (a b c : Bool) : Bool := (a && b) || (b && c) || (a && c)
+
+/-- Machine-checked Single-Fault Masking Theorems (TMR):
+    Injecting ANY bit-flip glitch `f` into lane 0, lane 1, or lane 2 is 100% masked! -/
+theorem tmr_masks_lane0_fault (x f : Bool) : tmrVoteBit (xor x f) x x = x := by
+  cases x <;> cases f <;> rfl
+
+theorem tmr_masks_lane1_fault (x f : Bool) : tmrVoteBit x (xor x f) x = x := by
+  cases x <;> cases f <;> rfl
+
+theorem tmr_masks_lane2_fault (x f : Bool) : tmrVoteBit x x (xor x f) = x := by
+  cases x <;> cases f <;> rfl
+
+/-- Bitvector (List Bool) TMR majority voting across arbitrary bus widths -/
+def tmrVoteVec : List Bool -> List Bool -> List Bool -> List Bool
+  | a :: as, b :: bs, c :: cs => tmrVoteBit a b c :: tmrVoteVec as bs cs
+  | _, _, _ => []
+
+/-- Dual-Rail Redundant Fault-Detection Trap:
+    returns `(alarm = false, a)` when `a == b`, and `(alarm = true, 0)` (zeroized!) on ANY mismatch! -/
+def dualRailTrap (a b : Nat) : Bool × Nat :=
+  if a = b then (false, a) else (true, 0)
+
+/-- Machine-checked Dual-Rail Fault-Trap Zeroization Theorem:
+    Any single-lane glitch producing `a ≠ b` guarantees `alarm = true` and zeroized ciphertext `0`! -/
+theorem dual_rail_trap_zeroizes_any_fault (a b : Nat) (hne : a ≠ b) :
+  dualRailTrap a b = (true, 0) := by
+  simp [dualRailTrap, hne]
+
+/-- Fault-free liveness: when both redundant rails agree (`a = b`), output is exact `a` with `alarm = false` -/
+theorem dual_rail_fault_free_exact (x : Nat) :
+  dualRailTrap x x = (false, x) := by
+  simp [dualRailTrap]
+
+
+/-! ## 15. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -1323,5 +1361,7 @@ theorem via_rc_monotone (rPerUm cPerUm rVia cLoad len1 len2 v1 v2 : Nat)
 #guard (runMispredictedSpectre .InvisiSpec { l1Tags := fun _ => false, shadow := fun _ => false } 65).l1Tags 65 == false
 #guard (runMispredictedSpectre .Unprotected { l1Tags := fun _ => false, shadow := fun _ => false } 65).l1Tags 65 == true
 #guard hpwl2 2 3 10 9 ≤ manhattanPathLen [(2, 3), (10, 3), (10, 9)]
+#guard tmrVoteBit false true true == true
+#guard dualRailTrap 0x39 0x7A == (true, 0)
 
 end FormalLean
