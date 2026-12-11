@@ -68,6 +68,7 @@ module mldsa_ntt_butterfly_tb;
             @(posedge clk);
             #1; valid_in = 1'b0;
             @(posedge clk);
+            @(posedge clk);
             #1;
             if (!valid_out || (u_out !== exp_u[22:0]) || (v_out !== exp_v[22:0])) begin
                 $display("MLDSA_NTT_COSIM_FAIL: vec=%0d u=%0d(exp %0d) v=%0d(exp %0d)",
