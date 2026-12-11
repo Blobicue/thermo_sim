@@ -1452,8 +1452,8 @@ theorem kyber_butterfly_diff_conservation (a t : Nat) (ha : a < KYBER_Q) (ht : t
   unfold kyberModAdd kyberModSub KYBER_Q at *
   split <;> split <;> split <;> omega
 
-/-- Constant-time Barrett butterfly cycle count (fixed 4-stage 4.20 GHz pipeline, independent of secret `s`) -/
-def kyberCtButterflyCycles (_secretCoeff _ctCoeff : Nat) : Nat := 4
+/-- Constant-time Barrett butterfly cycle count (fixed 6-stage 4.20 GHz DSP pipeline, independent of secret `s`) -/
+def kyberCtButterflyCycles (_secretCoeff _ctCoeff : Nat) : Nat := 6
 
 /-- Machine-checked KyberSlash Constant-Time Non-Interference Theorem:
     Hardware Barrett butterfly latency is strictly invariant across all secret/ciphertext pairs -/

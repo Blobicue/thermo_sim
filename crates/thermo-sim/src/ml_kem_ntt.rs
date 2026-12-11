@@ -376,11 +376,11 @@ fn leaky_branch_div_cycles(prod: u32) -> u64 {
     6 + bits + q_branch
 }
 
-/// Constant-time 5nm Barrett multiplier butterfly (fixed 4-stage 4.20 GHz pipeline matching
+/// Constant-time 5nm Barrett multiplier butterfly (fixed 6-stage 4.20 GHz DSP pipeline matching
 /// `kyber_ntt_butterfly.v` and `FormalLean.kyber_ct_barrett_zero_timing_leak`).
 #[inline]
 const fn ct_barrett_cycles(_prod: u32) -> u64 {
-    4
+    6
 }
 
 fn compute_stats(
