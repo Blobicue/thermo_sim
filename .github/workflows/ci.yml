@@ -122,7 +122,14 @@ jobs:
               const st9 = w.run_fault_dfa_json(p9, dfaKeyBytes.length, 155.0, 0);
               w.wasm_free(p9, dfaKeyBytes.length);
               const r9 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered);
+              // 9. NIST FIPS 203 ML-KEM-512 (Kyber) Constant-Time NTT & KyberSlash A/B Lab
+              const pqcMsgBytes = enc.encode("THERMO_FIPS203_MLKEM512!");
+              const p10 = w.wasm_alloc(pqcMsgBytes.length);
+              new Uint8Array(w.memory.buffer, p10, pqcMsgBytes.length).set(pqcMsgBytes);
+              const st10 = w.run_ml_kem_pqc_json(p10, pqcMsgBytes.length, 256);
+              w.wasm_free(p10, pqcMsgBytes.length);
+              const r10 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32");
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -147,6 +154,9 @@ jobs:
               if (st9 !== 0 || !r9.ok || r9.unprotected.bytes_recovered !== 16 || r9.unprotected.recovered_key_hex !== "2b7e151628aed2a6abf7158809cf4f3c" || r9.tmr.bytes_recovered !== 0 || r9.dual_rail.bytes_recovered !== 0) {
                 throw new Error("WASM 5nm Fault-Injection DFA 3-way check failed");
               }
+              if (st10 !== 0 || !r10.ok || !r10.ntt.bit_exact || r10.ntt.matching !== 256 || !r10.kem.exact || !r10.timing_variance_eliminated || r10.ct_barrett.stddev_cyc !== 0) {
+                throw new Error("WASM FIPS 203 ML-KEM PQC / KyberSlash check failed");
+              }
             });
           '
       - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
@@ -169,6 +179,7 @@ jobs:
           cargo run --bin thermo -- layout --design wddl_aes --compare
           cargo run --bin thermo -- spectre --mode compare
           cargo run --bin thermo -- dfa --mode compare
+          cargo run --bin thermo -- pqc --mode compare
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
@@ -216,7 +227,7 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
@@ -235,6 +246,8 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_tmr_single_fault_masking artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/thermo_tmr_fault_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/thermo_clk_gate_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_icg_glitch_free artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/thermo_clk_gate_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/sat/thermo_kyber_ntt_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_kyber_butterfly_ct artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/sat/thermo_kyber_ntt_sat.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -306,6 +319,17 @@ jobs:
           echo "$icg_out" | grep -q "ICG_COSIM_PASS:"
           if echo "$icg_out" | grep -q "ICG_COSIM_FAIL"; then
             echo "FAIL: Glitch-Free ICG co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating FIPS 203 ML-KEM Kyber Constant-Time NTT Butterfly across 1024 vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/kyber_ntt_butterfly.vvp \
+            artifacts/foundry/kyber_ntt_butterfly.v \
+            artifacts/foundry/tb/kyber_ntt_butterfly_tb.v
+          kyber_out="$(vvp /tmp/thermo_cosim/kyber_ntt_butterfly.vvp)"
+          echo "$kyber_out"
+          echo "$kyber_out" | grep -q "KYBER_NTT_COSIM_PASS:"
+          if echo "$kyber_out" | grep -q "KYBER_NTT_COSIM_FAIL"; then
+            echo "FAIL: Kyber NTT Butterfly co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -438,6 +462,14 @@ jobs:
             sat -prove all_invariants_hold 1 -prove inv_no_glitch_clk_high 1 -prove inv_gated_off_when_disabled 1 -prove inv_gclk_low_when_clk_low 1 -prove inv_capture_liveness 1 -verify
           "
           echo "  [PASS] Proven ICG zero clock glitches during clk=1 enable transitions & gated-off safety across ALL states!"
+          echo "=== 14th Exhaustive Yosys SAT Proof: FIPS 203 ML-KEM Kyber NTT Butterfly & 14-Bit Barrett ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/sat/thermo_kyber_ntt_sat.v;
+            prep -top miter_kyber_butterfly_ct;
+            flatten;
+            sat -prove all_invariants_hold 1 -prove inv_range_safe 1 -prove inv_butterfly_sum_2a 1 -prove inv_butterfly_diff_2t 1 -prove inv_barrett14_exact 1 -verify
+          "
+          echo "  [PASS] Proven Kyber butterfly range safety, sum/diff conservation (u+v=2a, u-v=2t) & exact 14-bit Barrett across ALL inputs!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -581,6 +613,17 @@ jobs:
             tee -q -o /tmp/yosys_icg_stat.txt stat -liberty $LIB
           " > /tmp/yosys_icg.log 2>&1 || { tail -n 60 /tmp/yosys_icg.log; exit 1; }
           check_timing "clock_gate_icg(GlitchFree-ICG)" /tmp/yosys_icg.log /tmp/yosys_icg_stat.txt 238.1
+
+          echo "=== 5nm Static Timing Closure: FIPS 203 ML-KEM Kyber NTT Butterfly (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/kyber_ntt_butterfly.v;
+            synth -top kyber_ntt_butterfly;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_kyber_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_kyber.log 2>&1 || { tail -n 60 /tmp/yosys_kyber.log; exit 1; }
+          check_timing "kyber_ntt_butterfly(FIPS203-CT)" /tmp/yosys_kyber.log /tmp/yosys_kyber_stat.txt 238.1
 
           echo "=== Real Yosys 5nm Gate Netlists -> 2D Placement, M1-M4 Routing & Binary GDSII v6.0 Tapeout ==="
           cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg --export-gds /tmp/wddl_5nm.gds
