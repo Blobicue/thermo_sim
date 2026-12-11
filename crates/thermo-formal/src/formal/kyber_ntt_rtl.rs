@@ -43,7 +43,7 @@ pub fn emit_kyber_ntt_butterfly_verilog() -> String {
     s.push_str("    /* verilator lint_on UNUSEDSIGNAL */\n");
     s.push_str("endmodule\n\n");
 
-    // 2. 3-Stage Pipelined 5nm Constant-Time FIPS 203 Cooley-Tukey Butterfly (4.20 GHz timing-closed)
+    // 2. 4-Stage Pipelined 5nm Constant-Time FIPS 203 Cooley-Tukey Butterfly (4.20 GHz timing-closed)
     s.push_str("module kyber_ntt_butterfly (\n");
     s.push_str("    input  wire        clk,\n");
     s.push_str("    input  wire        rst_n,\n");
@@ -59,24 +59,40 @@ pub fn emit_kyber_ntt_butterfly_verilog() -> String {
     s.push_str("    reg        v_s1_q;\n");
     s.push_str("    reg [11:0] a_s1_q;\n");
     s.push_str("    reg [23:0] p_s1_q;\n\n");
-    s.push_str("    // Stage 2: FIPS 203 Barrett quotient estimate q_hat = (p * 5039) >> 24\n");
+    s.push_str(
+        "    // Stage 2: FIPS 203 Barrett quotient estimate q_hat = (p * 5039) >> 24 (shift-add)\n",
+    );
     s.push_str("    reg        v_s2_q;\n");
     s.push_str("    reg [11:0] a_s2_q;\n");
     s.push_str("    reg [15:0] p_lo_s2_q;\n");
     s.push_str("    reg [11:0] qhat_s2_q;\n\n");
+    s.push_str("    // Stage 3: Barrett remainder reduction t = (p - q_hat * 3329) mod 3329 (3329 = 2048+1024+256+1)\n");
+    s.push_str("    reg        v_s3_q;\n");
+    s.push_str("    reg [11:0] a_s3_q;\n");
+    s.push_str("    reg [11:0] t_s3_q;\n\n");
     s.push_str("    /* verilator lint_off UNUSEDSIGNAL */\n");
     s.push_str("    wire [23:0] prod_s1_w = {12'd0, b_in} * {12'd0, zeta_in};\n");
-    s.push_str("    wire [35:0] barrett_s2_w = {12'd0, p_s1_q} * 36'd5039;\n");
-    s.push_str("    wire [15:0] qmul_s3_w = {4'd0, qhat_s2_q} * 16'd3329;\n");
+    s.push_str("    wire [35:0] p_ext_w = {12'd0, p_s1_q};\n");
+    s.push_str(
+        "    // 5039 = 4096 + 512 + 256 + 128 + 32 + 16 - 1 (exact shift-add constant multiply)\n",
+    );
+    s.push_str("    wire [35:0] b_sum_a = (p_ext_w << 12) + (p_ext_w << 9) + (p_ext_w << 8);\n");
+    s.push_str(
+        "    wire [35:0] b_sum_b = (p_ext_w << 7) + (p_ext_w << 5) + (p_ext_w << 4) - p_ext_w;\n",
+    );
+    s.push_str("    wire [35:0] barrett_s2_w = b_sum_a + b_sum_b;\n");
+    s.push_str("    wire [15:0] q_ext_w = {4'd0, qhat_s2_q};\n");
+    s.push_str("    wire [15:0] qmul_s3_w = (q_ext_w << 11) + (q_ext_w << 10) + (q_ext_w << 8) + q_ext_w;\n");
     s.push_str("    wire [15:0] rem_s3_w = p_lo_s2_q - qmul_s3_w;\n");
     s.push_str("    wire [15:0] t_full_s3_w = (rem_s3_w >= 16'd3329) ? (rem_s3_w - 16'd3329) : rem_s3_w;\n");
     s.push_str("    wire [11:0] t_s3_w = t_full_s3_w[11:0];\n");
     s.push_str("    /* verilator lint_on UNUSEDSIGNAL */\n\n");
-    s.push_str("    wire [11:0] u_s3_w;\n");
-    s.push_str("    wire [11:0] v_s3_w;\n");
+    s.push_str("    // Stage 4: Constant-time modular butterfly (a +/- t mod 3329)\n");
+    s.push_str("    wire [11:0] u_s4_w;\n");
+    s.push_str("    wire [11:0] v_s4_w;\n");
     s.push_str("    kyber_mod_add_sub_comb u_bfly (\n");
-    s.push_str("        .a(a_s2_q), .t(t_s3_w),\n");
-    s.push_str("        .u_add(u_s3_w), .v_sub(v_s3_w)\n");
+    s.push_str("        .a(a_s3_q), .t(t_s3_q),\n");
+    s.push_str("        .u_add(u_s4_w), .v_sub(v_s4_w)\n");
     s.push_str("    );\n\n");
     s.push_str("    always @(posedge clk or negedge rst_n) begin\n");
     s.push_str("        if (!rst_n) begin\n");
@@ -87,6 +103,9 @@ pub fn emit_kyber_ntt_butterfly_verilog() -> String {
     s.push_str("            a_s2_q      <= 12'd0;\n");
     s.push_str("            p_lo_s2_q   <= 16'd0;\n");
     s.push_str("            qhat_s2_q   <= 12'd0;\n");
+    s.push_str("            v_s3_q      <= 1'b0;\n");
+    s.push_str("            a_s3_q      <= 12'd0;\n");
+    s.push_str("            t_s3_q      <= 12'd0;\n");
     s.push_str("            valid_out_q <= 1'b0;\n");
     s.push_str("            u_out_q     <= 12'd0;\n");
     s.push_str("            v_out_q     <= 12'd0;\n");
@@ -98,9 +117,12 @@ pub fn emit_kyber_ntt_butterfly_verilog() -> String {
     s.push_str("            a_s2_q      <= a_s1_q;\n");
     s.push_str("            p_lo_s2_q   <= p_s1_q[15:0];\n");
     s.push_str("            qhat_s2_q   <= barrett_s2_w[35:24];\n");
-    s.push_str("            valid_out_q <= v_s2_q;\n");
-    s.push_str("            u_out_q     <= u_s3_w;\n");
-    s.push_str("            v_out_q     <= v_s3_w;\n");
+    s.push_str("            v_s3_q      <= v_s2_q;\n");
+    s.push_str("            a_s3_q      <= a_s2_q;\n");
+    s.push_str("            t_s3_q      <= t_s3_w;\n");
+    s.push_str("            valid_out_q <= v_s3_q;\n");
+    s.push_str("            u_out_q     <= u_s4_w;\n");
+    s.push_str("            v_out_q     <= v_s4_w;\n");
     s.push_str("        end\n");
     s.push_str("    end\n");
     s.push_str("endmodule\n");
@@ -146,7 +168,8 @@ pub fn emit_kyber_ntt_butterfly_testbench() -> String {
     s.push_str("            @(posedge clk); #1; // Stage 1 latched\n");
     s.push_str("            valid_in = 1'b0;\n");
     s.push_str("            @(posedge clk); #1; // Stage 2 latched\n");
-    s.push_str("            @(posedge clk); #1; // Stage 3 output\n");
+    s.push_str("            @(posedge clk); #1; // Stage 3 latched\n");
+    s.push_str("            @(posedge clk); #1; // Stage 4 output\n");
     s.push_str("            t_exp = (b_val * z_val) % 3329;\n");
     s.push_str("            u_exp = (a_val + t_exp) % 3329;\n");
     s.push_str("            v_exp = (a_val + 3329 - t_exp) % 3329;\n");
@@ -159,7 +182,7 @@ pub fn emit_kyber_ntt_butterfly_testbench() -> String {
     s.push_str("            end\n");
     s.push_str("        end\n\n");
     s.push_str("        if (failures == 0) begin\n");
-    s.push_str("            $display(\"KYBER_NTT_COSIM_PASS: 1024 FIPS 203 ML-KEM Barrett butterfly vectors verified (exact 3-cycle CT)\");\n");
+    s.push_str("            $display(\"KYBER_NTT_COSIM_PASS: 1024 FIPS 203 ML-KEM Barrett butterfly vectors verified (exact 4-cycle CT)\");\n");
     s.push_str("        end else begin\n");
     s.push_str("            $display(\"KYBER_NTT_COSIM_FAIL: %0d failures\", failures);\n");
     s.push_str("            $finish_and_return(1);\n");

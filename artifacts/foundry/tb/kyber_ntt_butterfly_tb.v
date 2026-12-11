@@ -39,7 +39,8 @@ module kyber_ntt_butterfly_tb;
             @(posedge clk); #1; // Stage 1 latched
             valid_in = 1'b0;
             @(posedge clk); #1; // Stage 2 latched
-            @(posedge clk); #1; // Stage 3 output
+            @(posedge clk); #1; // Stage 3 latched
+            @(posedge clk); #1; // Stage 4 output
             t_exp = (b_val * z_val) % 3329;
             u_exp = (a_val + t_exp) % 3329;
             v_exp = (a_val + 3329 - t_exp) % 3329;
@@ -51,7 +52,7 @@ module kyber_ntt_butterfly_tb;
         end
 
         if (failures == 0) begin
-            $display("KYBER_NTT_COSIM_PASS: 1024 FIPS 203 ML-KEM Barrett butterfly vectors verified (exact 3-cycle CT)");
+            $display("KYBER_NTT_COSIM_PASS: 1024 FIPS 203 ML-KEM Barrett butterfly vectors verified (exact 4-cycle CT)");
         end else begin
             $display("KYBER_NTT_COSIM_FAIL: %0d failures", failures);
             $finish_and_return(1);
