@@ -291,4 +291,8 @@ function wireFunnelPage() {
   sync();
 }
 
-document.addEventListener("DOMContentLoaded", wireFunnelPage);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", wireFunnelPage);
+} else {
+  wireFunnelPage();
+}

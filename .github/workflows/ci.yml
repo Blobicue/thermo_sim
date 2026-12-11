@@ -1505,13 +1505,13 @@ jobs:
                 const b = document.getElementById("utmBadge");
                 const pre = document.getElementById("scopingBriefPreview");
                 return b && b.innerText.includes("utm_source=ci_e2e") && pre && pre.innerText.includes("utm_campaign=funnel");
-              }, { timeout: 10000 });
+              }, null, { timeout: 10000 });
               await svcPage.selectOption("#estDepth", "full_formal");
-              await svcPage.waitForFunction(() => document.getElementById("estTierOut").innerText.includes("Tier 3"), { timeout: 5000 });
+              await svcPage.waitForFunction(() => document.getElementById("estTierOut").innerText.includes("Tier 3"), null, { timeout: 5000 });
               await svcPage.fill("#leadName", "CI Auditor");
               await svcPage.fill("#leadEmail", "auditor@example.com");
               await svcPage.click("#scopingForm button[type=submit]");
-              await svcPage.waitForFunction(() => document.getElementById("formStatusMsg").innerText.includes("scoping brief"), { timeout: 5000 });
+              await svcPage.waitForFunction(() => document.getElementById("formStatusMsg").innerText.includes("scoping brief"), null, { timeout: 5000 });
               const dossierResp = await svcPage.request.get("http://127.0.0.1:8765/sample_audit_dossier.html");
               if (dossierResp.status() !== 200 || !(await dossierResp.text()).includes("<svg")) {
                 errors.push("SAMPLE_DOSSIER_HTML_CHECK_FAILED");
