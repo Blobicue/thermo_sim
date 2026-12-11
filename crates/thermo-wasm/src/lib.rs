@@ -41,8 +41,12 @@ use thermo_sim::sidechannel::{
 };
 use thermo_sim::soc_tapeout::{PdkNode, SocScenario, SocTapeoutConfig, run_soc_tapeout_signoff};
 use thermo_sim::speculative_ooo::{SpectreConfig, SpectreModeReport, run_spectre_v1_three_way};
+use thermo_sim::spice_char::{run_spice_cell_characterization, spice_char_report_to_json};
 use thermo_sim::systolic_array::{SystolicConfig, SystolicWorkload, run_systolic_simulation};
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
+use thermo_sim::vcd_tvla::{
+    VcdTvlaConfig, analyze_vcd_tvla, synthesize_delay_glitch_vcd_sample, vcd_tvla_report_to_json,
+};
 
 /// Delimiter separating multiple `.thermo` task programs in `run_cluster_json` input payloads.
 pub const CLUSTER_TASK_DELIMITER: &str = "\n---THERMO_TASK---\n";
@@ -1283,6 +1287,114 @@ pub extern "C" fn run_llm_inference_json(
     0
 }
 
+/// Run the v3.0.0 Silicon Shuttle, 36-Point CMOS Transistor SPICE Characterization & Gate-Level Glitch VCD TVLA Lab.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_shuttle_spice_json(glitch_cycles: usize) -> i32 {
+    let sp = match run_spice_cell_characterization(false) {
+        Ok(r) => r,
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            return 1;
+        }
+    };
+    let n = glitch_cycles.clamp(128, 1200);
+    let (v_naive, lbls_n) = synthesize_delay_glitch_vcd_sample(false, n, 42);
+    let (v_dom, lbls_d) = synthesize_delay_glitch_vcd_sample(true, n, 42);
+    let cfg = VcdTvlaConfig {
+        period_units: 1000,
+        start_offset_units: 0,
+        bins_per_cycle: 16,
+        scope_filter: Some("dut".into()),
+    };
+    let rn = analyze_vcd_tvla(&v_naive, &lbls_n, &cfg).unwrap();
+    let rd = analyze_vcd_tvla(&v_dom, &lbls_d, &cfg).unwrap();
+
+    // Small illustrative snippet of real generated VCD for custom-paste preview
+    let sample_vcd: String = v_naive.lines().take(34).collect::<Vec<_>>().join("\n");
+
+    let json = format!(
+        "{{\"ok\":true,\"mode\":\"shuttle\",\"spice\":{},\"glitch_naive\":{},\"glitch_dom\":{},\
+         \"sample_vcd\":\"{}\",\"shuttle\":{{\"top_module\":\"tt_um_thermo_sec_ai\",\"tiles\":\"2x2\",\
+         \"clock_mhz\":50,\"pdk_targets\":[\"SkyWater sky130A\",\"IHP SG13G2\"],\
+         \"modes\":[\
+           {{\"id\":0,\"name\":\"DOM-indep Masked AND\",\"module\":\"dom_and_gadget\",\"sat\":\"SAT-18 (2^40 t-SNI)\",\"fmax_5nm\":\"83.54 GHz\",\"cells\":114}},\
+           {{\"id\":1,\"name\":\"W4A8 INT4-Dequant MAC\",\"module\":\"w4a8_dequant_mac\",\"sat\":\"SAT-20 (2^48 INT32 Sat)\",\"fmax_5nm\":\"5.56 GHz\",\"cells\":1088}},\
+           {{\"id\":2,\"name\":\"Top-2 of 4 MoE Router\",\"module\":\"moe_top2_router\",\"sat\":\"SAT-21 (2^32 Optimal)\",\"fmax_5nm\":\"10.80 GHz\",\"cells\":335}},\
+           {{\"id\":3,\"name\":\"2D Mesh XY NoC Router\",\"module\":\"noc_xy_router\",\"sat\":\"SAT-17 (Turn Acyclic)\",\"fmax_5nm\":\"23.71 GHz\",\"cells\":108}}\
+         ]}}}}",
+        spice_char_report_to_json(&sp),
+        vcd_tvla_report_to_json(&rn, "Naive Unreg Masked (5nm Gate Glitch)"),
+        vcd_tvla_report_to_json(&rd, "DOM-Registered (5nm Barrier)"),
+        escape_json_string(&sample_vcd)
+    );
+    store_result(json);
+    0
+}
+
+/// Analyze any user-pasted IEEE 1364 `.vcd` text in the browser with Welch's t-test TVLA
+/// (assumes alternating Fixed/Random cycles across `period_units`).
+///
+/// # Safety
+/// `ptr` must point to `len` readable UTF-8 bytes in WASM linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_vcd_tvla_custom_json(
+    ptr: *const u8,
+    len: usize,
+    period_units: u32,
+    bins: usize,
+) -> i32 {
+    let bytes = if ptr.is_null() || len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: caller allocates valid UTF-8 linear-memory buffer via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(ptr, len) }
+    };
+    let text = match std::str::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"Invalid UTF-8 VCD: {}\"}}",
+                escape_json_string(&e.to_string())
+            ));
+            return 1;
+        }
+    };
+    let period = (period_units as u64).max(1);
+    let max_t = text
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix('#')
+                .and_then(|r| r.trim().parse::<u64>().ok())
+        })
+        .max()
+        .unwrap_or(0);
+    let est_cycles = ((max_t / period) as usize + 1).clamp(4, 4096);
+    let labels: Vec<u8> = (0..est_cycles).map(|i| (i & 1) as u8).collect();
+    let cfg = VcdTvlaConfig {
+        period_units: period,
+        start_offset_units: 0,
+        bins_per_cycle: bins.clamp(1, 32),
+        scope_filter: None,
+    };
+    match analyze_vcd_tvla(text, &labels, &cfg) {
+        Ok(rep) => {
+            store_result(vcd_tvla_report_to_json(&rep, "Custom Pasted VCD"));
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
 /// Run the v2.2.0 Verified High-Level Synthesis (`.th` -> Custom 5nm Pipelined Verilog + Auto-SAT).
 ///
 /// # Safety
@@ -2151,5 +2263,35 @@ mod tests {
         assert!(j_llm.contains("\"w4a8_exact\":true"));
         assert!(j_llm.contains("\"moe_top2_exact\":true"));
         assert!(j_llm.contains("\"ring_exact\":true"));
+    }
+
+    #[test]
+    fn test_wasm_shuttle_spice_and_custom_vcd_tvla_abis() {
+        assert_eq!(run_shuttle_spice_json(400), 0);
+        let j = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j.contains("\"mode\":\"shuttle\""));
+        assert!(j.contains("\"tt_um_thermo_sec_ai\""));
+        assert!(j.contains("\"load_mono\":true"));
+        assert!(j.contains("\"fips_pass\":true"));
+        assert!(j.contains("\"fips_pass\":false"));
+
+        let (vcd, _) = synthesize_delay_glitch_vcd_sample(false, 40, 7);
+        let ptr = wasm_alloc(vcd.len());
+        let st = unsafe {
+            std::ptr::copy_nonoverlapping(vcd.as_ptr(), ptr, vcd.len());
+            let code = run_vcd_tvla_custom_json(ptr, vcd.len(), 1000, 16);
+            wasm_free(ptr, vcd.len());
+            code
+        };
+        assert_eq!(st, 0);
+        let j2 = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j2.contains("\"ok\":true"));
+        assert!(j2.contains("\"Custom Pasted VCD\""));
     }
 }

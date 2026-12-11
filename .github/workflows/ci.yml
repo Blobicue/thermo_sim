@@ -154,7 +154,10 @@ jobs:
               // 15. v2.3.0 Multi-Chiplet Quantized LLM Inference Engine (W4A8/W8A8/FP16 + Top-2 MoE + UCIe)
               const st17 = w.run_llm_inference_json(1, 0, 1, 4096, 8, 0);
               const r17 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x)");
+              // 16. v3.0.0 Real Silicon Shuttle, 36-pt MOSFET SPICE & Gate-Level Glitch VCD TVLA
+              const st18 = w.run_shuttle_spice_json(400);
+              const r18 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x) shuttle_glitch=" + r18.glitch_naive.max_abs_t.toFixed(1) + "->" + r18.glitch_dom.max_abs_t.toFixed(2));
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -200,6 +203,9 @@ jobs:
               if (st17 !== 0 || !r17.ok || !r17.micro_audit.w4a8_exact || !r17.micro_audit.moe_top2_exact || !r17.micro_audit.ring_exact || r17.w4a8_vs_fp16_speedup < 2.0 || r17.frames.length !== 16) {
                 throw new Error("WASM v2.3.0 Multi-Chiplet LLM Inference check failed");
               }
+              if (st18 !== 0 || !r18.ok || !r18.spice.load_mono || !r18.spice.node_mono || r18.glitch_naive.fips_pass || !r18.glitch_dom.fips_pass) {
+                throw new Error("WASM v3.0.0 Silicon Shuttle / SPICE / Glitch VCD check failed");
+              }
             });
           '
       - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
@@ -233,6 +239,8 @@ jobs:
           cargo run --bin thermo -- compile examples/lang/chacha20_quarter_round.th --hls
           cargo run --bin thermo -- llm --model mixtral --parallel moe --ctx 4096 --batch 8
           cargo run --bin thermo -- llm --model llama70b --parallel tp --pdk 7nm --ctx 8192
+          cargo run --bin thermo -- tvla-vcd --demo
+          cargo run --bin thermo -- char-cell
           cargo run --bin thermo -- audit
           cargo run --bin thermo -- report --check README.md
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
@@ -282,7 +290,7 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/systolic_mac_pe.v artifacts/foundry/soc_power_arbiter.v artifacts/foundry/noc_xy_router.v artifacts/foundry/dom_and_gadget.v artifacts/foundry/w4a8_dequant_mac.v artifacts/foundry/moe_top2_router.v artifacts/foundry/hls/hls_chacha20_qr.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/systolic_mac_pe.v artifacts/foundry/soc_power_arbiter.v artifacts/foundry/noc_xy_router.v artifacts/foundry/dom_and_gadget.v artifacts/foundry/dom_naive_unreg_and.v artifacts/foundry/w4a8_dequant_mac.v artifacts/foundry/moe_top2_router.v artifacts/foundry/hls/hls_chacha20_qr.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
@@ -317,8 +325,14 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_w4a8_dequant_mac artifacts/foundry/sat/thermo_w4a8_mac_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_moe_router_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_moe_top2_router artifacts/foundry/sat/thermo_moe_router_sat.v
-          echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_shuttle_asic_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_tt_um_mux_isolation artifacts/foundry/sat/thermo_shuttle_asic_sat.v
+          echo "Linting TinyTapeout 4-Mode Shuttle ASIC (tt_um_thermo_sec_ai.v + 4 verified cores)..."
+          iverilog -t null -g2001 -Wall artifacts/foundry/dom_and_gadget.v artifacts/foundry/w4a8_dequant_mac.v artifacts/foundry/moe_top2_router.v artifacts/foundry/noc_xy_router.v artifacts/tapeout/tt_um_thermo_sec_ai/tt_um_thermo_sec_ai.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module tt_um_thermo_sec_ai artifacts/foundry/dom_and_gadget.v artifacts/foundry/w4a8_dequant_mac.v artifacts/foundry/moe_top2_router.v artifacts/foundry/noc_xy_router.v artifacts/tapeout/tt_um_thermo_sec_ai/tt_um_thermo_sec_ai.v
+          echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
+          iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim_delay.v
           for spec in \
             "artifacts/foundry/sat/thermo_core_kogge_stone_addsub32.v:kogge_stone_addsub32_proven" \
             "artifacts/foundry/sat/thermo_core_rot32.v:rot32_proven" \
@@ -476,6 +490,21 @@ jobs:
           echo "$moe_out" | grep -q "MOE_ROUTER_COSIM_PASS:"
           if echo "$moe_out" | grep -q "MOE_ROUTER_COSIM_FAIL"; then
             echo "FAIL: 5nm MoE Top-2 Router co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating TinyTapeout 4-Mode Shuttle ASIC (DOM, W4A8, MoE, NoC XY + Isolation)..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/tt_um_thermo_sec_ai.vvp \
+            artifacts/foundry/dom_and_gadget.v \
+            artifacts/foundry/w4a8_dequant_mac.v \
+            artifacts/foundry/moe_top2_router.v \
+            artifacts/foundry/noc_xy_router.v \
+            artifacts/tapeout/tt_um_thermo_sec_ai/tt_um_thermo_sec_ai.v \
+            artifacts/tapeout/tt_um_thermo_sec_ai/tt_um_thermo_sec_ai_tb.v
+          tt_out="$(vvp /tmp/thermo_cosim/tt_um_thermo_sec_ai.vvp)"
+          echo "$tt_out"
+          echo "$tt_out" | grep -q "SHUTTLE_ASIC_COSIM_PASS:"
+          if echo "$tt_out" | grep -q "SHUTTLE_ASIC_COSIM_FAIL"; then
+            echo "FAIL: TinyTapeout 4-Mode Shuttle ASIC co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -680,6 +709,15 @@ jobs:
             sat -prove miter_fail 0 -verify
           "
           echo "  [PASS] Proven strict expert distinctness (e1 != e2) & global Top-2 optimality across ALL 2^32 signed logit vectors!"
+          echo "=== 22nd Exhaustive Yosys SAT Proof: TinyTapeout 4-Mode Shuttle Mux Isolation & uio_oe=0 Safety ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/sat/thermo_shuttle_asic_sat.v;
+            prep -top miter_tt_um_mux_isolation;
+            flatten;
+            opt;
+            sat -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven disable isolation, strict 4-mode non-interference & zero carrier bus contention across ALL inputs!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -875,6 +913,7 @@ jobs:
             dfflibmap -liberty $LIB;
             abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
             opt_clean;
+            write_verilog -noattr /tmp/dom_5nm_synth.v;
             tee -q -o /tmp/yosys_dom_stat.txt stat -liberty $LIB
           " > /tmp/yosys_dom.log 2>&1 || { tail -n 60 /tmp/yosys_dom.log; exit 1; }
           check_timing "dom_and_gadget(2-Share-tSNI)" /tmp/yosys_dom.log /tmp/yosys_dom_stat.txt 238.1
@@ -937,17 +976,50 @@ jobs:
           fi
           cargo run --bin thermo -- vcd-power /tmp/gate_chacha20.vcd \
             --gate-level --freq-ghz 2.50 --vdd 0.75 --liberty "$LIB"
-      - name: Live ngspice -b SPICE-vs-Rust EMIR & Crosstalk Parity (5nm FinFET, 7nm ASAP7, 130nm SkyWater)
+
+          echo "=== v3.0.0 True Gate-Level Delay-Annotated Glitch VCD TVLA Proof (Naive Masked FAIL vs. DOM PASS) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/dom_naive_unreg_and.v;
+            synth -top dom_naive_unreg_and;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/naive_5nm_synth.v
+          "
+          iverilog -g2001 -o /tmp/gate_dom_glitch_ab.vvp \
+            artifacts/pdk/thermo_cmos5_sim_delay.v \
+            /tmp/naive_5nm_synth.v \
+            /tmp/dom_5nm_synth.v \
+            artifacts/foundry/tb/dom_glitch_vcd_tvla_tb.v
+          vvp /tmp/gate_dom_glitch_ab.vvp | grep -q "GATE_GLITCH_VCD_DONE:"
+          cargo run --bin thermo -- tvla-vcd /tmp/gate_dom_glitch_ab.vcd \
+            --labels /tmp/gate_dom_tvla_labels.txt --scope u_naive --period-ps 10000 --offset-ps 45000 --expect-fail
+          cargo run --bin thermo -- tvla-vcd /tmp/gate_dom_glitch_ab.vcd \
+            --labels /tmp/gate_dom_tvla_labels.txt --scope u_dom --period-ps 10000 --offset-ps 45000 --expect-pass
+
+          echo "=== v3.0.0 TinyTapeout 4-Mode Shuttle ASIC (tt_um_thermo_sec_ai) Synthesis & Timing Closure ==="
+          yosys -p "
+            read_verilog artifacts/foundry/dom_and_gadget.v artifacts/foundry/w4a8_dequant_mac.v artifacts/foundry/moe_top2_router.v artifacts/foundry/noc_xy_router.v artifacts/tapeout/tt_um_thermo_sec_ai/tt_um_thermo_sec_ai.v;
+            synth -top tt_um_thermo_sec_ai;
+            dfflibmap -liberty $LIB;
+            abc -D 500 -liberty $LIB -script /tmp/abc_500.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_shuttle_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_shuttle.log 2>&1 || { tail -n 60 /tmp/yosys_shuttle.log; exit 1; }
+          check_timing "tt_um_thermo_sec_ai(4-Mode-Shuttle)" /tmp/yosys_shuttle.log /tmp/yosys_shuttle_stat.txt 500.0
+      - name: Live ngspice -b SPICE-vs-Rust EMIR, Crosstalk & 36-Point CMOS MOSFET Cell Characterization
         env:
           THERMO_SIM_REQUIRE_NGSPICE: "1"
         run: |
           set -e
           cargo test -p thermo-sim test_live_ngspice_parity_when_installed_or_required -- --nocapture
+          cargo test -p thermo-sim test_live_ngspice_36_point_mosfet_char_when_installed_or_required -- --nocapture
+          cargo run --bin thermo -- char-cell --verify-ngspice
           cargo run --bin thermo -- soc --pdk compare --scenario burst --verify-spice
           cargo run --bin thermo -- soc --pdk 5nm --scenario crypto-island --verify-spice
 
   web-e2e:
-    name: Headless Chromium E2E (All 14 WASM Tabs)
+    name: Headless Chromium E2E (All 15 WASM Tabs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -963,7 +1035,7 @@ jobs:
           cp web/index.html web/examples.js /tmp/thermo_site/
           cp -r web/js /tmp/thermo_site/js
           cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm /tmp/thermo_site/thermo_wasm.wasm
-      - name: Run Headless Chromium Playwright E2E across all 13 live interactive WASM tabs
+      - name: Run Headless Chromium Playwright E2E across all 15 live interactive WASM tabs
         run: |
           set -e
           mkdir -p /tmp/thermo_e2e
@@ -994,6 +1066,7 @@ jobs:
 
               const tabs = [
                 ["#modeSocBtn", "#socKpiGrid"],
+                ["#modeShuttleBtn", "#shuttleKpiGrid"],
                 ["#modeLlmBtn", "#llmKpiGrid"],
                 ["#modeNocBtn", "#nocKpiGrid"],
                 ["#modeDomBtn", "#domKpiGrid"],
@@ -1049,7 +1122,8 @@ jobs:
                 ["noc_deadlock", "tab=noc"],
                 ["dom_glitch", "tab=dom"],
                 ["aes_cpa", "tab=sidechannel"],
-                ["th_hls", "tab=compiler"]
+                ["th_hls", "tab=compiler"],
+                ["shuttle_spice", "tab=shuttle"]
               ]) {
                 await page.click("#demoBtn_" + demoId);
                 await page.waitForFunction((tok) => {
@@ -1057,12 +1131,15 @@ jobs:
                   return window.location.hash.includes(tok) && callout && callout.innerText.includes("What to watch");
                 }, expectedTab, { timeout: 10000 });
               }
+              await page.click("#runCustomVcdBtn");
+              await page.waitForFunction(() => document.getElementById("shuttleCustomTvlaOut").innerText.includes("max |t|"), { timeout: 5000 });
+              console.log("  [E2E PASS] In-browser custom VCD TVLA paste analyzer verified live");
               await page.click("#shareLinkBtn");
               await page.waitForFunction(() => document.getElementById("shareLinkBtn").innerText.includes("Copied"), { timeout: 5000 });
               await page.click("#toggleDemosBtn");
               await page.waitForFunction(() => document.getElementById("demoCardsWrap").style.display === "none", { timeout: 5000 });
               await page.click("#toggleDemosBtn");
-              console.log("  [E2E PASS] All 5 Guided Demo cards, Share Link & Hide/Show toggle verified live");
+              console.log("  [E2E PASS] All 6 Guided Demo cards, Share Link & Hide/Show toggle verified live");
 
               // Exercise v2.4.0 Deep-Link URL Hydration in a fresh page navigation
               const deepPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -1082,6 +1159,6 @@ jobs:
                 console.error("E2E FAILURES:\n" + errors.join("\n"));
                 process.exit(1);
               }
-              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 14 WASM tabs, 5 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
+              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 15 WASM tabs, 6 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
             })();
           '

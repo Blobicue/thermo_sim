@@ -1,0 +1,46 @@
+# Official TinyTapeout Project Configuration (Sky130 / IHP SG13G2 Compatible)
+yaml_version: 6
+
+project:
+  title:        "thermo_sim v3.0.0 — 4-Mode Security + AI Silicon Shuttle"
+  author:       "Blobicue (thermo_sim)"
+  discord:      ""
+  description:  "4 formally verified hardware cores on one TinyTapeout ASIC: 2-share DOM Glitch-Resistant AND (SAT-18), W4A8 INT4-Dequant Saturating MAC (SAT-20), Top-2 MoE Expert Router (SAT-21), and 4x4 2D Mesh XY Router (SAT-17)."
+  language:     "Verilog"
+  clock_hz:     50000000
+  tiles:        "2x2"
+  top_module:   "tt_um_thermo_sec_ai"
+  source_files:
+    - "tt_um_thermo_sec_ai.v"
+    - "../../foundry/dom_and_gadget.v"
+    - "../../foundry/w4a8_dequant_mac.v"
+    - "../../foundry/moe_top2_router.v"
+    - "../../foundry/noc_xy_router.v"
+
+pinout:
+  ui[0]: "operand_byte[0]"
+  ui[1]: "operand_byte[1]"
+  ui[2]: "operand_byte[2]"
+  ui[3]: "operand_byte[3]"
+  ui[4]: "operand_byte[4]"
+  ui[5]: "operand_byte[5]"
+  ui[6]: "operand_byte[6]"
+  ui[7]: "operand_byte[7]"
+
+  uo[0]: "result_byte[0]"
+  uo[1]: "result_byte[1]"
+  uo[2]: "result_byte[2]"
+  uo[3]: "result_byte[3]"
+  uo[4]: "result_byte[4]"
+  uo[5]: "result_byte[5]"
+  uo[6]: "result_byte[6]"
+  uo[7]: "result_byte[7]"
+
+  uio[0]: "mode_sel[0] (00=DOM, 01=W4A8, 10=MoE, 11=NoC)"
+  uio[1]: "mode_sel[1]"
+  uio[2]: "reg_addr[0]"
+  uio[3]: "reg_addr[1]"
+  uio[4]: "reg_addr[2]"
+  uio[5]: "wr_en"
+  uio[6]: "exec_en"
+  uio[7]: "out_hi"

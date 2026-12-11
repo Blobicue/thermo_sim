@@ -83,6 +83,12 @@ fn print_help() {
     println!(
         "  report     Generate or CI-check live zero-drift Verification Scorecard (--markdown | --sync | --check)"
     );
+    println!(
+        "  tvla-vcd   Run FIPS 140-3 Welch t-test TVLA directly on gate-level delay-annotated VCD files"
+    );
+    println!(
+        "  char-cell  Run 36-point transistor-level CMOS cell characterization (INV/NAND2/NOR2/XOR2 via ngspice)"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -142,6 +148,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "dom" => thermo_cli::commands::dom::run(&forwarded),
         "llm" => thermo_cli::commands::llm::run(&forwarded),
         "report" => thermo_cli::commands::report::run(&forwarded),
+        "tvla-vcd" => thermo_cli::commands::tvla_vcd::run(&forwarded),
+        "char-cell" => thermo_cli::commands::char_cell::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

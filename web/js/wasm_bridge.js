@@ -123,3 +123,9 @@ export const runWasmLlmInference = (modelCode, precCode, parCode, ctxLen, batchS
   callWasmJson(() =>
     state.wasm.run_llm_inference_json(modelCode, precCode, parCode, ctxLen, batchSize, pdkCode)
   );
+
+export const runWasmShuttleSpice = (glitchCycles) =>
+  callWasmJson(() => state.wasm.run_shuttle_spice_json(glitchCycles));
+
+export const runWasmCustomVcdTvla = (vcdText, periodUnits, bins) =>
+  withUtf8Buf(vcdText, (p, n) => state.wasm.run_vcd_tvla_custom_json(p, n, periodUnits, bins));
