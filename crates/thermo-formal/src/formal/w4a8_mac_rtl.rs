@@ -31,25 +31,25 @@ module w4a8_dequant_mac (
     output reg         sat_flag,
     output reg         zero_skipped
 );
-    // Stage 1 registers: w_deq = signed(w4) * unsigned(s4) in [-120, +105] (fits signed 8-bit)
+    // Stage 1 registers: w_deq = signed(w4) * unsigned(s4) in [-120, +105] (10-bit exact product)
     reg               v_s1;
     reg               zskip_s1;
-    reg signed [7:0]  w_deq_s1;
+    reg signed [9:0]  w_deq_s1;
     reg signed [7:0]  a8_s1;
     reg        [31:0] acc_s1;
 
-    wire signed [4:0] w4_s = {w4_in[3], w4_in};
-    wire signed [4:0] s4_s = {1'b0, s4_in};
+    wire signed [4:0] w4_s     = {w4_in[3], w4_in};
+    wire signed [4:0] s4_s     = {1'b0, s4_in};
     wire signed [9:0] deq_full = w4_s * s4_s;
     wire              zskip_w  = (w4_in == 4'd0) || (s4_in == 4'd0);
 
-    // Stage 2 registers: prod = w_deq_s1 * a8_s1 in [-15360, +15360] (fits signed 16-bit)
+    // Stage 2 registers: prod = w_deq_s1 * a8_s1 in [-15360, +15360] (18-bit exact product)
     reg               v_s2;
     reg               zskip_s2;
-    reg signed [15:0] prod_s2;
+    reg signed [17:0] prod_s2;
     reg        [31:0] acc_s2;
 
-    wire signed [15:0] prod_w = w_deq_s1 * a8_s1;
+    wire signed [17:0] prod_w = w_deq_s1 * a8_s1;
 
     // Stage 3 registers: split 16-bit low addition + carry for 4.20+ GHz 5nm closure
     reg               v_s3;
@@ -61,7 +61,7 @@ module w4a8_dequant_mac (
     reg               prod_sign_s3;
     reg        [31:0] acc_pass_s3;
 
-    wire [31:0] prod_ext = {{16{prod_s2[15]}}, prod_s2};
+    wire [31:0] prod_ext = {{14{prod_s2[17]}}, prod_s2};
     wire [16:0] lo_sum_w = {1'b0, acc_s2[15:0]} + {1'b0, prod_ext[15:0]};
 
     // Stage 4 combinational upper 16-bit add + exact INT32 saturation detection
@@ -76,12 +76,12 @@ module w4a8_dequant_mac (
         if (!rst_n) begin
             v_s1         <= 1'b0;
             zskip_s1     <= 1'b0;
-            w_deq_s1     <= 8'sd0;
+            w_deq_s1     <= 10'sd0;
             a8_s1        <= 8'sd0;
             acc_s1       <= 32'd0;
             v_s2         <= 1'b0;
             zskip_s2     <= 1'b0;
-            prod_s2      <= 16'sd0;
+            prod_s2      <= 18'sd0;
             acc_s2       <= 32'd0;
             v_s3         <= 1'b0;
             zskip_s3     <= 1'b0;
@@ -99,14 +99,14 @@ module w4a8_dequant_mac (
             // Stage 1
             v_s1         <= valid_in;
             zskip_s1     <= zskip_w;
-            w_deq_s1     <= deq_full[7:0];
+            w_deq_s1     <= deq_full;
             a8_s1        <= a8_in;
             acc_s1       <= acc_in;
 
             // Stage 2
             v_s2         <= v_s1;
             zskip_s2     <= zskip_s1;
-            prod_s2      <= zskip_s1 ? 16'sd0 : prod_w;
+            prod_s2      <= zskip_s1 ? 18'sd0 : prod_w;
             acc_s2       <= acc_s1;
 
             // Stage 3
@@ -266,12 +266,11 @@ module w4a8_dequant_mac_comb (
 );
     wire signed [4:0]  w4_s     = {w4_in[3], w4_in};
     wire signed [4:0]  s4_s     = {1'b0, s4_in};
-    wire signed [9:0]  deq_full = w4_s * s4_s;
-    wire signed [7:0]  w_deq    = deq_full[7:0];
+    wire signed [9:0]  w_deq    = w4_s * s4_s;
     wire signed [7:0]  a8_s     = a8_in;
     wire               zskip    = (w4_in == 4'd0) || (s4_in == 4'd0);
-    wire signed [15:0] prod     = zskip ? 16'sd0 : (w_deq * a8_s);
-    wire        [31:0] prod_ext = {{16{prod[15]}}, prod};
+    wire signed [17:0] prod     = zskip ? 18'sd0 : (w_deq * a8_s);
+    wire        [31:0] prod_ext = {{14{prod[17]}}, prod};
 
     wire [16:0] lo_sum  = {1'b0, acc_in[15:0]} + {1'b0, prod_ext[15:0]};
     wire [15:0] hi_sum  = acc_in[31:16] + prod_ext[31:16] + {15'd0, lo_sum[16]};

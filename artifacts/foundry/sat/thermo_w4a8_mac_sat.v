@@ -16,12 +16,11 @@ module w4a8_dequant_mac_comb (
 );
     wire signed [4:0]  w4_s     = {w4_in[3], w4_in};
     wire signed [4:0]  s4_s     = {1'b0, s4_in};
-    wire signed [9:0]  deq_full = w4_s * s4_s;
-    wire signed [7:0]  w_deq    = deq_full[7:0];
+    wire signed [9:0]  w_deq    = w4_s * s4_s;
     wire signed [7:0]  a8_s     = a8_in;
     wire               zskip    = (w4_in == 4'd0) || (s4_in == 4'd0);
-    wire signed [15:0] prod     = zskip ? 16'sd0 : (w_deq * a8_s);
-    wire        [31:0] prod_ext = {{16{prod[15]}}, prod};
+    wire signed [17:0] prod     = zskip ? 18'sd0 : (w_deq * a8_s);
+    wire        [31:0] prod_ext = {{14{prod[17]}}, prod};
 
     wire [16:0] lo_sum  = {1'b0, acc_in[15:0]} + {1'b0, prod_ext[15:0]};
     wire [15:0] hi_sum  = acc_in[31:16] + prod_ext[31:16] + {15'd0, lo_sum[16]};

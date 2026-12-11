@@ -131,7 +131,7 @@ export function renderLlmFrame(r, idx) {
   ctx.fillStyle = "#34d399";
   ctx.font = "bold 11px monospace";
   ctx.fillText(
-    `LIVE: ${f.tok_s.toFixed(0)} tok/s  |  HBM3E: ${f.hbm_bw_gb_s.toFixed(0)} GB/s  |  2.5D UCIe: ${f.ucie_gb_s.toFixed(0)} GB/s  |  Active Experts: E${f.experts[0]}, E${f.experts[1]}`,
+    `LIVE: ${f.tok_s.toFixed(0)} tok/s  |  HBM3E: ${f.hbm_gb_s.toFixed(0)} GB/s  |  2.5D UCIe: ${f.ucie_gb_s.toFixed(0)} GB/s  |  Active Experts: E${f.experts[0]}, E${f.experts[1]}`,
     26,
     H - 19
   );
