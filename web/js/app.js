@@ -27,7 +27,8 @@ import {
   runWasmLlmInference,
   runWasmShuttleSpice,
   runWasmCustomVcdTvla,
-  runWasmSecAuditSdk
+  runWasmSecAuditSdk,
+  runWasmTernaryZvs
 } from "./wasm_bridge.js";
 import {
   renderSocTapeoutResults,
@@ -72,6 +73,10 @@ import {
   downloadSecAuditHtml,
   GITHUB_ACTION_YAML_SNIPPET
 } from "./render_sec_audit.js";
+import {
+  renderTernaryResults,
+  downloadTernarySpiceDeck
+} from "./render_ternary.js";
 import {
   parseAndApplyHash,
   syncHashFromUi,
@@ -128,6 +133,7 @@ const MODE_MAP = [
   ["soc_tapeout", "modeSocBtn", "socControls", "socView"],
   ["sec_audit", "modeSecAuditBtn", "secAuditControls", "secAuditView"],
   ["shuttle", "modeShuttleBtn", "shuttleControls", "shuttleView"],
+  ["ternary_zvs", "modeTernaryBtn", "ternaryControls", "ternaryView"],
   ["llm_inference", "modeLlmBtn", "llmControls", "llmView"],
   ["noc", "modeNocBtn", "nocControls", "nocView"],
   ["dom", "modeDomBtn", "domControls", "domView"],
@@ -255,6 +261,15 @@ export function runSimulation() {
         Number(document.getElementById("secAuditCyclesSlider").value),
         256
       );
+    } else if (m === "ternary_zvs") {
+      res = runWasmTernaryZvs(
+        Number(document.getElementById("ternarySparsitySlider").value),
+        Number(document.getElementById("ternaryQSlider").value),
+        Number(document.getElementById("ternaryBatchSlider").value),
+        Number(document.getElementById("ternaryVmidSlider").value),
+        Number(document.getElementById("ternaryTracesSlider").value),
+        0
+      );
     } else {
       const payload = state.clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
       res = runWasmCluster(
@@ -279,6 +294,7 @@ export function runSimulation() {
       soc_tapeout: () => `Signed off ${r.pdk_label} 6-macro SoC (${r.total_std_cells.toLocaleString()} cells, EMIR ${r.peak_ir_drop_mv.toFixed(1)} mV, GDSII ${r.gds_byte_len} B)`,
       shuttle: () => `Verified 4-mode TinyTapeout Shuttle (${r.shuttle.top_module}) + 36-pt MOSFET SPICE + VCD Glitch TVLA (|t|=${r.glitch_naive.max_abs_t.toFixed(1)} -> ${r.glitch_dom.max_abs_t.toFixed(2)})`,
       sec_audit: () => `Security Audit SDK (${r.target}): |t1|=${r.tvla1.max_abs_t.toFixed(2)}, |t2|=${r.tvla2.max_abs_t2_biv.toFixed(2)}, FI SDC=${r.fi_hardened.sdc_pct.toFixed(1)}% (${r.overall_pass ? "PASS" : "FAIL"})`,
+      ternary_zvs: () => `Evaluated 3-way 1.58b Ternary CNTFET/ZVS TVLA: Sparse ${r.sparse_vs_int8_win_x.toFixed(1)}x (FAIL) vs AD_BAL-Full ${r.adbal_vs_int8_win_x.toFixed(1)}x (|t|=${r.tiers[2].max_abs_t.toFixed(2)} ${r.tiers[2].fips_tvla_pass ? "PASS" : "FAIL"})`,
       llm_inference: () => `Simulated ${r.model_label} (${r.precision.toUpperCase()}, ${r.pdk_label}): ${r.benchmarks[r.active_index].decode_tok_s.toFixed(0)} tok/s decode (${r.w4a8_vs_fp16_speedup.toFixed(2)}x W4A8 vs FP16)`,
       noc: () => `Simulated 4x4 2D Mesh NoC + UCIe (${r.xy.delivered}/${r.xy.injected} flits XY deadlock-free, ${r.xy.ucie_hops} UCIe hops)`,
       dom: () => `Ran ${r.num_traces.toLocaleString()}-trace 3-way DOM TVLA (Unmasked |t|=${r.unmasked.max_abs_t.toFixed(1)}, Glitch |t|=${r.naive_glitch.max_abs_t.toFixed(1)}, DOM |t|=${r.dom_registered.max_abs_t.toFixed(2)})`,
@@ -304,6 +320,7 @@ export function runSimulation() {
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
     if (r.mode === "sec_audit") { showOnlyView("secAuditView"); renderSecAuditResults(r); return; }
     if (r.mode === "shuttle") { showOnlyView("shuttleView"); renderShuttleResults(r); return; }
+    if (r.mode === "ternary_zvs") { showOnlyView("ternaryView"); renderTernaryResults(r); return; }
     if (r.mode === "llm_inference") { showOnlyView("llmView"); renderLlmResults(r); return; }
     if (r.mode === "noc") { showOnlyView("nocView"); renderNocResults(r); return; }
     if (r.mode === "dom") { showOnlyView("domView"); renderDomResults(r); return; }
@@ -456,6 +473,31 @@ document.getElementById("copyGhActionBtn").addEventListener("click", async () =>
   } catch (_) {}
   btn.textContent = "Copied YAML!";
   setTimeout(() => { btn.textContent = "Copy GitHub Action YAML"; }, 1600);
+});
+
+// 1.58-Bit Ternary CNTFET/ZVS & 3-Way Security-vs-Energy TVLA controls
+document.getElementById("ternarySparsitySlider").addEventListener("input", (e) => {
+  document.getElementById("ternarySparsityVal").textContent = `${e.target.value}%`;
+});
+document.getElementById("ternarySparsitySlider").addEventListener("change", runSimulation);
+document.getElementById("ternaryQSlider").addEventListener("input", (e) => {
+  document.getElementById("ternaryQVal").textContent = `Q=${e.target.value}`;
+});
+document.getElementById("ternaryQSlider").addEventListener("change", runSimulation);
+document.getElementById("ternaryBatchSlider").addEventListener("input", (e) => {
+  document.getElementById("ternaryBatchVal").textContent = `B=${e.target.value}`;
+});
+document.getElementById("ternaryBatchSlider").addEventListener("change", runSimulation);
+document.getElementById("ternaryVmidSlider").addEventListener("input", (e) => {
+  document.getElementById("ternaryVmidVal").textContent = `${e.target.value} mV`;
+});
+document.getElementById("ternaryVmidSlider").addEventListener("change", runSimulation);
+document.getElementById("ternaryTracesSlider").addEventListener("input", (e) => {
+  document.getElementById("ternaryTracesVal").textContent = `${e.target.value} cyc`;
+});
+document.getElementById("ternaryTracesSlider").addEventListener("change", runSimulation);
+document.getElementById("downloadTernarySpiceBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "ternary_zvs") downloadTernarySpiceDeck(state.lastResult);
 });
 
 // Multi-Chiplet LLM Inference controls & playback

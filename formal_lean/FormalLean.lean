@@ -2088,7 +2088,99 @@ theorem dom3Share_pair_uniform (a0 a1 a2 b0 b1 b2 z12 v0 v1 : Bool) :
     cases z12 <;> cases v0 <;> cases v1 <;> decide
 
 
-/-! ## 25. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 25. 1.58-Bit Balanced-Ternary CNTFET/ZVS MAC & AD_BAL-Full Constant-Power Security -/
+
+/-- Canonical balanced-ternary weight encoded as dual-rail `(wPos, wNeg)`:
+    `(true, false) => +1`, `(false, true) => -1`, `(false, false)` or `(true, true) => 0` -/
+def tritInt (wPos wNeg : Bool) : Int :=
+  if wPos && !wNeg then 1
+  else if !wPos && wNeg then -1
+  else 0
+
+/-- Bit-exact saturating INT32 balanced-ternary MAC matching `bitnet_ternary_zvs_mac.v` (`SAT-24`) -/
+def ternaryMacSat (wPos wNeg : Bool) (a acc : Int) : Int :=
+  let raw := acc + tritInt wPos wNeg * a
+  if raw > INT32_MAX then INT32_MAX
+  else if raw < INT32_MIN then INT32_MIN
+  else raw
+
+/-- Machine-checked Zero-Weight Pass-Through: when `wPos = wNeg` (trit `0`), any bounded
+    INT32 accumulator passes through untouched -/
+theorem ternaryMacSat_zero_weight (w : Bool) (a acc : Int)
+    (hlo : INT32_MIN ≤ acc) (hhi : acc ≤ INT32_MAX) :
+    ternaryMacSat w w a acc = acc := by
+  unfold ternaryMacSat tritInt
+  cases w <;> simp <;> omega
+
+/-- Machine-checked Ternary Sign Symmetry: negating the balanced-ternary weight `(wPos, wNeg) -> (wNeg, wPos)`
+    equals negating the activation `a -> -a` for all accumulators `acc`! -/
+theorem ternaryMacSat_sign_symmetry (wPos wNeg : Bool) (a acc : Int) :
+    ternaryMacSat wNeg wPos a acc = ternaryMacSat wPos wNeg (-a) acc := by
+  unfold ternaryMacSat tritInt
+  cases wPos <;> cases wNeg <;> simp <;> omega
+
+/-- Machine-checked INT32 Saturation Safety: `ternaryMacSat` NEVER wraps around or escapes `[INT32_MIN, INT32_MAX]` -/
+theorem ternaryMacSat_bounded (wPos wNeg : Bool) (a acc : Int) :
+    INT32_MIN ≤ ternaryMacSat wPos wNeg a acc ∧ ternaryMacSat wPos wNeg a acc ≤ INT32_MAX := by
+  unfold ternaryMacSat
+  dsimp only
+  split
+  · simp only [INT32_MIN, INT32_MAX]; omega
+  · split
+    · simp only [INT32_MIN, INT32_MAX]; omega
+    · omega
+
+/-- Weight-rail popcount in `AD_BAL-Full` mode: drives `{isPos, isNeg, wBalPos, wBalNeg}` -/
+def adBalWeightPop (wPos wNeg : Bool) : Nat :=
+  let isPos  := wPos && !wNeg
+  let isNeg  := !wPos && wNeg
+  let isZero := !(isPos || isNeg)
+  let wBalPos := isNeg || isZero
+  let wBalNeg := isPos || isZero
+  (if isPos then 1 else 0) + (if isNeg then 1 else 0) +
+  (if wBalPos then 1 else 0) + (if wBalNeg then 1 else 0)
+
+/-- Dual-rail activation popcount for an 8-bit activation vector `(a_i, !a_i)` -/
+def dualRailPop : List Bool -> Nat
+  | [] => 0
+  | b :: rest => (if b then 1 else 0) + (if !b then 1 else 0) + dualRailPop rest
+
+/-- Total `AD_BAL-Full` rail popcount for `(wPos, wNeg)` + activation bit list `bits` -/
+def adBalFullRailPop (wPos wNeg : Bool) (bits : List Bool) : Nat :=
+  adBalWeightPop wPos wNeg + dualRailPop bits
+
+/-- Sparse-Gated (`MTCMOS w=0` sleep) rail popcount: drops to `0` when `wPos = wNeg` -/
+def sparseGatedRailPop (wPos wNeg : Bool) (bits : List Bool) : Nat :=
+  if (wPos && !wNeg) || (!wPos && wNeg) then
+    1 + bits.foldl (fun acc b => acc + if b then 1 else 0) 0
+  else 0
+
+theorem dualRailPop_eq_length (bits : List Bool) : dualRailPop bits = bits.length := by
+  induction bits with
+  | nil => rfl
+  | cons b rest ih =>
+    cases b <;> simp [dualRailPop, ih] <;> omega
+
+/-- Machine-checked Constant-Power Security Invariant (`AD_BAL-Full`):
+    for EVERY weight `(wPos, wNeg)` and EVERY 8-bit activation `bits` (`bits.length = 8`),
+    total active rail count is strictly CONSTANT `= 10` (zero first-order weight/data toggle contrast)! -/
+theorem adBalFull_constant_rail_weight (wPos wNeg : Bool) (bits : List Bool) (hlen : bits.length = 8) :
+    adBalFullRailPop wPos wNeg bits = 10 := by
+  unfold adBalFullRailPop adBalWeightPop
+  rw [dualRailPop_eq_length, hlen]
+  cases wPos <;> cases wNeg <;> decide
+
+/-- Machine-checked Constructive Side-Channel Leakage Witness (`Sparse-Gated` MTCMOS `w=0` skip):
+    holding activation fixed (`[true, false, true, true, true, true, true, false]` = `0x7E`),
+    `w = 0` (`(false, false)`) and `w = +1` (`(true, false)`) produce OBSERVABLY DIFFERENT
+    switching rail counts (`0 ≠ 7`), formally explaining why Tier 2 fails FIPS 140-3 TVLA! -/
+theorem sparseGated_leaks_weight_witness :
+    let act := [true, false, true, true, true, true, true, false]
+    sparseGatedRailPop false false act ≠ sparseGatedRailPop true false act := by
+  decide
+
+
+/-! ## 26. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -2143,5 +2235,10 @@ theorem dom3Share_pair_uniform (a0 a1 a2 b0 b1 b2 z12 v0 v1 : Bool) :
 #guard domTmrAlarm true false false false false false == true
 #guard domTmrAlarm true true true false false false == false
 #guard (let (c0, c1, c2) := dom3ShareAnd true false true false true true true false true; xor c0 (xor c1 c2) == false)
+#guard ternaryMacSat true false 100 500 == 600
+#guard ternaryMacSat false true (-128) 2147483640 == INT32_MAX
+#guard ternaryMacSat false false 127 (-9999) == -9999
+#guard adBalFullRailPop false false [true, false, true, true, true, true, true, false] == 10
+#guard sparseGatedRailPop false false [true, false, true, true, true, true, true, false] == 0
 
 end FormalLean

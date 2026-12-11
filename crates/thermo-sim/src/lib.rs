@@ -21,6 +21,7 @@ pub mod soc_tapeout;
 pub mod speculative_ooo;
 pub mod spice_char;
 pub mod systolic_array;
+pub mod ternary_zvs;
 pub mod trace_export;
 pub mod vcd_power;
 pub mod vcd_tvla;

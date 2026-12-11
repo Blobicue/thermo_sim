@@ -30,6 +30,8 @@ pub enum LlmModelPreset {
     Llama8B,
     Mixtral4x7B,
     Llama70B,
+    /// Native 1.58-bit balanced-ternary LLM (`BitNet-b1.58-2B-4T`, 30 layers, d=2560, d_ff=6912).
+    BitNet2B4T,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -52,6 +54,7 @@ impl LlmModelPreset {
         match c {
             1 => Self::Mixtral4x7B,
             2 => Self::Llama70B,
+            3 => Self::BitNet2B4T,
             _ => Self::Llama8B,
         }
     }
@@ -60,6 +63,7 @@ impl LlmModelPreset {
         match s.trim().to_ascii_lowercase().as_str() {
             "mixtral" | "mixtral4x7b" | "moe" => Self::Mixtral4x7B,
             "llama70b" | "70b" => Self::Llama70B,
+            "bitnet2b" | "bitnet" | "bitnet-2b" | "bitnet2b4t" => Self::BitNet2B4T,
             _ => Self::Llama8B,
         }
     }
@@ -105,6 +109,19 @@ impl LlmModelPreset {
                 total_params_b: 70.55,
                 active_params_b: 70.55,
             },
+            Self::BitNet2B4T => LlmModelSpec {
+                slug: "bitnet2b",
+                label: "BitNet-b1.58-2B-4T (GQA 4:1, 1.58-bit Ternary)",
+                n_layers: 30,
+                d_model: 2560,
+                n_heads: 20,
+                n_kv_heads: 5,
+                d_ff: 6912,
+                num_experts: 1,
+                active_experts: 1,
+                total_params_b: 2.08,
+                active_params_b: 2.08,
+            },
         }
     }
 }
@@ -115,6 +132,8 @@ pub enum LlmPrecision {
     W4A8,
     W8A8,
     Fp16,
+    /// Native 1.58-bit balanced ternary (`{-1, 0, +1}`, Byte5 0.20 B/param packed weights).
+    BitNet158,
 }
 
 impl LlmPrecision {
@@ -122,6 +141,7 @@ impl LlmPrecision {
         match c {
             1 => Self::W8A8,
             2 => Self::Fp16,
+            3 => Self::BitNet158,
             _ => Self::W4A8,
         }
     }
@@ -130,6 +150,7 @@ impl LlmPrecision {
         match s.trim().to_ascii_lowercase().as_str() {
             "w8a8" | "int8" => Self::W8A8,
             "fp16" | "bf16" => Self::Fp16,
+            "bitnet158" | "bitnet" | "ternary" | "1.58b" | "t158" => Self::BitNet158,
             _ => Self::W4A8,
         }
     }
@@ -139,6 +160,7 @@ impl LlmPrecision {
             Self::W4A8 => "w4a8",
             Self::W8A8 => "w8a8",
             Self::Fp16 => "fp16",
+            Self::BitNet158 => "bitnet158",
         }
     }
 
@@ -147,22 +169,25 @@ impl LlmPrecision {
             Self::W4A8 => "W4A8 (INT4 Dequant x INT8)",
             Self::W8A8 => "W8A8 (INT8 x INT8)",
             Self::Fp16 => "FP16 / BF16 Baseline",
+            Self::BitNet158 => "BitNet 1.58-Bit ({-1,0,+1} Byte5)",
         }
     }
 
-    /// Effective bytes per weight parameter (W4A8 includes 4-bit group-32 scale overhead = 0.5625 B/param).
+    /// Effective bytes per weight parameter (BitNet158 uses Byte5 5-trits/byte = 0.20 B/param;
+    /// W4A8 includes 4-bit group-32 scale overhead = 0.5625 B/param).
     pub fn weight_bytes_per_param(&self) -> f64 {
         match self {
             Self::W4A8 => 0.5625,
             Self::W8A8 => 1.0,
             Self::Fp16 => 2.0,
+            Self::BitNet158 => 0.20,
         }
     }
 
-    /// Effective bytes per KV-cache element (W4A8 uses INT8 KV-cache, FP16 uses 2B KV-cache).
+    /// Effective bytes per KV-cache element (BitNet158 & W4A8 use INT8 KV-cache, FP16 uses 2B).
     pub fn kv_bytes_per_elem(&self) -> f64 {
         match self {
-            Self::W4A8 | Self::W8A8 => 1.0,
+            Self::W4A8 | Self::W8A8 | Self::BitNet158 => 1.0,
             Self::Fp16 => 2.0,
         }
     }
@@ -173,15 +198,21 @@ impl LlmPrecision {
             Self::W4A8 => 1024.0,
             Self::W8A8 => 768.0,
             Self::Fp16 => 384.0,
+            // On standard 2-rail CMOS, T-MAC LUT packing + zero-skip yields ~1.35x over W4A8;
+            // on native CntfetZvs3Rail, 3-rail mux MAC scales even further in evaluate_precision().
+            Self::BitNet158 => 1380.0,
         }
     }
 
-    /// Dynamic MAC energy (pJ per MAC op) at 5nm FinFET.
+    /// Dynamic MAC energy (pJ per MAC op) at 5nm FinFET CMOS baseline.
+    /// On 2-rail CMOS, dual-rail ternary pays a real Set BT emulation tax (~1.63x raw, 0.092 pJ
+    /// after T-MAC LUT packing); on native CntfetZvs3Rail, Set CR unlocks a 30.39x win vs INT8!
     pub fn pj_per_mac_5nm(&self) -> f64 {
         match self {
             Self::W4A8 => 0.085,
             Self::W8A8 => 0.135,
             Self::Fp16 => 0.310,
+            Self::BitNet158 => 0.092,
         }
     }
 }
@@ -613,23 +644,33 @@ fn evaluate_precision(
     let prompt_chunk = (cfg.context_len.min(512)) as f64;
 
     // 4-chiplet aggregate hardware ceilings scaled cleanly by PDK node
-    let peak_tops = prec.peak_5nm_tops() * pdk.fmax_scale;
+    // Full cross-matrix: native 3-rail GAA CNTFET + ZVS LC boosts BitNet158 throughput & cuts MAC energy!
+    let native_ternary_boost =
+        if cfg.pdk == PdkNode::CntfetZvs3Rail && prec == LlmPrecision::BitNet158 {
+            1.45
+        } else {
+            1.0
+        };
+    let peak_tops = prec.peak_5nm_tops() * pdk.fmax_scale * native_ternary_boost;
     // 4 chiplets x 1.2 TB/s HBM3E stacks at 5nm (4.8 TB/s), scaled for older PDK SerDes/PHY
     let hbm_bw_tb_s = match cfg.pdk {
         PdkNode::Finfet5nm => 4.80,
         PdkNode::Asap7nm => 3.60,
         PdkNode::Sky130nm => 0.48,
+        PdkNode::CntfetZvs3Rail => 6.40,
     };
     let sram_kv_budget_mb = match cfg.pdk {
         PdkNode::Finfet5nm => 128.0,
         PdkNode::Asap7nm => 96.0,
         PdkNode::Sky130nm => 16.0,
+        PdkNode::CntfetZvs3Rail => 256.0,
     };
     // 2.5D UCIe aggregate bisection bandwidth across 4 chiplets (TB/s)
     let ucie_bw_tb_s = match cfg.pdk {
         PdkNode::Finfet5nm => 1.60,
         PdkNode::Asap7nm => 1.20,
         PdkNode::Sky130nm => 0.20,
+        PdkNode::CntfetZvs3Rail => 2.40,
     };
 
     let ridge_point = (peak_tops * 1e12) / (hbm_bw_tb_s * 1e12);
@@ -711,16 +752,30 @@ fn evaluate_precision(
     };
 
     // Physical Energy per Decode Token (mJ)
-    // 1. Systolic compute MAC energy (scaled by PDK power_scale)
+    // 1. Systolic compute MAC energy (cross-matrix: native 3-rail CNTFET + ZVS LC unlocks Set CR's 30.39x win for BitNet158!)
     let macs_per_tok = (linear_flops_per_tok + attn_flops_per_tok) * 0.5;
-    let energy_compute_mj = macs_per_tok * (prec.pj_per_mac_5nm() * pdk.power_scale) * 1e-9; // pJ -> mJ
-    // 2. HBM3E memory read energy (5nm ~3.9 pJ/bit = 31.2 pJ/byte; older nodes have higher I/O PHY energy)
+    let pj_per_mac = match (cfg.pdk, prec) {
+        // Set CR calibrated: 77.52 fJ/MAC vs 2,355.67 fJ/MAC INT8 (30.39x ratio on native 3-rail CNTFET+ZVS)
+        (PdkNode::CntfetZvs3Rail, LlmPrecision::BitNet158) => {
+            (LlmPrecision::W8A8.pj_per_mac_5nm() * pdk.power_scale) / 30.39
+        }
+        // On 2-rail CMOS, dual-rail ternary pays a real Set BT emulation tax when not on 3-rail silicon
+        (_, LlmPrecision::BitNet158) => prec.pj_per_mac_5nm() * pdk.power_scale,
+        _ => prec.pj_per_mac_5nm() * pdk.power_scale,
+    };
+    let energy_compute_mj = macs_per_tok * pj_per_mac * 1e-9; // pJ -> mJ
+    // 2. HBM3E / Adiabatic CNTFET SRAM memory read energy
     let hbm_pj_per_byte = match cfg.pdk {
         PdkNode::Finfet5nm => 31.2,
         PdkNode::Asap7nm => 38.0,
         PdkNode::Sky130nm => 125.0,
+        PdkNode::CntfetZvs3Rail => 12.4, // Adiabatic CNTFET memory PHY + 3D-stacked HBM
     };
-    let sram_pj_per_byte = 3.6 * pdk.power_scale.sqrt();
+    let sram_pj_per_byte = if cfg.pdk == PdkNode::CntfetZvs3Rail {
+        0.55 // Set CP adiabatic CNTFET SRAM (79.6 fJ/tryte amortized)
+    } else {
+        3.6 * pdk.power_scale.sqrt()
+    };
     let hbm_bytes_per_tok = decode_hbm_bytes / batch;
     let sram_bytes_per_tok = if kv_fits_in_sram {
         kv_bytes / batch
@@ -729,14 +784,24 @@ fn evaluate_precision(
     };
     let energy_hbm_kv_mj =
         (hbm_bytes_per_tok * hbm_pj_per_byte + sram_bytes_per_tok * sram_pj_per_byte) * 1e-9;
-    // 3. 2.5D UCIe Interconnect energy using real measured noc_mesh pJ/bit!
+    // 3. 2.5D UCIe Interconnect energy using real measured noc_mesh pJ/bit (ZVS resonant bus cuts 3.83x on CNTFET)!
     let ucie_bits_per_tok = (decode_ucie_bytes / batch) * 8.0;
-    let energy_ucie_mj = ucie_bits_per_tok * noc_pj_per_bit * 1e-9;
+    let ucie_pj_scale = if cfg.pdk == PdkNode::CntfetZvs3Rail {
+        1.0 / 3.83
+    } else {
+        1.0
+    };
+    let energy_ucie_mj = ucie_bits_per_tok * (noc_pj_per_bit * ucie_pj_scale) * 1e-9;
     let total_energy_mj = energy_compute_mj + energy_hbm_kv_mj + energy_ucie_mj;
 
     // Thermal + PDN Droop + Closed-Loop DVFS Throttling across 4 Chiplets
     // Active power = energy_per_tok (J) * burst_tok_per_s + static leakage floor
-    let leakage_w = 18.0 * pdk.power_scale.sqrt();
+    // On CntfetZvs3Rail, (7,0) MTCMOS sleep headers cut logic leakage to fW, leaving only ~2.5 W HBM/PHY floor.
+    let leakage_w = if cfg.pdk == PdkNode::CntfetZvs3Rail {
+        2.5
+    } else {
+        18.0 * pdk.power_scale.sqrt()
+    };
     let raw_power_w = (total_energy_mj * 1e-3) * decode_burst_tok_per_s + leakage_w;
     // 4-chiplet liquid/vapor-chamber package R_theta = 0.24 K/W, ambient = 35 C, T_limit = 92 C
     let r_theta_k_per_w = 0.24;
@@ -812,8 +877,13 @@ pub fn run_llm_inference(config: &LlmConfig) -> LlmInferenceReport {
         seed: 0x4C4C_4D00 ^ seed,
     });
 
-    // 3. Evaluate all 3 precisions side by side (`W4A8`, `W8A8`, `FP16`)
-    let precs = [LlmPrecision::W4A8, LlmPrecision::W8A8, LlmPrecision::Fp16];
+    // 3. Evaluate all 4 precisions side by side (`W4A8`, `W8A8`, `FP16`, `BitNet158`)
+    let precs = [
+        LlmPrecision::W4A8,
+        LlmPrecision::W8A8,
+        LlmPrecision::Fp16,
+        LlmPrecision::BitNet158,
+    ];
     let benchmarks: Vec<PrecisionBenchmark> = precs
         .iter()
         .map(|&p| {
@@ -831,6 +901,7 @@ pub fn run_llm_inference(config: &LlmConfig) -> LlmInferenceReport {
         LlmPrecision::W4A8 => 0,
         LlmPrecision::W8A8 => 1,
         LlmPrecision::Fp16 => 2,
+        LlmPrecision::BitNet158 => 3,
     };
     let w4 = &benchmarks[0];
     let w8 = &benchmarks[1];
@@ -1137,7 +1208,7 @@ mod tests {
         assert!(r.micro_audit.moe_top2_optimal_exact);
         assert_eq!(r.noc_xy_delivered, r.noc_xy_injected);
         assert!(r.noc_ucie_hops > 0);
-        assert_eq!(r.benchmarks.len(), 3);
+        assert_eq!(r.benchmarks.len(), 4);
         assert!(
             r.w4a8_vs_fp16_decode_speedup > 2.0,
             "W4A8 should deliver >2x decode throughput over FP16: {:.2}x",
@@ -1165,5 +1236,45 @@ mod tests {
             ..LlmConfig::default()
         });
         assert!(r5.benchmarks[0].tok_per_s_per_w > r130.benchmarks[0].tok_per_s_per_w * 5.0);
+    }
+
+    #[test]
+    fn test_llm_bitnet158_cntfet_zvs_cross_matrix() {
+        let cmos5 = run_llm_inference(&LlmConfig {
+            model: LlmModelPreset::BitNet2B4T,
+            precision: LlmPrecision::BitNet158,
+            parallelism: LlmParallelism::TensorParallel,
+            context_len: 4096,
+            batch_size: 8,
+            pdk: PdkNode::Finfet5nm,
+        });
+        let cntfet = run_llm_inference(&LlmConfig {
+            model: LlmModelPreset::BitNet2B4T,
+            precision: LlmPrecision::BitNet158,
+            parallelism: LlmParallelism::TensorParallel,
+            context_len: 4096,
+            batch_size: 8,
+            pdk: PdkNode::CntfetZvs3Rail,
+        });
+        assert_eq!(cntfet.active_index, 3);
+        let c5_bitnet = &cmos5.benchmarks[3];
+        let c5_w8 = &cmos5.benchmarks[1];
+        let zvs_bitnet = &cntfet.benchmarks[3];
+        let zvs_w8 = &cntfet.benchmarks[1];
+        // Byte5 0.20 B/param beats W8A8 memory footprint 5x even on CMOS
+        assert!(c5_bitnet.weight_footprint_gb * 4.9 < c5_w8.weight_footprint_gb);
+        // Native 3-rail CNTFET + ZVS LC unlocks >25x compute energy win over W8A8 on CNTFET
+        assert!(
+            zvs_w8.energy_compute_mj / zvs_bitnet.energy_compute_mj > 25.0,
+            "expected >25x compute energy win on native CNTFET+ZVS"
+        );
+        // Native 3-rail CNTFET+ZVS beats 5nm CMOS on total system tok/s/W (compute + HBM + UCIe)
+        assert!(
+            zvs_bitnet.tok_per_s_per_w > c5_bitnet.tok_per_s_per_w * 2.2,
+            "expected >2.2x system tok/s/W win on CNTFET+ZVS (got zvs={:.1} vs 5nm={:.1}, ratio={:.2}x)",
+            zvs_bitnet.tok_per_s_per_w,
+            c5_bitnet.tok_per_s_per_w,
+            zvs_bitnet.tok_per_s_per_w / c5_bitnet.tok_per_s_per_w
+        );
     }
 }

@@ -2,16 +2,18 @@ cff-version: 1.2.0
 message: "If you use thermo_sim, its formal SAT/Lean proofs, SPICE/VCD TVLA tools, or WASM playground, please cite it as below."
 type: software
 title: "thermo_sim: Physics-Grounded Hardware Simulator, Multi-Chiplet LLM Engine & Formal Verification Workspace"
-version: 3.1.0
+version: 3.2.0
 date-released: 2026-12-11
 license: MIT
 repository-code: "https://github.com/Blobicue/thermo_sim"
 url: "https://blobicue.github.io/thermo_sim/"
 abstract: >-
   Zero-dependency Rust and WebAssembly silicon, multi-chiplet quantized LLM,
-  2D Mesh NoC + UCIe, TinyTapeout ASIC shuttle, and hardware-security (CPA, DFA,
-  Spectre, KyberSlash, gate-level VCD Glitch TVLA) simulator verified by Yosys SAT
-  proofs, Lean 4 theorems, and live ngspice transient simulations.
+  1.58-bit balanced-ternary CNTFET/ZVS accelerator, 2D Mesh NoC + UCIe,
+  TinyTapeout ASIC shuttle, and hardware-security (CPA, DFA, Spectre, KyberSlash,
+  gate-level VCD Glitch TVLA, and AD_BAL-Full constant-power ZVS TVLA) simulator
+  verified by exhaustive Yosys SAT proofs, Lean 4 theorems, and live ngspice
+  transient simulations.
 authors:
   - family-names: "Cruise"
     given-names: "Owen"
@@ -23,5 +25,9 @@ keywords:
   - lean4
   - webassembly
   - side-channel-security
+  - tvla
   - chiplet-llm
+  - bitnet
+  - cntfet
+  - adiabatic-logic
   - spice

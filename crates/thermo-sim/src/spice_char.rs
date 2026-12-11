@@ -145,6 +145,20 @@ fn mosfet_params(pdk: PdkNode) -> MosfetPdkParams {
             t_stop_ps: 2000.0,
             t_rise_ps: 25.0,
         },
+        PdkNode::CntfetZvs3Rail => MosfetPdkParams {
+            vdd: 1.20,
+            vto_n: 0.28,
+            vto_p: -0.28,
+            kp_n_ua_v2: 1450.0,
+            kp_p_ua_v2: 1450.0,
+            l_nm: 12.0,
+            wn_nm: 60.0,
+            wp_nm: 60.0,
+            c_int_ff: 0.32,
+            t_step_ps: 0.5,
+            t_stop_ps: 400.0,
+            t_rise_ps: 4.0,
+        },
     }
 }
 

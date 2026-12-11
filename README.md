@@ -42,14 +42,14 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 ## Live Verification Scorecard
 
 <!-- BEGIN THERMO_SCORECARD -->
-_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.1.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.2.0`) — zero external `crates.io` deps, zero frontend bundler deps._
 
 | Metric | Live Verified Value | Source |
 | --- | --- | --- |
-| **Lean 4 Machine-Checked Proofs** | **176 theorems** + **53 `#guard`s** across **26 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
-| **Checked-In Verilog-2001 Artifacts** | **22 RTL** · **20 Co-Sim TBs** · **23 SAT/Golden Miters** | `artifacts/foundry/` |
+| **Lean 4 Machine-Checked Proofs** | **182 theorems** + **58 `#guard`s** across **27 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
+| **Checked-In Verilog-2001 Artifacts** | **23 RTL** · **22 Co-Sim TBs** · **24 SAT/Golden Miters** | `artifacts/foundry/` |
 | **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
-| **Browser WASM Playground** | **16 live tabs** · **11 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
+| **Browser WASM Playground** | **17 live tabs** · **12 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
 
 | ID | Hardware Domain | Artifact | Exhaustive SAT / SPICE Proof | Lean 4 Kernel Proof | 5nm Timing |
 | --- | --- | --- | --- | --- | --- |
@@ -71,6 +71,8 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.1.0`) �
 | `SAT-21` | MoE Top-2 Router | `moe_top2_router.v (335 cells)` | 2^32 Distinct + Global Top-2 | `Sec 22: moeTop2_optimal & Ring` | 10.80 GHz |
 | `SAT-22` | TinyTapeout Shuttle | `tt_um_thermo_sec_ai.v (2,022 cells)` | Mux Isolation + uio_oe=0 Safety | `Sec 23: shuttleMux_isolates` | 5.56 GHz |
 | `SAT-23` | Combined SCA+FI | `dom_tmr_sec_and.v (DOM+TMR)` | 2^58 0% SDC + 100% Fault Alarm | `Sec 24: domTmr & d=2 Pair Unif` | >= 4.20 GHz |
+| `SAT-24` | 1.58b Ternary ZVS MAC | `bitnet_ternary_zvs_mac.v (AD_BAL)` | 2^43 Sat MAC + Const-10 Rail Weight | `Sec 25: adBalFull_const + Sparse Leak` | 3.68 GHz / ZVS |
+| `CNTFET-SPICE` | 3-Rail ZVS Analog TVLA | `ternary_zvs_3tier.cir (Q=50 LC)` | Live ngspice -b (<1% AD_BAL Delta) | `Sec 25: ternaryMacSat_sign_sym` | 17.5x-30.4x Win |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |
 | `MOSFET-SPICE` | CMOS Cell Char | `INV/NAND2/NOR2/XOR2 .cir (36pt)` | Live ngspice -b .TRAN .MEASURE | `Sec 23: cmosDelay_monotone` | 36/36 Monotone |
