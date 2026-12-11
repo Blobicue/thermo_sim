@@ -9,6 +9,7 @@ pub mod fault_injection;
 pub mod gdsii;
 pub mod json_util;
 pub mod manhattan_router;
+pub mod ml_kem_ntt;
 pub mod physical_layout;
 pub mod sidechannel;
 pub mod speculative_ooo;

@@ -9,6 +9,7 @@ pub mod clock_gate_rtl;
 pub mod compcert_thermo;
 #[cfg(feature = "experimental")]
 pub mod hybrid_mesh;
+pub mod kyber_ntt_rtl;
 pub mod multi_qubit_topological;
 #[cfg(feature = "experimental")]
 pub mod photonic_crossbar;

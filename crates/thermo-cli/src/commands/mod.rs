@@ -5,6 +5,7 @@ pub mod foundry;
 pub mod host;
 pub mod layout;
 pub mod library;
+pub mod pqc;
 pub mod quantum;
 pub mod run;
 pub mod sidechannel;
