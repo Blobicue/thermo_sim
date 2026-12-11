@@ -98,6 +98,12 @@ fn print_help() {
     println!(
         "  ternary    Run 1.58-bit Balanced-Ternary CNTFET/ZVS Accelerator & 3-Way Security-vs-Energy TVLA"
     );
+    println!(
+        "  hash-foundry Run FIPS 202 DOM-Keccak, ASCON-p, ThermoSponge & custom hash SAC/BIC/TVLA foundry"
+    );
+    println!(
+        "  mldsa      Run FIPS 204 ML-DSA (q=8380417) 256-coeff constant-time NTT & timing audit"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -162,6 +168,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "sec-audit" => thermo_cli::commands::sec_audit::run(&forwarded),
         "fault-inject" => thermo_cli::commands::sec_audit::run_fault_inject(&forwarded),
         "ternary" => thermo_cli::commands::ternary::run(&forwarded),
+        "hash-foundry" => thermo_cli::commands::hash_foundry::run(&forwarded),
+        "mldsa" => thermo_cli::commands::hash_foundry::run_mldsa(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

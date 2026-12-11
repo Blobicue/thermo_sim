@@ -28,6 +28,7 @@ import {
   runWasmShuttleSpice,
   runWasmCustomVcdTvla,
   runWasmSecAuditSdk,
+  runWasmHashFoundry,
   runWasmTernaryZvs
 } from "./wasm_bridge.js";
 import {
@@ -73,6 +74,10 @@ import {
   downloadSecAuditHtml,
   GITHUB_ACTION_YAML_SNIPPET
 } from "./render_sec_audit.js";
+import {
+  renderHashFoundryResults,
+  downloadHashFoundryRtl
+} from "./render_hash_foundry.js";
 import {
   renderTernaryResults,
   downloadTernarySpiceDeck
@@ -132,6 +137,7 @@ function stopPlayback() {
 const MODE_MAP = [
   ["soc_tapeout", "modeSocBtn", "socControls", "socView"],
   ["sec_audit", "modeSecAuditBtn", "secAuditControls", "secAuditView"],
+  ["hash_foundry", "modeHashFoundryBtn", "hashFoundryControls", "hashFoundryView"],
   ["shuttle", "modeShuttleBtn", "shuttleControls", "shuttleView"],
   ["ternary_zvs", "modeTernaryBtn", "ternaryControls", "ternaryView"],
   ["llm_inference", "modeLlmBtn", "llmControls", "llmView"],
@@ -261,6 +267,16 @@ export function runSimulation() {
         Number(document.getElementById("secAuditCyclesSlider").value),
         256
       );
+    } else if (m === "hash_foundry") {
+      const r0 = Number(document.getElementById("hashRot0Slider").value);
+      res = runWasmHashFoundry(
+        document.getElementById("hashMsgInput").value || "abc",
+        Number(document.getElementById("hashAlgoSelect").value),
+        Number(document.getElementById("hashRoundsSlider").value),
+        r0,
+        (r0 + 16) % 62 + 1,
+        (r0 + 34) % 62 + 1
+      );
     } else if (m === "ternary_zvs") {
       res = runWasmTernaryZvs(
         Number(document.getElementById("ternarySparsitySlider").value),
@@ -294,6 +310,7 @@ export function runSimulation() {
       soc_tapeout: () => `Signed off ${r.pdk_label} 6-macro SoC (${r.total_std_cells.toLocaleString()} cells, EMIR ${r.peak_ir_drop_mv.toFixed(1)} mV, GDSII ${r.gds_byte_len} B)`,
       shuttle: () => `Verified 4-mode TinyTapeout Shuttle (${r.shuttle.top_module}) + 36-pt MOSFET SPICE + VCD Glitch TVLA (|t|=${r.glitch_naive.max_abs_t.toFixed(1)} -> ${r.glitch_dom.max_abs_t.toFixed(2)})`,
       sec_audit: () => `Security Audit SDK (${r.target}): |t1|=${r.tvla1.max_abs_t.toFixed(2)}, |t2|=${r.tvla2.max_abs_t2_biv.toFixed(2)}, FI SDC=${r.fi_hardened.sdc_pct.toFixed(1)}% (${r.overall_pass ? "PASS" : "FAIL"})`,
+      hash_foundry: () => `PQC & Hash Foundry (${r.algo} R=${r.rounds}): SAC ${r.sac_mean_pct.toFixed(1)}%, Keccak Chi TVLA ${r.keccak_tvla.unmasked_t.toFixed(1)}->${r.keccak_tvla.dom_t.toFixed(2)}, ML-DSA ${r.mldsa.matching}/256`,
       ternary_zvs: () => `Evaluated 3-way 1.58b Ternary CNTFET/ZVS TVLA: Sparse ${r.sparse_vs_int8_win_x.toFixed(1)}x (FAIL) vs AD_BAL-Full ${r.adbal_vs_int8_win_x.toFixed(1)}x (|t|=${r.tiers[2].max_abs_t.toFixed(2)} ${r.tiers[2].fips_tvla_pass ? "PASS" : "FAIL"})`,
       llm_inference: () => `Simulated ${r.model_label} (${r.precision.toUpperCase()}, ${r.pdk_label}): ${r.benchmarks[r.active_index].decode_tok_s.toFixed(0)} tok/s decode (${r.w4a8_vs_fp16_speedup.toFixed(2)}x W4A8 vs FP16)`,
       noc: () => `Simulated 4x4 2D Mesh NoC + UCIe (${r.xy.delivered}/${r.xy.injected} flits XY deadlock-free, ${r.xy.ucie_hops} UCIe hops)`,
@@ -319,6 +336,7 @@ export function runSimulation() {
 
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
     if (r.mode === "sec_audit") { showOnlyView("secAuditView"); renderSecAuditResults(r); return; }
+    if (r.mode === "hash_foundry") { showOnlyView("hashFoundryView"); renderHashFoundryResults(r); return; }
     if (r.mode === "shuttle") { showOnlyView("shuttleView"); renderShuttleResults(r); return; }
     if (r.mode === "ternary_zvs") { showOnlyView("ternaryView"); renderTernaryResults(r); return; }
     if (r.mode === "llm_inference") { showOnlyView("llmView"); renderLlmResults(r); return; }
@@ -473,6 +491,21 @@ document.getElementById("copyGhActionBtn").addEventListener("click", async () =>
   } catch (_) {}
   btn.textContent = "Copied YAML!";
   setTimeout(() => { btn.textContent = "Copy GitHub Action YAML"; }, 1600);
+});
+
+// v3.3.0 Masked PQC & Parametric Hash Foundry controls
+document.getElementById("hashAlgoSelect").addEventListener("change", runSimulation);
+document.getElementById("hashMsgInput").addEventListener("change", runSimulation);
+document.getElementById("hashRoundsSlider").addEventListener("input", (e) => {
+  document.getElementById("hashRoundsVal").textContent = `${e.target.value} rounds`;
+});
+document.getElementById("hashRoundsSlider").addEventListener("change", runSimulation);
+document.getElementById("hashRot0Slider").addEventListener("input", (e) => {
+  document.getElementById("hashRot0Val").textContent = `rot=${e.target.value}`;
+});
+document.getElementById("hashRot0Slider").addEventListener("change", runSimulation);
+document.getElementById("downloadHashRtlBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "hash_foundry") downloadHashFoundryRtl(state.lastResult);
 });
 
 // 1.58-Bit Ternary CNTFET/ZVS & 3-Way Security-vs-Energy TVLA controls

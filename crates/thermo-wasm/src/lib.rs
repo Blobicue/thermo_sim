@@ -35,6 +35,9 @@ use thermo_sim::physical_layout::{
     BuiltinLayoutDesign, LayoutReport, build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware,
     export_layout_def, export_routed_layout_svg,
 };
+use thermo_sim::pqc_hash::{
+    HashFoundryAlgo, HashFoundryConfig, hash_foundry_report_to_json, run_pqc_hash_foundry,
+};
 use thermo_sim::sec_audit::{
     export_sec_audit_html, export_sec_audit_json, export_sec_audit_sarif, run_security_audit_sdk,
 };
@@ -1468,6 +1471,59 @@ pub extern "C" fn run_sec_audit_sdk_json(
     }
 }
 
+/// Run the v3.2.0 Masked PQC Silicon Suite & Parametric Hash Foundry (FIPS 202 DOM-Keccak,
+/// NIST ASCON-p, ThermoSponge-256, Custom ARX+Chi + FIPS 204 ML-DSA q=8380417 NTT) and store
+/// structured JSON in `LAST_RESULT`.
+///
+/// # Safety
+/// `msg_ptr` must point to `msg_len` readable UTF-8 bytes in WASM linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_pqc_hash_foundry_json(
+    msg_ptr: *const u8,
+    msg_len: usize,
+    algo_code: usize,
+    rounds: usize,
+    rot0: u32,
+    rot1: u32,
+    rot2: u32,
+) -> i32 {
+    let bytes = if msg_ptr.is_null() || msg_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: caller allocates valid UTF-8 linear-memory buffer via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(msg_ptr, msg_len) }
+    };
+    let msg = std::str::from_utf8(bytes).unwrap_or("abc");
+    let algo = HashFoundryAlgo::from_code(algo_code);
+    let max_r = if algo == HashFoundryAlgo::AsconP12 {
+        12
+    } else {
+        24
+    };
+    let cfg = HashFoundryConfig {
+        algo,
+        rounds: rounds.clamp(1, max_r),
+        rot0,
+        rot1,
+        rot2,
+        message: msg.to_string(),
+        tvla_cycles: 400,
+    };
+    match run_pqc_hash_foundry(&cfg) {
+        Ok(rep) => {
+            store_result(hash_foundry_report_to_json(&rep));
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
+}
+
 /// Run the v2.2.0 Verified High-Level Synthesis (`.th` -> Custom 5nm Pipelined Verilog + Auto-SAT).
 ///
 /// # Safety
@@ -2402,5 +2458,27 @@ mod tests {
         assert!(j.contains("\"adbal_const_weight_verified\":true"));
         assert!(j.contains("\"fips_tvla_pass\":true"));
         assert!(j.contains("\"fips_tvla_pass\":false"));
+    }
+
+    #[test]
+    fn test_wasm_pqc_hash_foundry_abi() {
+        let msg = "abc";
+        let ptr = wasm_alloc(msg.len());
+        let st = unsafe {
+            std::ptr::copy_nonoverlapping(msg.as_ptr(), ptr, msg.len());
+            let code = run_pqc_hash_foundry_json(ptr, msg.len(), 0, 24, 13, 29, 47);
+            wasm_free(ptr, msg.len());
+            code
+        };
+        assert_eq!(st, 0);
+        let j = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j.contains("\"mode\":\"hash_foundry\""));
+        assert!(j.contains("\"nist_fips202_pass\":true"));
+        assert!(j.contains("\"dom_keccak_bit_exact\":true"));
+        assert!(j.contains("\"bit_exact\":true"));
+        assert!(j.contains("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"));
     }
 }

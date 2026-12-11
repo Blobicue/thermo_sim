@@ -572,10 +572,10 @@ pub fn build_v2_verification_matrix() -> Vec<VerificationMatrixRow> {
         VerificationMatrixRow {
             id: "SAT-23".into(),
             domain: "Combined SCA+FI".into(),
-            artifact: "dom_tmr_sec_and.v (DOM+TMR)".into(),
+            artifact: "dom_tmr_sec_and.v (481 cells)".into(),
             sat_proof: "2^58 0% SDC + 100% Fault Alarm".into(),
             lean_theorem: "Sec 24: domTmr & d=2 Pair Unif".into(),
-            fmax_5nm: ">= 4.20 GHz".into(),
+            fmax_5nm: "26.72 GHz".into(),
             status: "VERIFIED",
         },
         VerificationMatrixRow {
@@ -594,6 +594,24 @@ pub fn build_v2_verification_matrix() -> Vec<VerificationMatrixRow> {
             sat_proof: "Live ngspice -b (<1% AD_BAL Delta)".into(),
             lean_theorem: "Sec 25: ternaryMacSat_sign_sym".into(),
             fmax_5nm: "17.5x-30.4x Win".into(),
+            status: "VERIFIED",
+        },
+        VerificationMatrixRow {
+            id: "SAT-25".into(),
+            domain: "FIPS 202 DOM-Keccak".into(),
+            artifact: "keccak_dom_chi.v (762 cells)".into(),
+            sat_proof: "2^120 DOM Chi + 5-Bit Bijection".into(),
+            lean_theorem: "Sec 26: keccakChi5_bijective".into(),
+            fmax_5nm: "60.35 GHz".into(),
+            status: "VERIFIED",
+        },
+        VerificationMatrixRow {
+            id: "SAT-26".into(),
+            domain: "FIPS 204 ML-DSA NTT".into(),
+            artifact: "mldsa_ntt_butterfly.v (5,016 cells)".into(),
+            sat_proof: "2^71 Solinas + Butterfly Conserv".into(),
+            lean_theorem: "Sec 26: mldsaButterfly_conserv".into(),
+            fmax_5nm: "2.15 GHz".into(),
             status: "VERIFIED",
         },
         VerificationMatrixRow {

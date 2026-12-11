@@ -1,0 +1,37 @@
+name: Hardware Security Audit (thermo_sim v3.3.0)
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  sidechannel-and-fi-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+
+      - name: Simulate DUT & emit Fixed-vs-Random VCD + Labels
+        run: |
+          iverilog -g2001 -o /tmp/sim.vvp my_dom_core.v my_dom_tb.v
+          vvp /tmp/sim.vvp
+
+      - name: Run thermo_sim Hardware Security Audit Gate (TVLA + FI + SARIF/HTML)
+        uses: Blobicue/thermo_sim@v3.3.0
+        with:
+          vcd: /tmp/sim.vcd
+          labels: /tmp/tvla_labels.txt
+          scope: dut
+          rtl: my_dom_core.v
+          target: my_dom_core
+          tvla-order: '1'
+          period-ps: '10000'
+          offset-ps: '45000'
+          sarif-path: sec_audit.sarif
+          html-path: sec_audit.html
+          fips-gate: 'true'
+          upload-sarif: 'true'

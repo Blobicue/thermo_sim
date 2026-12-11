@@ -4,6 +4,7 @@ import { state } from "./state.js";
 const MODE_TO_SLUG = {
   soc_tapeout: "soc",
   sec_audit: "sec_audit",
+  hash_foundry: "hash_foundry",
   shuttle: "shuttle",
   ternary_zvs: "ternary",
   llm_inference: "llm",
@@ -83,6 +84,10 @@ export function buildHashFromUi() {
     p.set("tier", document.getElementById("secAuditTierSelect").value);
     p.set("order", document.getElementById("secAuditOrderSelect").value);
     p.set("cycles", document.getElementById("secAuditCyclesSlider").value);
+  } else if (m === "hash_foundry") {
+    p.set("algo", document.getElementById("hashAlgoSelect").value);
+    p.set("rounds", document.getElementById("hashRoundsSlider").value);
+    p.set("r0", document.getElementById("hashRot0Slider").value);
   } else if (m === "ternary_zvs") {
     p.set("sparsity", document.getElementById("ternarySparsitySlider").value);
     p.set("q", document.getElementById("ternaryQSlider").value);
@@ -211,6 +216,20 @@ export function parseAndApplyHash(hashStr) {
       const c = Math.max(200, Math.min(1600, Number(p.get("cycles")) || 800));
       document.getElementById("secAuditCyclesSlider").value = String(c);
       document.getElementById("secAuditCyclesVal").textContent = `${c} cyc`;
+    }
+  } else if (mode === "hash_foundry") {
+    if (p.has("algo") && ["0", "1", "2", "3"].includes(p.get("algo"))) {
+      document.getElementById("hashAlgoSelect").value = p.get("algo");
+    }
+    if (p.has("rounds")) {
+      const r = Math.max(1, Math.min(24, Number(p.get("rounds")) || 24));
+      document.getElementById("hashRoundsSlider").value = String(r);
+      document.getElementById("hashRoundsVal").textContent = `${r} rounds`;
+    }
+    if (p.has("r0")) {
+      const r0 = Math.max(1, Math.min(62, Number(p.get("r0")) || 13));
+      document.getElementById("hashRot0Slider").value = String(r0);
+      document.getElementById("hashRot0Val").textContent = `rot=${r0}`;
     }
   } else if (mode === "ternary_zvs") {
     if (p.has("sparsity")) {

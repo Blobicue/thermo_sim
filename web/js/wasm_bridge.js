@@ -139,3 +139,8 @@ export const runWasmTernaryZvs = (sparsityPct, lcQ, batchReuse, vmidMv, traces, 
   callWasmJson(() =>
     state.wasm.run_ternary_zvs_json(sparsityPct, lcQ, batchReuse, vmidMv, traces, seed)
   );
+
+export const runWasmHashFoundry = (msg, algoCode, rounds, r0, r1, r2) =>
+  withUtf8Buf(msg, (p, n) =>
+    state.wasm.run_pqc_hash_foundry_json(p, n, algoCode, rounds, r0, r1, r2)
+  );

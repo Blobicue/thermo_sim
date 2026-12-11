@@ -57,6 +57,13 @@ export const GUIDED_DEMOS = [
     tag: "BitNet · SAT-24 · Lean Sec 25",
     hash: "#tab=ternary&sparsity=38&q=50&batch=16&vmid=0&traces=2000",
     watch: "Sparse-Gated Ternary ZVS hits 30.4x energy savings vs INT8 but FAILS TVLA (|t|≈28) from w=0 power gating; AD_BAL-Full passes FIPS 140-3 (|t|<4.5) while still beating INT8 by ~17x!"
+  },
+  {
+    id: "pqc_hash_foundry",
+    title: "DOM-Keccak & Hash Foundry",
+    tag: "FIPS 202/204 · SAT-25/26",
+    hash: "#tab=hash_foundry&algo=3&rounds=8&r0=17",
+    watch: "Tune custom ARX+Chi sponge rounds (try dropping Rounds to 1 to break the 50% SAC avalanche heatmap!), verify bit-exact 2-share DOM SHA3-256 + ML-DSA q=8380417 NTT, and download live Verilog RTL."
   }
 ];
 
@@ -111,7 +118,7 @@ export function initGuidedDemos(onSelectMode) {
   toggleBtn.addEventListener("click", () => {
     const collapsed = wrap.style.display === "none";
     wrap.style.display = collapsed ? "flex" : "none";
-    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 7 Guided Demos";
+    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 9 Guided Demos";
     if (!collapsed && callout) callout.style.display = "none";
     else if (collapsed && activeDemoId) setActiveCard(activeDemoId);
   });

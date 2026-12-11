@@ -69,7 +69,7 @@ inputs:
   version:
     description: 'thermo_sim release tag for prebuilt Linux x86_64 binary download (falls back to local/source build)'
     required: false
-    default: 'v3.1.0'
+    default: 'v3.3.0'
 
 outputs:
   pass:

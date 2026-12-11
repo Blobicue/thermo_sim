@@ -15,6 +15,7 @@ pub mod manhattan_router;
 pub mod ml_kem_ntt;
 pub mod noc_mesh;
 pub mod physical_layout;
+pub mod pqc_hash;
 pub mod sec_audit;
 pub mod sidechannel;
 pub mod soc_tapeout;
