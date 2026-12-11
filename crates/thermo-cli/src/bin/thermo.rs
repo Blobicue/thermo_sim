@@ -104,6 +104,12 @@ fn print_help() {
     println!(
         "  mldsa      Run FIPS 204 ML-DSA (q=8380417) 256-coeff constant-time NTT & timing audit"
     );
+    println!(
+        "  trace-audit Run 1st+2nd-order TVLA, SNR/NICV & CPA on real .npy/.trs/.csv lab traces"
+    );
+    println!(
+        "  probe-verify Run static glitch-extended robust probing verification on 5nm/RTL Verilog netlists"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -170,6 +176,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "ternary" => thermo_cli::commands::ternary::run(&forwarded),
         "hash-foundry" => thermo_cli::commands::hash_foundry::run(&forwarded),
         "mldsa" => thermo_cli::commands::hash_foundry::run_mldsa(&forwarded),
+        "trace-audit" => thermo_cli::commands::trace_audit::run_trace_audit(&forwarded),
+        "probe-verify" => thermo_cli::commands::trace_audit::run_probe_verify(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

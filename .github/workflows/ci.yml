@@ -170,7 +170,10 @@ jobs:
               const st21 = w.run_pqc_hash_foundry_json(p21, abcMsg.length, 0, 24, 13, 29, 47);
               w.wasm_free(p21, abcMsg.length);
               const r21 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x) shuttle_glitch=" + r18.glitch_naive.max_abs_t.toFixed(1) + "->" + r18.glitch_dom.max_abs_t.toFixed(2) + " sec_sdk_pass=" + r19.overall_pass + " ternary_zvs=" + r20.sparse_vs_int8_win_x.toFixed(1) + "x/" + r20.adbal_vs_int8_win_x.toFixed(1) + "x(|t|=" + r20.tiers[2].max_abs_t.toFixed(2) + ") fips202_204=" + (r21.nist_fips202_pass && r21.dom_keccak_bit_exact && r21.mldsa.bit_exact));
+              // 20. v3.4.0 Probing & Real Lab Trace Verification Lab (.npy/.trs/.csv + Static Glitch Probing + DOM-Keccak-f[1600])
+              const st22 = w.run_probe_trace_lab_json(0, 400, 1, 1);
+              const r22 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x) shuttle_glitch=" + r18.glitch_naive.max_abs_t.toFixed(1) + "->" + r18.glitch_dom.max_abs_t.toFixed(2) + " sec_sdk_pass=" + r19.overall_pass + " ternary_zvs=" + r20.sparse_vs_int8_win_x.toFixed(1) + "x/" + r20.adbal_vs_int8_win_x.toFixed(1) + "x(|t|=" + r20.tiers[2].max_abs_t.toFixed(2) + ") fips202_204=" + (r21.nist_fips202_pass && r21.dom_keccak_bit_exact && r21.mldsa.bit_exact) + " probe_lab=" + (r22.probe.probing_secure && r22.keccak_core.bit_exact && r22.trace.cpa.best_key_byte === 43));
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -228,6 +231,9 @@ jobs:
               if (st21 !== 0 || !r21.ok || !r21.nist_fips202_pass || !r21.dom_keccak_bit_exact || !r21.mldsa.bit_exact || r21.keccak_tvla.unmasked_pass || !r21.keccak_tvla.dom_pass) {
                 throw new Error("WASM v3.3.0 Masked PQC & Hash Foundry check failed");
               }
+              if (st22 !== 0 || !r22.ok || r22.trace.format !== "npy" || r22.trace.order1_pass || r22.trace.cpa.best_key_byte !== 43 || !r22.probe.probing_secure || !r22.keccak_core.bit_exact) {
+                throw new Error("WASM v3.4.0 Probing & Real Trace Lab check failed");
+              }
             });
           '
       - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
@@ -269,6 +275,10 @@ jobs:
           cargo run --bin thermo -- hash-foundry --algo keccak --rounds 24
           cargo run --bin thermo -- hash-foundry --algo custom --rounds 8 --rot 17,31,43
           cargo run --bin thermo -- mldsa
+          cargo run --bin thermo -- trace-audit --demo unprotected --expect-fail
+          cargo run --bin thermo -- trace-audit --demo dom2 --fips-gate
+          cargo run --bin thermo -- probe-verify --demo naive --expect-fail
+          cargo run --bin thermo -- probe-verify --demo dom --expect-pass
           cargo run --bin thermo -- audit
           cargo run --bin thermo -- report --check README.md
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
@@ -598,6 +608,17 @@ jobs:
             echo "FAIL: ML-DSA Solinas NTT Butterfly co-simulation failed"
             exit 1
           fi
+          echo "Co-simulating Full 1600-Bit 2-Share Multi-Cycle DOM-Keccak-f[1600] Core (24 rounds, 48 cyc/perm, FIPS 202 SHA3-256)..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/keccak_dom_core.vvp \
+            artifacts/foundry/keccak_dom_core.v \
+            artifacts/foundry/tb/keccak_dom_core_tb.v
+          kcore_out="$(vvp /tmp/thermo_cosim/keccak_dom_core.vvp)"
+          echo "$kcore_out"
+          echo "$kcore_out" | grep -q "KECCAK_DOM_CORE_COSIM_PASS:"
+          if echo "$kcore_out" | grep -q "KECCAK_DOM_CORE_COSIM_FAIL"; then
+            echo "FAIL: Full 1600-bit DOM-Keccak Core co-simulation failed"
+            exit 1
+          fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
         run: |
           set -e
@@ -845,6 +866,15 @@ jobs:
             sat -prove miter_fail 0 -verify
           "
           echo "  [PASS] Proven ML-DSA [0, q) range, Cooley-Tukey conservation & zero-mul 25-bit Solinas reduction across ALL 2^71 states!"
+          echo "=== 27th Exhaustive Yosys SAT Proof (SAT-27): Full-Round 2-Share DOM Keccak-p[200] (Theta+Rho+Pi+DOM-Chi+Iota, 2^608 states) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/sat/thermo_keccak_core_sat.v;
+            prep -top miter_keccak_dom_round;
+            flatten;
+            opt;
+            sat -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven full-round 2-share DOM Keccak-p[200] equivalence across ALL 2^608 share & mask inputs!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -1201,6 +1231,33 @@ jobs:
             --labels /tmp/gate_keccak_tvla_labels.txt --scope u_keccak_unmasked --period-ps 10000 --offset-ps 45000 --expect-fail
           cargo run --bin thermo -- tvla-vcd /tmp/gate_keccak_chi_ab.vcd \
             --labels /tmp/gate_keccak_tvla_labels.txt --scope u_keccak_dom --period-ps 10000 --offset-ps 45000 --expect-pass
+
+          echo "=== v3.4.0 Live Static Glitch-Extended Robust Probing Verification on Yosys+ABC 5nm Liberty Netlists ==="
+          cargo run --bin thermo -- probe-verify /tmp/naive_5nm_synth.v --order 1 --expect-fail
+          cargo run --bin thermo -- probe-verify /tmp/dom_5nm_synth.v --order 1 --expect-pass
+          cargo run --bin thermo -- probe-verify /tmp/dom_5nm_synth.v --order 2 --expect-fail
+          cargo run --bin thermo -- probe-verify /tmp/keccak_unmasked_5nm.v --order 1 --expect-fail
+          cargo run --bin thermo -- probe-verify /tmp/keccak_dom_5nm.v --order 1 --expect-pass
+
+          echo "=== v3.4.0 Multi-Cycle 2-Share DOM-Keccak Core (W=8 & W=64) 5nm Synthesis, Timing & Post-Synth Glitch VCD TVLA ==="
+          yosys -p "
+            read_verilog artifacts/foundry/keccak_dom_core.v;
+            chparam -set LANE_W 8 -set NUM_ROUNDS 2 keccak_dom_core;
+            synth -top keccak_dom_core;
+            dfflibmap -liberty $LIB;
+            abc -D 500 -liberty $LIB -script /tmp/abc_500.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/keccak_core_w8_5nm.v;
+            tee -q -o /tmp/yosys_kcore_w8_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_kcore_w8.log 2>&1 || { tail -n 60 /tmp/yosys_kcore_w8.log; exit 1; }
+          check_timing "keccak_dom_core(W=8-Keccak200)" /tmp/yosys_kcore_w8.log /tmp/yosys_kcore_w8_stat.txt 500.0
+          iverilog -g2001 -o /tmp/gate_keccak_core_dom.vvp \
+            artifacts/pdk/thermo_cmos5_sim_delay.v \
+            /tmp/keccak_core_w8_5nm.v \
+            artifacts/foundry/tb/keccak_dom_core_glitch_vcd_tb.v
+          vvp /tmp/gate_keccak_core_dom.vvp | grep -q "KECCAK_CORE_GLITCH_VCD_DONE:"
+          cargo run --bin thermo -- tvla-vcd /tmp/gate_keccak_core_dom.vcd \
+            --labels /tmp/gate_keccak_core_labels.txt --scope u_keccak_core_dom --period-ps 10000 --offset-ps 45000 --expect-pass
       - name: Dogfood root reusable GitHub Action (uses ./ on live post-synthesis VCD & Gate-FI log)
         id: dogfood_vcd_action
         uses: ./
@@ -1215,6 +1272,8 @@ jobs:
           offset-ps: '45000'
           bins: '16'
           fi-log: /tmp/gate_fi_campaign.log
+          probe-netlist: /tmp/dom_5nm_synth.v
+          probe-order: '1'
           sarif-path: /tmp/dogfood_vcd.sarif
           html-path: /tmp/dogfood_vcd.html
           json-path: /tmp/dogfood_vcd.json
@@ -1256,7 +1315,7 @@ jobs:
           cargo run --bin thermo -- soc --pdk 5nm --scenario crypto-island --verify-spice
 
   web-e2e:
-    name: Headless Chromium E2E (All 18 WASM Tabs)
+    name: Headless Chromium E2E (All 19 WASM Tabs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1272,7 +1331,7 @@ jobs:
           cp web/index.html web/examples.js /tmp/thermo_site/
           cp -r web/js /tmp/thermo_site/js
           cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm /tmp/thermo_site/thermo_wasm.wasm
-      - name: Run Headless Chromium Playwright E2E across all 18 live interactive WASM tabs
+      - name: Run Headless Chromium Playwright E2E across all 19 live interactive WASM tabs
         run: |
           set -e
           mkdir -p /tmp/thermo_e2e
@@ -1303,6 +1362,7 @@ jobs:
 
               const tabs = [
                 ["#modeSocBtn", "#socKpiGrid"],
+                ["#modeProbeLabBtn", "#probeLabKpiGrid"],
                 ["#modeSecAuditBtn", "#secAuditKpiGrid"],
                 ["#modeHashFoundryBtn", "#hashFoundryKpiGrid"],
                 ["#modeShuttleBtn", "#shuttleKpiGrid"],
@@ -1366,7 +1426,8 @@ jobs:
                 ["ternary_zvs", "tab=ternary"],
                 ["shuttle_spice", "tab=shuttle"],
                 ["sec_audit_sdk", "tab=sec_audit"],
-                ["pqc_hash_foundry", "tab=hash_foundry"]
+                ["pqc_hash_foundry", "tab=hash_foundry"],
+                ["probe_trace_lab", "tab=probe_lab"]
               ]) {
                 await page.click("#demoBtn_" + demoId);
                 await page.waitForFunction((tok) => {
@@ -1387,12 +1448,19 @@ jobs:
               await page.click("#demoBtn_pqc_hash_foundry");
               await page.waitForFunction(() => document.getElementById("hashDigestBox").innerText.includes("BIT-EXACT") && document.getElementById("hashRtlBox").innerText.includes("thermo_custom_sponge_round"), { timeout: 5000 });
               console.log("  [E2E PASS] 18th PQC & Hash Foundry tab (FIPS 202 DOM-Keccak + FIPS 204 ML-DSA + live RTL) verified live");
+              await page.click("#demoBtn_probe_trace_lab");
+              await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("GLITCH LEAK DETECTED") && document.getElementById("probeLabKeccakBox").innerText.includes("2-SHARE BIT-EXACT"), { timeout: 5000 });
+              await page.selectOption("#probeLabPresetSelect", "1");
+              await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("PROVEN SECURE"), { timeout: 5000 });
+              await page.click("#runCustomProbeBtn");
+              await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("custom pasted Verilog"), { timeout: 5000 });
+              console.log("  [E2E PASS] 19th Probing & Real Trace Lab tab (NPY/TRS SCA + Static Glitch Probing + DOM-Keccak Core) verified live");
               await page.click("#shareLinkBtn");
               await page.waitForFunction(() => document.getElementById("shareLinkBtn").innerText.includes("Copied"), { timeout: 5000 });
               await page.click("#toggleDemosBtn");
               await page.waitForFunction(() => document.getElementById("demoCardsWrap").style.display === "none", { timeout: 5000 });
               await page.click("#toggleDemosBtn");
-              console.log("  [E2E PASS] All 9 Guided Demo cards, Share Link & Hide/Show toggle verified live");
+              console.log("  [E2E PASS] All 10 Guided Demo cards, Share Link & Hide/Show toggle verified live");
 
               // Exercise Deep-Link URL Hydration (#tab=llm & #tab=ternary) in fresh page navigations
               const deepPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -1424,6 +1492,6 @@ jobs:
                 console.error("E2E FAILURES:\n" + errors.join("\n"));
                 process.exit(1);
               }
-              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 18 WASM tabs, 9 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
+              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 19 WASM tabs, 10 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
             })();
           '

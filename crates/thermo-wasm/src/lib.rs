@@ -9,6 +9,10 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use thermo_formal::formal::probe_verifier::{
+    probing_report_to_json, probing_report_to_sarif, sample_5nm_liberty_netlist,
+    verify_verilog_probing_security,
+};
 use thermo_physics::types::units::{Hertz, Seconds};
 use thermo_sim::clock_tree::synthesize_clock_tree;
 use thermo_sim::compiler::compile_and_compare_th;
@@ -37,6 +41,7 @@ use thermo_sim::physical_layout::{
 };
 use thermo_sim::pqc_hash::{
     HashFoundryAlgo, HashFoundryConfig, hash_foundry_report_to_json, run_pqc_hash_foundry,
+    sha3_256, sha3_256_dom_masked,
 };
 use thermo_sim::sec_audit::{
     export_sec_audit_html, export_sec_audit_json, export_sec_audit_sarif, run_security_audit_sdk,
@@ -53,6 +58,10 @@ use thermo_sim::ternary_zvs::{
     TernaryZvsConfig, run_ternary_zvs_simulation, ternary_zvs_report_to_json,
 };
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
+use thermo_sim::trace_ingest::{
+    CpaModel, LabFixtureKind, analyze_trace_dataset, auto_parse_traces, generate_lab_trace_fixture,
+    trace_audit_to_html, trace_audit_to_json, trace_audit_to_sarif,
+};
 use thermo_sim::vcd_tvla::{
     VcdTvlaConfig, analyze_vcd_tvla, synthesize_delay_glitch_vcd_sample, vcd_tvla_report_to_json,
 };
@@ -1992,6 +2001,193 @@ fn downsample_cluster_trace(
     out
 }
 
+/// Run the `v3.4.0` Probing & Real Lab Trace Verification Lab (`.npy`/`.trs` binary ingestion +
+/// 1st/2nd-order TVLA/SNR/NICV/CPA + Static Glitch-Extended Probing Verifier + Multi-Cycle DOM-Keccak Core).
+#[unsafe(no_mangle)]
+pub extern "C" fn run_probe_trace_lab_json(
+    fixture_code: u32,
+    num_traces: usize,
+    probe_preset: u32,
+    probe_order: u8,
+) -> i32 {
+    let kind = LabFixtureKind::from_code(fixture_code);
+    let (raw_bytes, labels, pts, true_key, fname) =
+        generate_lab_trace_fixture(kind, num_traces.clamp(100, 2000), 48, 0x3400);
+    store_binary(raw_bytes.clone());
+
+    let ds = match auto_parse_traces(&raw_bytes, fname, Some(&labels), Some(&pts)) {
+        Ok(d) => d,
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            return 1;
+        }
+    };
+    let trace_rep =
+        match analyze_trace_dataset(&ds, fname, Some(CpaModel::AesSboxHw), 0, Some(true_key)) {
+            Ok(r) => r,
+            Err(e) => {
+                store_result(format!(
+                    "{{\"ok\":false,\"error\":\"{}\"}}",
+                    escape_json_string(&e)
+                ));
+                return 1;
+            }
+        };
+    let trace_json = trace_audit_to_json(&trace_rep);
+    let trace_sarif = trace_audit_to_sarif(&trace_rep);
+    let trace_html = trace_audit_to_html(&trace_rep);
+
+    let (probe_fname, probe_src) = sample_5nm_liberty_netlist(probe_preset);
+    let probe_rep = match verify_verilog_probing_security(probe_src, probe_order.clamp(1, 2)) {
+        Ok(r) => r,
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            return 1;
+        }
+    };
+    let probe_json = probing_report_to_json(&probe_rep);
+    let probe_sarif = probing_report_to_sarif(&probe_rep, probe_fname);
+
+    // Live FIPS 202 Multi-Cycle 2-Share DOM-Keccak-f[1600] Core verification parity
+    let ref_empty = sha3_256(b"");
+    let dom_empty = sha3_256_dom_masked(b"", 0x3400_0001);
+    let ref_abc = sha3_256(b"abc");
+    let dom_abc = sha3_256_dom_masked(b"abc", 0x3400_0002);
+    let core_exact = ref_empty == dom_empty && ref_abc == dom_abc;
+    let to_hex = |b: &[u8; 32]| -> String {
+        let mut s = String::with_capacity(64);
+        for byte in b {
+            use std::fmt::Write as _;
+            let _ = write!(s, "{byte:02x}");
+        }
+        s
+    };
+
+    let json = format!(
+        "{{\"ok\":true,\"mode\":\"probe_lab\",\"fixture_label\":\"{}\",\"fixture_file\":\"{}\",\"fixture_bytes\":{},\"trace\":{},\"trace_sarif\":\"{}\",\"trace_html\":\"{}\",\"probe_file\":\"{}\",\"probe_verilog\":\"{}\",\"probe\":{},\"probe_sarif\":\"{}\",\"keccak_core\":{{\"module\":\"keccak_dom_core\",\"lane_w\":64,\"rounds\":24,\"cycles_per_perm\":48,\"prng_mask_bits_per_round\":1600,\"sha3_empty_hex\":\"{}\",\"sha3_abc_hex\":\"{}\",\"bit_exact\":{},\"sat_id\":\"SAT-27\"}}}}",
+        escape_json_string(kind.label()),
+        escape_json_string(fname),
+        raw_bytes.len(),
+        trace_json,
+        escape_json_string(&trace_sarif),
+        escape_json_string(&trace_html),
+        escape_json_string(probe_fname),
+        escape_json_string(probe_src),
+        probe_json,
+        escape_json_string(&probe_sarif),
+        to_hex(&dom_empty),
+        to_hex(&dom_abc),
+        core_exact
+    );
+    store_result(json);
+    0
+}
+
+/// Parse & audit an arbitrary user-uploaded real `.npy`, `.trs`, or `.csv` binary trace file in WASM.
+///
+/// # Safety
+/// `bytes_ptr`/`name_ptr` must point to readable linear memory regions of lengths `bytes_len`/`name_len`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_custom_trace_upload_json(
+    bytes_ptr: *const u8,
+    bytes_len: usize,
+    name_ptr: *const u8,
+    name_len: usize,
+    cpa_mode: u32,
+) -> i32 {
+    let raw = if bytes_ptr.is_null() || bytes_len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(bytes_ptr, bytes_len) }
+    };
+    let name_bytes = if name_ptr.is_null() || name_len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(name_ptr, name_len) }
+    };
+    let fname = std::str::from_utf8(name_bytes).unwrap_or("uploaded_trace.csv");
+    let cpa = match cpa_mode {
+        0 => Some(CpaModel::AesSboxHw),
+        1 => Some(CpaModel::XorHw),
+        _ => None,
+    };
+
+    let ds = match auto_parse_traces(raw, fname, None, None) {
+        Ok(d) => d,
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            return 1;
+        }
+    };
+    let rep = match analyze_trace_dataset(&ds, fname, cpa, 0, None) {
+        Ok(r) => r,
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            return 1;
+        }
+    };
+    let json = format!(
+        "{{\"ok\":true,\"trace\":{},\"trace_sarif\":\"{}\",\"trace_html\":\"{}\"}}",
+        trace_audit_to_json(&rep),
+        escape_json_string(&trace_audit_to_sarif(&rep)),
+        escape_json_string(&trace_audit_to_html(&rep))
+    );
+    store_result(json);
+    0
+}
+
+/// Run static glitch-extended probing verification on a user-pasted Verilog netlist in WASM.
+///
+/// # Safety
+/// `src_ptr` must point to `src_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_custom_probe_verify_json(
+    src_ptr: *const u8,
+    src_len: usize,
+    order: u8,
+) -> i32 {
+    let raw = if src_ptr.is_null() || src_len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(src_ptr, src_len) }
+    };
+    let Ok(src) = std::str::from_utf8(raw) else {
+        store_result("{\"ok\":false,\"error\":\"Verilog input is not valid UTF-8\"}".to_string());
+        return 1;
+    };
+    match verify_verilog_probing_security(src, order.clamp(1, 2)) {
+        Ok(rep) => {
+            let sarif = probing_report_to_sarif(&rep, "custom_netlist.v");
+            let json = format!(
+                "{{\"ok\":true,\"probe\":{},\"probe_sarif\":\"{}\"}}",
+                probing_report_to_json(&rep),
+                escape_json_string(&sarif)
+            );
+            store_result(json);
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2480,5 +2676,58 @@ mod tests {
         assert!(j.contains("\"dom_keccak_bit_exact\":true"));
         assert!(j.contains("\"bit_exact\":true"));
         assert!(j.contains("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"));
+    }
+
+    #[test]
+    fn test_wasm_probe_trace_lab_and_custom_uploads() {
+        // Default fixture: Unprotected AES .npy + DOM 5nm netlist (d=1)
+        assert_eq!(run_probe_trace_lab_json(0, 400, 1, 1), 0);
+        let j = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j.contains("\"mode\":\"probe_lab\""));
+        assert!(j.contains("\"format\":\"npy\""));
+        assert!(j.contains("\"probing_secure\":true"));
+        assert!(j.contains("\"bit_exact\":true"));
+        assert!(j.contains("\"sat_id\":\"SAT-27\""));
+
+        // Verify custom Verilog probing upload catches naive unreg glitch leak
+        let (_, naive_v) = sample_5nm_liberty_netlist(0);
+        let ptr = wasm_alloc(naive_v.len());
+        let st = unsafe {
+            std::ptr::copy_nonoverlapping(naive_v.as_ptr(), ptr, naive_v.len());
+            let code = run_custom_probe_verify_json(ptr, naive_v.len(), 1);
+            wasm_free(ptr, naive_v.len());
+            code
+        };
+        assert_eq!(st, 0);
+        let j_probe = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_probe.contains("\"probing_secure\":false"));
+        assert!(j_probe.contains("THERMO-PROBE-D1"));
+
+        // Verify binary .trs upload through run_custom_trace_upload_json
+        let (trs_bytes, _, _, _, fname) =
+            generate_lab_trace_fixture(LabFixtureKind::HardenedDom2Trs, 300, 32, 0x99);
+        let bp = wasm_alloc(trs_bytes.len());
+        let np = wasm_alloc(fname.len());
+        let st_up = unsafe {
+            std::ptr::copy_nonoverlapping(trs_bytes.as_ptr(), bp, trs_bytes.len());
+            std::ptr::copy_nonoverlapping(fname.as_ptr(), np, fname.len());
+            let code = run_custom_trace_upload_json(bp, trs_bytes.len(), np, fname.len(), 0);
+            wasm_free(bp, trs_bytes.len());
+            wasm_free(np, fname.len());
+            code
+        };
+        assert_eq!(st_up, 0);
+        let j_up = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_up.contains("\"format\":\"trs\""));
+        assert!(j_up.contains("\"overall_pass\":true"));
     }
 }

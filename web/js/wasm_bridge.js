@@ -144,3 +144,27 @@ export const runWasmHashFoundry = (msg, algoCode, rounds, r0, r1, r2) =>
   withUtf8Buf(msg, (p, n) =>
     state.wasm.run_pqc_hash_foundry_json(p, n, algoCode, rounds, r0, r1, r2)
   );
+
+export const runWasmProbeTraceLab = (fixtureCode, numTraces, probePreset, probeOrder) =>
+  callWasmJson(() =>
+    state.wasm.run_probe_trace_lab_json(fixtureCode, numTraces, probePreset, probeOrder)
+  );
+
+export const runWasmCustomProbeVerify = (verilogSrc, order) =>
+  withUtf8Buf(verilogSrc, (p, n) => state.wasm.run_custom_probe_verify_json(p, n, order));
+
+export function runWasmCustomTraceUpload(uint8Bytes, filename, cpaMode = 0) {
+  const nameBytes = new TextEncoder().encode(filename || "uploaded_trace.csv");
+  const bp = state.wasm.wasm_alloc(uint8Bytes.length);
+  const np = state.wasm.wasm_alloc(nameBytes.length);
+  try {
+    new Uint8Array(state.wasm.memory.buffer, bp, uint8Bytes.length).set(uint8Bytes);
+    new Uint8Array(state.wasm.memory.buffer, np, nameBytes.length).set(nameBytes);
+    return callWasmJson(() =>
+      state.wasm.run_custom_trace_upload_json(bp, uint8Bytes.length, np, nameBytes.length, cpaMode)
+    );
+  } finally {
+    state.wasm.wasm_free(bp, uint8Bytes.length);
+    state.wasm.wasm_free(np, nameBytes.length);
+  }
+}

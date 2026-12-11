@@ -183,7 +183,7 @@ export function downloadSecAuditHtml(r) {
 }
 
 export const GITHUB_ACTION_YAML_SNIPPET = `- name: Run thermo_sim Hardware Security Audit Gate
-  uses: Blobicue/thermo_sim@v3.3.0
+  uses: Blobicue/thermo_sim@v3.4.0
   with:
     vcd: build/gate_sim.vcd
     labels: build/tvla_labels.txt

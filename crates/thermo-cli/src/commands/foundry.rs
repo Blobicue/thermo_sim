@@ -362,6 +362,13 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "[+] Exported FIPS 202 DOM-Keccak Chi (SAT-25) & FIPS 204 ML-DSA NTT (SAT-26) artifacts!"
             );
 
+            thermo_formal::formal::keccak_dom_core_rtl::export_keccak_dom_core_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported Multi-Cycle 2-Share DOM-Keccak-p[25*W] Core (SAT-27) & FIPS 202 Co-Sim artifacts!"
+            );
+
             if let Ok(chacha_th) = fs::read_to_string("examples/lang/chacha20_quarter_round.th")
                 && let Ok(hls_rep) =
                     thermo_sim::hls_synth::synthesize_th_to_hls(&chacha_th, Some("hls_chacha20_qr"))

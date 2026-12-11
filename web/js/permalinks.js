@@ -3,6 +3,7 @@ import { state } from "./state.js";
 
 const MODE_TO_SLUG = {
   soc_tapeout: "soc",
+  probe_lab: "probe_lab",
   sec_audit: "sec_audit",
   hash_foundry: "hash_foundry",
   shuttle: "shuttle",
@@ -94,6 +95,11 @@ export function buildHashFromUi() {
     p.set("batch", document.getElementById("ternaryBatchSlider").value);
     p.set("vmid", document.getElementById("ternaryVmidSlider").value);
     p.set("traces", document.getElementById("ternaryTracesSlider").value);
+  } else if (m === "probe_lab") {
+    p.set("fixture", document.getElementById("probeLabFixtureSelect").value);
+    p.set("traces", document.getElementById("probeLabTracesSlider").value);
+    p.set("preset", document.getElementById("probeLabPresetSelect").value);
+    p.set("order", document.getElementById("probeLabOrderSelect").value);
   }
   return "#" + p.toString();
 }
@@ -256,6 +262,21 @@ export function parseAndApplyHash(hashStr) {
       const tr = Math.max(500, Math.min(5000, Number(p.get("traces")) || 2000));
       document.getElementById("ternaryTracesSlider").value = String(tr);
       document.getElementById("ternaryTracesVal").textContent = `${tr} cyc`;
+    }
+  } else if (mode === "probe_lab") {
+    if (p.has("fixture") && ["0", "1", "2"].includes(p.get("fixture"))) {
+      document.getElementById("probeLabFixtureSelect").value = p.get("fixture");
+    }
+    if (p.has("traces")) {
+      const n = Math.max(200, Math.min(1200, Number(p.get("traces")) || 400));
+      document.getElementById("probeLabTracesSlider").value = String(n);
+      document.getElementById("probeLabTracesVal").textContent = `${n} traces`;
+    }
+    if (p.has("preset") && ["0", "1", "2", "3"].includes(p.get("preset"))) {
+      document.getElementById("probeLabPresetSelect").value = p.get("preset");
+    }
+    if (p.has("order") && ["1", "2"].includes(p.get("order"))) {
+      document.getElementById("probeLabOrderSelect").value = p.get("order");
     }
   }
 

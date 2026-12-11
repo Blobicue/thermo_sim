@@ -11,6 +11,7 @@ pub mod dom_gadget_rtl;
 pub mod dom_tmr_rtl;
 #[cfg(feature = "experimental")]
 pub mod hybrid_mesh;
+pub mod keccak_dom_core_rtl;
 pub mod kyber_ntt_rtl;
 pub mod moe_router_rtl;
 pub mod multi_qubit_topological;
@@ -20,6 +21,7 @@ pub mod photonic_crossbar;
 pub mod pqc_hash_rtl;
 #[cfg(feature = "experimental")]
 pub mod pqc_ledger;
+pub mod probe_verifier;
 pub mod proof_by_simulation;
 #[cfg(feature = "experimental")]
 pub mod quantum_vqe;
