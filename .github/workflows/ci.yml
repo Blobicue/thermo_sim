@@ -99,13 +99,15 @@ jobs:
               const st6 = w.compile_and_run_th_json(p6, thArx.length, 1);
               w.wasm_free(p6, thArx.length);
               const r6 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              // 6. 5nm 2D Physical Silicon Placement, BEOL Wire-RC & 16x16 Thermal A/B
+              // 6. 5nm 2D Physical Silicon Placement, M1-M4 Manhattan Routing & Binary GDSII v6.0
               const laySlug = enc.encode("thermo_core");
               const p7 = w.wasm_alloc(laySlug.length);
               new Uint8Array(w.memory.buffer, p7, laySlug.length).set(laySlug);
               const st7 = w.run_physical_layout_json(p7, laySlug.length, 300.15, 0.65, 1);
               w.wasm_free(p7, laySlug.length);
               const r7 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              const gdsBin = new Uint8Array(w.memory.buffer, w.wasm_binary_ptr(), w.wasm_binary_len());
+              const gdsHdr = Array.from(gdsBin.slice(0, 6)).map(x => x.toString(16).padStart(2, "0")).join("");
               // 7. Out-of-Order Spectre-v1 Flush+Reload 3-Way Lab (Unprotected vs LFENCE vs InvisiSpec)
               const secBytes = enc.encode("THERMO_SECRET_5NM!");
               const p8 = w.wasm_alloc(secBytes.length);
@@ -129,8 +131,8 @@ jobs:
               if (st6 !== 0 || !r6.ok || !r6.bit_exact_parity || r6.cycle_reduction <= 0) {
                 throw new Error("WASM .th compiler ARX scheduler check failed");
               }
-              if (st7 !== 0 || !r7.ok || !r7.both_legal_zero_overlaps || r7.peak_temp_reduction_k <= 0 || !r7.def_text.includes("VERSION 5.8")) {
-                throw new Error("WASM 5nm physical layout check failed");
+              if (st7 !== 0 || !r7.ok || !r7.both_legal_zero_overlaps || r7.peak_temp_reduction_k <= 0 || !r7.def_text.includes("VERSION 5.8") || r7.routing.drc_short_count !== 0 || r7.routing.unrouted_nets !== 0 || gdsHdr !== "000600020258") {
+                throw new Error("WASM 5nm physical layout / M1-M4 router / GDSII check failed");
               }
               if (st8 !== 0 || !r8.ok || r8.unprotected.bytes_leaked !== 18 || r8.lfence.bytes_leaked !== 0 || r8.invisispec.bytes_leaked !== 0) {
                 throw new Error("WASM Spectre-v1 3-way check failed");
@@ -505,12 +507,13 @@ jobs:
           " > /tmp/yosys_spec.log 2>&1 || { tail -n 60 /tmp/yosys_spec.log; exit 1; }
           check_timing "spec_barrier_guard(LFENCE+InvisiSpec)" /tmp/yosys_spec.log /tmp/yosys_spec_stat.txt 238.1
 
-          echo "=== Real Yosys 5nm Gate Netlists -> 2D Physical Silicon Placement, BEOL Wire-RC & DEF/SVG Export ==="
-          cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg
-          cargo run --bin thermo -- layout --netlist /tmp/mesi_5nm_synth.v --compare --export-def /tmp/mesi_5nm.def --export-svg /tmp/mesi_5nm.svg
-          cargo run --bin thermo -- layout --netlist /tmp/thermo_core_5nm_synth.v --compare --export-def /tmp/thermo_core_5nm.def --export-svg /tmp/thermo_core_5nm.svg
+          echo "=== Real Yosys 5nm Gate Netlists -> 2D Placement, M1-M4 Routing & Binary GDSII v6.0 Tapeout ==="
+          cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg --export-gds /tmp/wddl_5nm.gds
+          cargo run --bin thermo -- layout --netlist /tmp/mesi_5nm_synth.v --compare --export-def /tmp/mesi_5nm.def --export-svg /tmp/mesi_5nm.svg --export-gds /tmp/mesi_5nm.gds
+          cargo run --bin thermo -- layout --netlist /tmp/thermo_core_5nm_synth.v --compare --export-def /tmp/thermo_core_5nm.def --export-svg /tmp/thermo_core_5nm.svg --export-gds /tmp/thermo_core_5nm.gds
           test -s /tmp/wddl_5nm.def && test -s /tmp/mesi_5nm.def && test -s /tmp/thermo_core_5nm.def
           test -s /tmp/wddl_5nm.svg && test -s /tmp/mesi_5nm.svg && test -s /tmp/thermo_core_5nm.svg
+          test -s /tmp/wddl_5nm.gds && test -s /tmp/mesi_5nm.gds && test -s /tmp/thermo_core_5nm.gds
 
           echo "=== Post-Synthesis 5nm Gate-Level Netlist Co-Simulation & Gate-Level VCD Power (ChaCha20) ==="
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo \

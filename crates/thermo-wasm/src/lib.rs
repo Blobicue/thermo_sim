@@ -19,10 +19,12 @@ use thermo_sim::engine::multi_core_scheduler::{
     ClusterTaskSpec, MigrationPolicy, MultiCoreScheduler,
 };
 use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
+use thermo_sim::gdsii::{export_layout_gdsii, verify_gdsii_stream};
 use thermo_sim::json_util::escape_json_string;
+use thermo_sim::manhattan_router::route_manhattan_m1_m4;
 use thermo_sim::physical_layout::{
     BuiltinLayoutDesign, LayoutReport, build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware,
-    export_layout_def, export_layout_svg,
+    export_layout_def, export_routed_layout_svg,
 };
 use thermo_sim::sidechannel::{
     CountermeasureMode, SideChannelConfig, SideChannelCpaReport, parse_aes128_key_hex,
@@ -36,11 +38,18 @@ pub const CLUSTER_TASK_DELIMITER: &str = "\n---THERMO_TASK---\n";
 
 thread_local! {
     static LAST_RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static LAST_BINARY: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
 fn store_result(json: String) {
     LAST_RESULT.with(|cell| {
         *cell.borrow_mut() = json.into_bytes();
+    });
+}
+
+fn store_binary(bytes: Vec<u8>) {
+    LAST_BINARY.with(|cell| {
+        *cell.borrow_mut() = bytes;
     });
 }
 
@@ -77,6 +86,18 @@ pub extern "C" fn wasm_result_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn wasm_result_len() -> usize {
     LAST_RESULT.with(|cell| cell.borrow().len())
+}
+
+/// Pointer to raw binary payload bytes (e.g. binary GDSII v6.0 `.gds` tapeout) from the last call.
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_binary_ptr() -> *const u8 {
+    LAST_BINARY.with(|cell| cell.borrow().as_ptr())
+}
+
+/// Byte length of the raw binary payload produced by the most recent layout call.
+#[unsafe(no_mangle)]
+pub extern "C" fn wasm_binary_len() -> usize {
+    LAST_BINARY.with(|cell| cell.borrow().len())
 }
 
 /// Execute a single-core `.thermo` program in `ClockCycleEngine` and store JSON result in `LAST_RESULT`.
@@ -666,11 +687,72 @@ pub fn execute_physical_layout_json(
         })
         .collect();
 
+    let routing = route_manhattan_m1_m4(active);
+    let gds_bytes = export_layout_gdsii(active, &routing);
+    let gds_summary = verify_gdsii_stream(&gds_bytes)
+        .map_err(|e| format!("GDSII v6.0 self-verification error: {}", e))?;
+    let gds_byte_len = gds_bytes.len();
+    store_binary(gds_bytes);
+
+    let segs_json: Vec<String> = routing
+        .segments
+        .iter()
+        .map(|s| {
+            format!(
+                "{{\"l\":{},\"x1\":{:.2},\"y1\":{:.2},\"x2\":{:.2},\"y2\":{:.2}}}",
+                s.layer, s.x1_um, s.y1_um, s.x2_um, s.y2_um
+            )
+        })
+        .collect();
+    let vias_json: Vec<String> = routing
+        .vias
+        .iter()
+        .map(|v| {
+            format!(
+                "{{\"lo\":{},\"x\":{:.2},\"y\":{:.2}}}",
+                v.lower_layer, v.x_um, v.y_um
+            )
+        })
+        .collect();
+    let cong_rows: Vec<String> = routing
+        .congestion_grid_pct
+        .iter()
+        .map(|row| {
+            let vals: Vec<String> = row.iter().map(|c| format!("{:.1}", c)).collect();
+            format!("[{}]", vals.join(","))
+        })
+        .collect();
+
+    let routing_json = format!(
+        "{{\"routed_nets\":{},\"unrouted_nets\":{},\"ripup_passes\":{},\"total_routed_len_um\":{:.2},\"detour_ratio\":{:.3},\"total_vias\":{},\"via12\":{},\"via23\":{},\"via34\":{},\"drc_short_count\":{},\"max_congestion_pct\":{:.1},\"avg_congestion_pct\":{:.1},\"post_route_wire_elmore_ps\":{:.2},\"post_route_fmax_ghz\":{:.2},\"post_route_wire_energy_pj\":{:.4},\"gds_byte_len\":{},\"gds_boundaries\":{},\"gds_paths\":{},\"congestion_grid_pct\":[{}],\"segments\":[{}],\"vias\":[{}]}}",
+        routing.routed_net_count,
+        routing.unrouted_net_count,
+        routing.ripup_reroute_passes,
+        routing.total_routed_len_um,
+        routing.detour_ratio,
+        routing.total_vias,
+        routing.via12_count,
+        routing.via23_count,
+        routing.via34_count,
+        routing.drc_short_count,
+        routing.max_congestion_pct,
+        routing.avg_congestion_pct,
+        routing.post_route_wire_elmore_ps,
+        routing.post_route_fmax_ghz,
+        routing.post_route_wire_energy_pj,
+        gds_byte_len,
+        gds_summary.boundary_count,
+        gds_summary.path_count,
+        cong_rows.join(","),
+        segs_json.join(","),
+        vias_json.join(",")
+    );
+
     let def_text = export_layout_def(active);
-    let svg_text = export_layout_svg(active);
+    let svg_text = export_routed_layout_svg(active, &routing);
 
     Ok(format!(
-        "{{\"ok\":true,\"mode\":\"layout\",\"design_slug\":\"{}\",\"design_name\":\"{}\",\"design_title\":\"{}\",\"active_view\":\"{}\",\"die_width_um\":{:.2},\"die_height_um\":{:.2},\"row_height_um\":{:.2},\"row_count\":{},\"placed_cell_count\":{},\"net_count\":{},\"die_utilization_pct\":{:.2},\"both_legal_zero_overlaps\":{},\"peak_temp_reduction_k\":{:.2},\"thermal_gradient_reduction_k\":{:.2},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.2},\"hpwl_only\":{},\"thermal_aware\":{},\"active\":{},\"thermal_grid_k\":[{}],\"cells\":[{}],\"nets\":[{}],\"def_text\":\"{}\",\"svg_text\":\"{}\"}}",
+        "{{\"ok\":true,\"mode\":\"layout\",\"design_slug\":\"{}\",\"design_name\":\"{}\",\"design_title\":\"{}\",\"active_view\":\"{}\",\"die_width_um\":{:.2},\"die_height_um\":{:.2},\"row_height_um\":{:.2},\"row_count\":{},\"placed_cell_count\":{},\"net_count\":{},\"die_utilization_pct\":{:.2},\"both_legal_zero_overlaps\":{},\"peak_temp_reduction_k\":{:.2},\"thermal_gradient_reduction_k\":{:.2},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.2},\"hpwl_only\":{},\"thermal_aware\":{},\"active\":{},\"routing\":{},\"thermal_grid_k\":[{}],\"cells\":[{}],\"nets\":[{}],\"def_text\":\"{}\",\"svg_text\":\"{}\"}}",
         design.slug(),
         escape_json_string(&active.design_name),
         escape_json_string(design.title()),
@@ -695,6 +777,7 @@ pub fn execute_physical_layout_json(
         ser_summary(&cmp.hpwl_only),
         ser_summary(&cmp.thermal_aware),
         ser_summary(active),
+        routing_json,
         grid_rows.join(","),
         cells_json.join(","),
         nets_json.join(","),
@@ -1411,7 +1494,14 @@ mod tests {
         assert!(json.contains("\"ok\":true"));
         assert!(json.contains("\"mode\":\"layout\""));
         assert!(json.contains("\"both_legal_zero_overlaps\":true"));
+        assert!(json.contains("\"drc_short_count\":0"));
         assert!(json.contains("VERSION 5.8 ;"));
+
+        // Verify raw binary GDSII v6.0 bytes stored in LAST_BINARY
+        let gds_slice = unsafe { std::slice::from_raw_parts(wasm_binary_ptr(), wasm_binary_len()) };
+        assert!(gds_slice.len() > 2000);
+        assert_eq!(&gds_slice[0..6], &[0x00, 0x06, 0x00, 0x02, 0x02, 0x58]);
+        assert!(verify_gdsii_stream(gds_slice).is_ok());
     }
 
     #[test]

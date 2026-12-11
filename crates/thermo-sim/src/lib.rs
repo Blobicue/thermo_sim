@@ -4,7 +4,9 @@
 
 pub mod compiler;
 pub mod engine;
+pub mod gdsii;
 pub mod json_util;
+pub mod manhattan_router;
 pub mod physical_layout;
 pub mod sidechannel;
 pub mod speculative_ooo;

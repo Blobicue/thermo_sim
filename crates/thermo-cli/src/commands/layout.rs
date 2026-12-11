@@ -14,11 +14,13 @@
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
+use thermo_sim::gdsii::{export_layout_gdsii, verify_gdsii_stream};
 use thermo_sim::json_util::escape_json_string;
+use thermo_sim::manhattan_router::{RoutingReport, route_manhattan_m1_m4};
 use thermo_sim::physical_layout::{
     BuiltinLayoutDesign, LayoutComparisonReport, LayoutReport, PlacementObjective,
     build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware, export_layout_def,
-    export_layout_svg, parse_yosys_gate_netlist, place_and_analyze_layout,
+    export_routed_layout_svg, parse_yosys_gate_netlist, place_and_analyze_layout,
 };
 
 fn print_help() {
@@ -45,7 +47,10 @@ fn print_help() {
         "  --export-def <file.def>  Export legalized placement in IEEE/OpenROAD DEF 5.8 format"
     );
     println!(
-        "  --export-svg <file.svg>  Export standalone 2D silicon die & thermal heatmap SVG render"
+        "  --export-svg <file.svg>  Export standalone 2D silicon die, thermal & M1-M4 routed SVG"
+    );
+    println!(
+        "  --export-gds <file.gds>  Export authentic binary GDSII Stream v6.0 (.gds) + round-trip check"
     );
     println!("  --json                   Emit machine-readable JSON summary");
     println!("  -h, --help               Show this help");
@@ -95,6 +100,38 @@ fn print_single_report(r: &LayoutReport) {
         r.avg_temp_k,
         r.thermal_gradient_k,
         r.ambient_temp_k
+    );
+}
+
+fn print_routing_summary(rt: &RoutingReport) {
+    println!(
+        "  M1-M4 Routing    : {}/{} nets routed ({} rip-up passes) | Routed {:.2} um ({:.2}x HPWL detour)",
+        rt.routed_net_count,
+        rt.routed_net_count + rt.unrouted_net_count,
+        rt.ripup_reroute_passes,
+        rt.total_routed_len_um,
+        rt.detour_ratio
+    );
+    println!(
+        "  Vias & DRC       : {} vias (V12={}, V23={}, V34={}) | Max Cong {:.1}% | DRC Shorts: {} [{}]",
+        rt.total_vias,
+        rt.via12_count,
+        rt.via23_count,
+        rt.via34_count,
+        rt.max_congestion_pct,
+        rt.drc_short_count,
+        if rt.drc_short_count == 0 {
+            "PASS"
+        } else {
+            "FAIL"
+        }
+    );
+    println!(
+        "  Post-Route STA   : Via-Aware WireRC {:.2} ps | Total {:.2} ps | Fmax {:.2} GHz | E_wire {:.4} pJ/cyc",
+        rt.post_route_wire_elmore_ps,
+        rt.post_route_total_delay_ps,
+        rt.post_route_fmax_ghz,
+        rt.post_route_wire_energy_pj
     );
 }
 
@@ -183,6 +220,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut ambient_k = 300.15f64;
     let mut export_def_path: Option<PathBuf> = None;
     let mut export_svg_path: Option<PathBuf> = None;
+    let mut export_gds_path: Option<PathBuf> = None;
     let mut json_mode = false;
 
     let mut i = 1;
@@ -228,6 +266,11 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 let s = args.get(i).ok_or("--export-svg requires an output path")?;
                 export_svg_path = Some(PathBuf::from(s));
             }
+            "--export-gds" => {
+                i += 1;
+                let s = args.get(i).ok_or("--export-gds requires an output path")?;
+                export_gds_path = Some(PathBuf::from(s));
+            }
             "--json" => json_mode = true,
             other => {
                 return Err(
@@ -251,6 +294,14 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         if !cmp.both_legal_zero_overlaps {
             return Err("Legalization DRC violation detected!".into());
         }
+        let routing = route_manhattan_m1_m4(&cmp.thermal_aware);
+        if routing.drc_short_count != 0 {
+            return Err(format!(
+                "Routing DRC failure: {} metal short-circuits detected!",
+                routing.drc_short_count
+            )
+            .into());
+        }
         if let Some(p) = &export_def_path {
             if let Some(parent) = p.parent()
                 && !parent.as_os_str().is_empty()
@@ -265,27 +316,56 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             {
                 fs::create_dir_all(parent)?;
             }
-            fs::write(p, export_layout_svg(&cmp.thermal_aware))?;
+            fs::write(p, export_routed_layout_svg(&cmp.thermal_aware, &routing))?;
+        }
+        let mut gds_summary_line = None;
+        if let Some(p) = &export_gds_path {
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            let gds_bytes = export_layout_gdsii(&cmp.thermal_aware, &routing);
+            let verified = verify_gdsii_stream(&gds_bytes)?;
+            fs::write(p, &gds_bytes)?;
+            gds_summary_line = Some(format!(
+                "{} ({} bytes, GDSII v6.0 verified: {} boundaries, {} M1-M4 paths, {} labels)",
+                p.display(),
+                verified.byte_len,
+                verified.boundary_count,
+                verified.path_count,
+                verified.text_count
+            ));
         }
         if json_mode {
             println!(
-                "{{\"ok\":true,\"mode\":\"layout_compare\",\"peak_temp_reduction_k\":{:.3},\"thermal_gradient_reduction_k\":{:.3},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.3},\"both_legal_zero_overlaps\":{},\"hpwl_only\":{},\"thermal_aware\":{}}}",
+                "{{\"ok\":true,\"mode\":\"layout_compare\",\"peak_temp_reduction_k\":{:.3},\"thermal_gradient_reduction_k\":{:.3},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.3},\"both_legal_zero_overlaps\":{},\"routed_len_um\":{:.2},\"detour_ratio\":{:.3},\"total_vias\":{},\"drc_short_count\":{},\"post_route_fmax_ghz\":{:.3},\"hpwl_only\":{},\"thermal_aware\":{}}}",
                 cmp.peak_temp_reduction_k,
                 cmp.thermal_gradient_reduction_k,
                 cmp.hpwl_delta_pct,
                 cmp.wire_energy_delta_pct,
                 cmp.post_layout_fmax_delta_ghz,
                 cmp.both_legal_zero_overlaps,
+                routing.total_routed_len_um,
+                routing.detour_ratio,
+                routing.total_vias,
+                routing.drc_short_count,
+                routing.post_route_fmax_ghz,
                 serialize_report_json(&cmp.hpwl_only),
                 serialize_report_json(&cmp.thermal_aware)
             );
         } else {
             print_comparison(&cmp);
+            println!("--- [C] 4-Layer M1-M4 Manhattan Routing & Post-Route Via-Aware STA ---");
+            print_routing_summary(&routing);
             if let Some(p) = &export_def_path {
                 println!("  Exported DEF 5.8 : {}", p.display());
             }
             if let Some(p) = &export_svg_path {
                 println!("  Exported Die SVG : {}", p.display());
+            }
+            if let Some(line) = gds_summary_line {
+                println!("  Exported GDSII   : {}", line);
             }
         }
     } else {
@@ -295,6 +375,14 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         );
         if report.overlap_count != 0 || report.out_of_bounds_count != 0 {
             return Err("Legalization DRC violation detected!".into());
+        }
+        let routing = route_manhattan_m1_m4(&report);
+        if routing.drc_short_count != 0 {
+            return Err(format!(
+                "Routing DRC failure: {} metal short-circuits detected!",
+                routing.drc_short_count
+            )
+            .into());
         }
         if let Some(p) = &export_def_path {
             if let Some(parent) = p.parent()
@@ -310,27 +398,55 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             {
                 fs::create_dir_all(parent)?;
             }
-            fs::write(p, export_layout_svg(&report))?;
+            fs::write(p, export_routed_layout_svg(&report, &routing))?;
+        }
+        let mut gds_summary_line = None;
+        if let Some(p) = &export_gds_path {
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent)?;
+            }
+            let gds_bytes = export_layout_gdsii(&report, &routing);
+            let verified = verify_gdsii_stream(&gds_bytes)?;
+            fs::write(p, &gds_bytes)?;
+            gds_summary_line = Some(format!(
+                "{} ({} bytes, GDSII v6.0 verified: {} boundaries, {} M1-M4 paths, {} labels)",
+                p.display(),
+                verified.byte_len,
+                verified.boundary_count,
+                verified.path_count,
+                verified.text_count
+            ));
         }
         if json_mode {
             println!(
-                "{{\"ok\":true,\"mode\":\"layout\",\"report\":{}}}",
+                "{{\"ok\":true,\"mode\":\"layout\",\"routed_len_um\":{:.2},\"detour_ratio\":{:.3},\"total_vias\":{},\"drc_short_count\":{},\"post_route_fmax_ghz\":{:.3},\"report\":{}}}",
+                routing.total_routed_len_um,
+                routing.detour_ratio,
+                routing.total_vias,
+                routing.drc_short_count,
+                routing.post_route_fmax_ghz,
                 serialize_report_json(&report)
             );
         } else {
             println!(
                 "================================================================================"
             );
-            println!(" THERMO_SIM v1.0.0 — 5nm 2D PHYSICAL SILICON LAYOUT REPORT");
+            println!(" THERMO_SIM v1.2.0 — 5nm 2D PHYSICAL SILICON LAYOUT & M1-M4 ROUTING REPORT");
             println!(
                 "================================================================================"
             );
             print_single_report(&report);
+            print_routing_summary(&routing);
             if let Some(p) = &export_def_path {
                 println!("  Exported DEF 5.8 : {}", p.display());
             }
             if let Some(p) = &export_svg_path {
                 println!("  Exported Die SVG : {}", p.display());
+            }
+            if let Some(line) = gds_summary_line {
+                println!("  Exported GDSII   : {}", line);
             }
             println!(
                 "================================================================================"

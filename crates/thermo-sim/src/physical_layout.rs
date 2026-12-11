@@ -2614,6 +2614,121 @@ pub fn export_layout_svg(report: &LayoutReport) -> String {
     svg
 }
 
+/// Export standalone vector SVG die render showing 16x16 thermal underlay, legalized 5nm cells,
+/// and true orthogonal M1-M4 Manhattan routed wires + inter-layer vias.
+pub fn export_routed_layout_svg(
+    report: &LayoutReport,
+    routing: &crate::manhattan_router::RoutingReport,
+) -> String {
+    let svg_w = 720.0f64;
+    let svg_h = 620.0f64;
+    let pad_l = 42.0;
+    let pad_t = 54.0;
+    let pad_r = 24.0;
+    let pad_b = 34.0;
+    let draw_w = svg_w - pad_l - pad_r;
+    let draw_h = svg_h - pad_t - pad_b;
+    let scale = (draw_w / report.die_width_um).min(draw_h / report.die_height_um);
+    let die_px_w = report.die_width_um * scale;
+    let die_px_h = report.die_height_um * scale;
+    let ox = pad_l + 0.5 * (draw_w - die_px_w);
+    let oy = pad_t + 0.5 * (draw_h - die_px_h);
+
+    let mut svg = String::new();
+    svg.push_str(&format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" style=\"background:#050811;font-family:monospace\">\n",
+        svg_w, svg_h, svg_w, svg_h
+    ));
+    svg.push_str(&format!(
+        "  <text x=\"20\" y=\"24\" fill=\"#f8fafc\" font-size=\"13\" font-weight=\"bold\">{} — {} (M1-M4 Routed)</text>\n",
+        report.design_name, report.objective_label
+    ));
+    svg.push_str(&format!(
+        "  <text x=\"20\" y=\"42\" fill=\"#94a3b8\" font-size=\"10.5\">Routed={:.1} um ({:.2}x HPWL) | Vias={} | Shorts={} | Post-Route Fmax={:.2} GHz | Peak={:.2} K</text>\n",
+        routing.total_routed_len_um,
+        routing.detour_ratio,
+        routing.total_vias,
+        routing.drc_short_count,
+        routing.post_route_fmax_ghz,
+        report.peak_temp_k
+    ));
+
+    let tile_px_w = die_px_w / (THERMAL_GRID_DIM as f64);
+    let tile_px_h = die_px_h / (THERMAL_GRID_DIM as f64);
+    for y in 0..THERMAL_GRID_DIM {
+        for x in 0..THERMAL_GRID_DIM {
+            let col = thermal_rgb(
+                report.thermal_grid_k[y][x],
+                report.min_temp_k,
+                report.peak_temp_k,
+            );
+            let rx = ox + (x as f64) * tile_px_w;
+            let ry = oy + die_px_h - ((y + 1) as f64) * tile_px_h;
+            svg.push_str(&format!(
+                "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\" fill-opacity=\"0.38\"/>\n",
+                rx, ry, tile_px_w + 0.4, tile_px_h + 0.4, col
+            ));
+        }
+    }
+
+    svg.push_str(&format!(
+        "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"1.5\"/>\n",
+        ox, oy, die_px_w, die_px_h
+    ));
+
+    // Legalized cells
+    for c in &report.cells {
+        let rx = ox + c.x_um * scale;
+        let ry = oy + die_px_h - (c.y_um + c.height_um) * scale;
+        let rw = (c.width_um * scale).max(2.0);
+        let rh = (c.height_um * scale).max(2.0);
+        svg.push_str(&format!(
+            "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"2\" fill=\"{}\" fill-opacity=\"0.55\" stroke=\"#0f172a\" stroke-width=\"0.9\"/>\n",
+            rx, ry, rw, rh, c.domain.color_hex()
+        ));
+    }
+
+    // Orthogonal M1-M4 metal segments
+    for seg in &routing.segments {
+        let x1 = ox + seg.x1_um * scale;
+        let y1 = oy + die_px_h - seg.y1_um * scale;
+        let x2 = ox + seg.x2_um * scale;
+        let y2 = oy + die_px_h - seg.y2_um * scale;
+        let col = match seg.layer {
+            1 => "#22d3ee", // M1 H
+            2 => "#34d399", // M2 H
+            3 => "#fbbf24", // M3 V
+            _ => "#fb7185", // M4 V
+        };
+        svg.push_str(&format!(
+            "  <line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-opacity=\"0.82\" stroke-width=\"1.25\"/>\n",
+            x1, y1, x2, y2, col
+        ));
+    }
+
+    // Inter-layer vias
+    for via in &routing.vias {
+        let vx = ox + via.x_um * scale;
+        let vy = oy + die_px_h - via.y_um * scale;
+        svg.push_str(&format!(
+            "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"2.6\" height=\"2.6\" fill=\"#f8fafc\" fill-opacity=\"0.92\"/>\n",
+            vx - 1.3,
+            vy - 1.3
+        ));
+    }
+
+    svg.push_str(&format!(
+        "  <text x=\"{:.2}\" y=\"{:.2}\" fill=\"#64748b\" font-size=\"9.5\">Die: {:.1}x{:.1} um | M1(cyan) M2(green) H | M3(amber) M4(rose) V | Vias(white) | Max Cong {:.1}%</text>\n",
+        ox,
+        svg_h - 10.0,
+        report.die_width_um,
+        report.die_height_um,
+        routing.max_congestion_pct
+    ));
+    svg.push_str("</svg>\n");
+    svg
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
