@@ -118,3 +118,8 @@ export const runWasmNocMesh = (workloadCode, packetsPerTile) =>
 
 export const runWasmDomMasking = (numTraces) =>
   callWasmJson(() => state.wasm.run_dom_masking_json(numTraces));
+
+export const runWasmLlmInference = (modelCode, precCode, parCode, ctxLen, batchSize, pdkCode) =>
+  callWasmJson(() =>
+    state.wasm.run_llm_inference_json(modelCode, precCode, parCode, ctxLen, batchSize, pdkCode)
+  );

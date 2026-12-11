@@ -77,6 +77,9 @@ fn print_help() {
     println!(
         "  dom        Run Glitch-Resistant Domain-Oriented Masking (DOM) & 3-Way Welch t-Test TVLA Lab"
     );
+    println!(
+        "  llm        Run Multi-Chiplet Quantized LLM Inference Engine (W4A8/W8A8/FP16, KV-Cache, MoE, UCIe)"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -134,6 +137,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "audit" => thermo_cli::commands::audit::run(&forwarded),
         "noc" => thermo_cli::commands::noc::run(&forwarded),
         "dom" => thermo_cli::commands::dom::run(&forwarded),
+        "llm" => thermo_cli::commands::llm::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

@@ -25,6 +25,9 @@ use thermo_sim::fault_injection::{DfaModeReport, run_dfa_three_way};
 use thermo_sim::gdsii::{export_layout_gdsii_with_cts, verify_gdsii_drc_lvs, verify_gdsii_stream};
 use thermo_sim::hls_synth::synthesize_th_to_hls;
 use thermo_sim::json_util::escape_json_string;
+use thermo_sim::llm_inference::{
+    LlmConfig, LlmModelPreset, LlmParallelism, LlmPrecision, llm_report_to_json, run_llm_inference,
+};
 use thermo_sim::manhattan_router::route_manhattan_m1_m4;
 use thermo_sim::ml_kem_ntt::{KyberSlashModeReport, run_ml_kem_pqc_campaign};
 use thermo_sim::noc_mesh::{NocConfig, NocWorkload, run_noc_mesh_simulation};
@@ -1257,6 +1260,29 @@ pub extern "C" fn run_dom_masking_json(num_traces: usize) -> i32 {
     0
 }
 
+/// Run the v2.3.0 Multi-Chiplet Quantized LLM Inference Engine (W4A8/W8A8/FP16, KV-Cache, MoE, UCIe).
+#[unsafe(no_mangle)]
+pub extern "C" fn run_llm_inference_json(
+    model_code: i32,
+    precision_code: i32,
+    parallel_code: i32,
+    context_len: usize,
+    batch_size: usize,
+    pdk_code: i32,
+) -> i32 {
+    let cfg = LlmConfig {
+        model: LlmModelPreset::from_code(model_code),
+        precision: LlmPrecision::from_code(precision_code),
+        parallelism: LlmParallelism::from_code(parallel_code),
+        context_len,
+        batch_size,
+        pdk: PdkNode::from_code(pdk_code),
+    };
+    let rep = run_llm_inference(&cfg);
+    store_result(llm_report_to_json(&rep));
+    0
+}
+
 /// Run the v2.2.0 Verified High-Level Synthesis (`.th` -> Custom 5nm Pipelined Verilog + Auto-SAT).
 ///
 /// # Safety
@@ -2112,5 +2138,18 @@ mod tests {
         };
         assert!(j_hls.contains("\"mode\":\"hls\""));
         assert!(j_hls.contains("\"bit_exact_parity\":true"));
+    }
+
+    #[test]
+    fn test_wasm_llm_inference_abi() {
+        assert_eq!(run_llm_inference_json(1, 0, 1, 4096, 8, 0), 0);
+        let j_llm = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_llm.contains("\"mode\":\"llm_inference\""));
+        assert!(j_llm.contains("\"w4a8_exact\":true"));
+        assert!(j_llm.contains("\"moe_top2_exact\":true"));
+        assert!(j_llm.contains("\"ring_exact\":true"));
     }
 }
