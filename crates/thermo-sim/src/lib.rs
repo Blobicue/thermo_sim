@@ -10,6 +10,7 @@ pub mod fault_injection;
 pub mod gdsii;
 pub mod hls_synth;
 pub mod json_util;
+pub mod llm_inference;
 pub mod manhattan_router;
 pub mod ml_kem_ntt;
 pub mod noc_mesh;

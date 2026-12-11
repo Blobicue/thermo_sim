@@ -48,7 +48,9 @@ export const state = {
   systolicPlayTimer: null,
   systolicFrameIdx: 0,
   nocPlayTimer: null,
-  nocFrameIdx: 0
+  nocFrameIdx: 0,
+  llmPlayTimer: null,
+  llmFrameIdx: 0
 };
 
 export function showError(msg) {

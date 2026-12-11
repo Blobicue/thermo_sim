@@ -320,6 +320,20 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "[+] Exported 5nm Glitch-Resistant DOM-indep AND Gadget RTL/TB/SAT artifacts to artifacts/foundry/"
             );
 
+            thermo_formal::formal::w4a8_mac_rtl::export_w4a8_dequant_mac_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported 5nm W4A8 Fused INT4-Dequant MAC RTL/TB/SAT-20 artifacts to artifacts/foundry/"
+            );
+
+            thermo_formal::formal::moe_router_rtl::export_moe_top2_router_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported 5nm Top-2 MoE Expert Router RTL/TB/SAT-21 artifacts to artifacts/foundry/"
+            );
+
             if let Ok(chacha_th) = fs::read_to_string("examples/lang/chacha20_quarter_round.th")
                 && let Ok(hls_rep) =
                     thermo_sim::hls_synth::synthesize_th_to_hls(&chacha_th, Some("hls_chacha20_qr"))

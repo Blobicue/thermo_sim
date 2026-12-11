@@ -11,6 +11,7 @@ pub mod dom_gadget_rtl;
 #[cfg(feature = "experimental")]
 pub mod hybrid_mesh;
 pub mod kyber_ntt_rtl;
+pub mod moe_router_rtl;
 pub mod multi_qubit_topological;
 pub mod noc_router_rtl;
 #[cfg(feature = "experimental")]
@@ -39,5 +40,6 @@ pub mod tmr_fault_rtl;
 pub mod topoladder_lang;
 pub mod topological_benchmark;
 pub mod topological_quantum;
+pub mod w4a8_mac_rtl;
 pub mod wddl_rtl;
 pub mod yosys_sat;

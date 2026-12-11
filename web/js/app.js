@@ -23,7 +23,8 @@ import {
   runWasmSystolicAi,
   runWasmSocTapeout,
   runWasmNocMesh,
-  runWasmDomMasking
+  runWasmDomMasking,
+  runWasmLlmInference
 } from "./wasm_bridge.js";
 import {
   renderSocTapeoutResults,
@@ -52,6 +53,11 @@ import {
   renderDomResults,
   renderHlsPanel
 } from "./render_new_labs.js";
+import {
+  renderLlmResults,
+  renderLlmFrame,
+  stopLlmPlayback
+} from "./render_llm.js";
 
 function renderSlotList() {
   const container = document.getElementById("clusterSlotList");
@@ -95,10 +101,12 @@ function stopPlayback() {
   }
   stopSystolicPlayback();
   stopNocPlayback();
+  stopLlmPlayback();
 }
 
 const MODE_MAP = [
   ["soc_tapeout", "modeSocBtn", "socControls", "socView"],
+  ["llm_inference", "modeLlmBtn", "llmControls", "llmView"],
   ["noc", "modeNocBtn", "nocControls", "nocView"],
   ["dom", "modeDomBtn", "domControls", "domView"],
   ["cluster", "modeClusterBtn", "clusterControls", "thermalView"],
@@ -207,6 +215,15 @@ export function runSimulation() {
       );
     } else if (m === "dom") {
       res = runWasmDomMasking(Number(document.getElementById("domTracesSlider").value));
+    } else if (m === "llm_inference") {
+      res = runWasmLlmInference(
+        Number(document.getElementById("llmModelSelect").value),
+        Number(document.getElementById("llmPrecSelect").value),
+        Number(document.getElementById("llmParSelect").value),
+        Number(document.getElementById("llmCtxSlider").value),
+        Number(document.getElementById("llmBatchSlider").value),
+        Number(document.getElementById("llmPdkSelect").value)
+      );
     } else {
       const payload = state.clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
       res = runWasmCluster(
@@ -228,6 +245,7 @@ export function runSimulation() {
     const r = state.lastResult;
     const labels = {
       soc_tapeout: () => `Signed off ${r.pdk_label} 6-macro SoC (${r.total_std_cells.toLocaleString()} cells, EMIR ${r.peak_ir_drop_mv.toFixed(1)} mV, GDSII ${r.gds_byte_len} B)`,
+      llm_inference: () => `Simulated ${r.model_label} (${r.precision.toUpperCase()}, ${r.pdk_label}): ${r.benchmarks[r.active_index].decode_tok_s.toFixed(0)} tok/s decode (${r.w4a8_vs_fp16_speedup.toFixed(2)}x W4A8 vs FP16)`,
       noc: () => `Simulated 4x4 2D Mesh NoC + UCIe (${r.xy.delivered}/${r.xy.injected} flits XY deadlock-free, ${r.xy.ucie_hops} UCIe hops)`,
       dom: () => `Ran ${r.num_traces.toLocaleString()}-trace 3-way DOM TVLA (Unmasked |t|=${r.unmasked.max_abs_t.toFixed(1)}, Glitch |t|=${r.naive_glitch.max_abs_t.toFixed(1)}, DOM |t|=${r.dom_registered.max_abs_t.toFixed(2)})`,
       sidechannel: () => `Analyzed ${r.num_traces} 5nm AES-128 power traces across 3 architectures`,
@@ -250,6 +268,7 @@ export function runSimulation() {
     });
 
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
+    if (r.mode === "llm_inference") { showOnlyView("llmView"); renderLlmResults(r); return; }
     if (r.mode === "noc") { showOnlyView("nocView"); renderNocResults(r); return; }
     if (r.mode === "dom") { showOnlyView("domView"); renderDomResults(r); return; }
     if (r.mode === "mesi_soc") { showOnlyView("mesiView"); renderMesiResults(r); return; }
@@ -357,6 +376,40 @@ document.getElementById("domTracesSlider").addEventListener("input", (e) => {
   document.getElementById("domTracesVal").textContent = `${e.target.value} traces`;
 });
 document.getElementById("domTracesSlider").addEventListener("change", runSimulation);
+
+// Multi-Chiplet LLM Inference controls & playback
+document.getElementById("llmModelSelect").addEventListener("change", runSimulation);
+document.getElementById("llmPrecSelect").addEventListener("change", runSimulation);
+document.getElementById("llmParSelect").addEventListener("change", runSimulation);
+document.getElementById("llmPdkSelect").addEventListener("change", runSimulation);
+document.getElementById("llmCtxSlider").addEventListener("input", (e) => {
+  document.getElementById("llmCtxVal").textContent = `${e.target.value} tok`;
+});
+document.getElementById("llmCtxSlider").addEventListener("change", runSimulation);
+document.getElementById("llmBatchSlider").addEventListener("input", (e) => {
+  document.getElementById("llmBatchVal").textContent = `B=${e.target.value}`;
+});
+document.getElementById("llmBatchSlider").addEventListener("change", runSimulation);
+document.getElementById("llmScrubber").addEventListener("input", (e) => {
+  stopLlmPlayback();
+  if (state.lastResult?.mode === "llm_inference") renderLlmFrame(state.lastResult, Number(e.target.value));
+});
+document.getElementById("llmPlayBtn").addEventListener("click", () => {
+  const r = state.lastResult;
+  if (!r || r.mode !== "llm_inference" || !r.frames?.length) return;
+  if (state.llmPlayTimer) { stopLlmPlayback(); return; }
+  if (state.llmFrameIdx >= r.frames.length - 1) state.llmFrameIdx = 0;
+  document.getElementById("llmPlayBtn").innerHTML = "&#10074;&#10074; Pause";
+  state.llmPlayTimer = setInterval(() => {
+    const next = state.llmFrameIdx + 1;
+    if (next >= r.frames.length) {
+      renderLlmFrame(r, r.frames.length - 1);
+      stopLlmPlayback();
+    } else {
+      renderLlmFrame(r, next);
+    }
+  }, 240);
+});
 
 // HLS downloads inside Compiler tab
 document.getElementById("downloadHlsRtlBtn").addEventListener("click", () => {

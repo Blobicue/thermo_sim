@@ -7,6 +7,7 @@ pub mod foundry;
 pub mod host;
 pub mod layout;
 pub mod library;
+pub mod llm;
 pub mod noc;
 pub mod pqc;
 pub mod quantum;
