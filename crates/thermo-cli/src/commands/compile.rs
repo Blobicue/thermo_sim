@@ -15,6 +15,7 @@ use thermo_sim::compiler::{
     CompileOptions, CompilerComparisonReport, compile_and_compare_th, compile_thermo_lang,
 };
 use thermo_sim::engine::clock_stepper::ClockCycleEngine;
+use thermo_sim::hls_synth::{synthesize_th_to_hls, write_hls_artifacts};
 use thermo_sim::json_util::escape_json_string;
 
 fn print_usage() {
@@ -34,6 +35,12 @@ fn print_usage() {
     println!(
         "  --cosim            Co-simulate compiled program on synthesizable ThermoCore RTL (iverilog + vvp)"
     );
+    println!(
+        "  --hls              Synthesize custom 5nm pipelined Verilog accelerator + Auto-SAT miter & CPU vs HLS benchmark"
+    );
+    println!(
+        "  --emit-hls <dir>   Write synthesized HLS .v, _tb.v, and miter_.v artifacts to <dir>"
+    );
     println!("  --json             Emit structured JSON report");
     println!();
     println!("EXAMPLES:");
@@ -49,6 +56,8 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut compare_mode = false;
     let mut run_sim = false;
     let mut cosim_mode = false;
+    let mut hls_mode = false;
+    let mut hls_emit_dir: Option<String> = None;
     let mut json_mode = false;
 
     let mut i = 1;
@@ -67,6 +76,12 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             "--compare" => compare_mode = true,
             "--run" => run_sim = true,
             "--cosim" => cosim_mode = true,
+            "--hls" => hls_mode = true,
+            "--emit-hls" => {
+                i += 1;
+                hls_mode = true;
+                hls_emit_dir = Some(args.get(i).ok_or("Missing dir after --emit-hls")?.clone());
+            }
             "--json" => json_mode = true,
             other if other.starts_with('-') => {
                 return Err(format!("Unknown flag for `thermo compile`: {}", other).into());
@@ -82,6 +97,78 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let src = fs::read_to_string(&path).map_err(|e| format!("Failed to read '{}': {}", path, e))?;
+
+    if hls_mode {
+        let rep = synthesize_th_to_hls(&src, None)?;
+        if let Some(dir) = &hls_emit_dir {
+            write_hls_artifacts(&rep, Path::new(dir))?;
+        }
+        if json_mode {
+            println!("{}", rep.to_json());
+        } else {
+            println!(
+                "================================================================================"
+            );
+            println!(
+                "  THERMO_SIM v2.2.0 — VERIFIED HIGH-LEVEL SYNTHESIS (.th -> 5nm VERILOG + SAT)"
+            );
+            println!(
+                "================================================================================"
+            );
+            println!(
+                "  Kernel: {} | Module: {} | SSA Nodes: {} ({} add32, {} bitwise)",
+                rep.program_name,
+                rep.module_name,
+                rep.ssa_node_count,
+                rep.adder32_count,
+                rep.bitwise_count
+            );
+            println!(
+                "  Pipeline: {} ASAP stages, II = {} | Rust Bit-Exact Parity: {}",
+                rep.pipeline_stages,
+                rep.initiation_interval,
+                if rep.bit_exact_rust_parity {
+                    "PASS"
+                } else {
+                    "FAIL"
+                }
+            );
+            println!(
+                "--------------------------------------------------------------------------------"
+            );
+            println!(
+                "  ThermoCore CPU : {:>5} cycles | {:>8.2} pJ",
+                rep.cpu_cycles, rep.cpu_energy_pj
+            );
+            println!(
+                "  Custom 5nm HLS : {:>5} cy lat (II=1) | {:>8.2} pJ | ~{} cells ({:.1} um^2 @ {:.2} GHz)",
+                rep.hls_latency_cycles,
+                rep.hls_energy_pj,
+                rep.estimated_5nm_cells,
+                rep.estimated_5nm_area_um2,
+                rep.estimated_5nm_fmax_ghz
+            );
+            println!(
+                "  HLS Advantage  : {:.2}x latency speedup | {:.1}x streaming throughput | {:.1}x greener",
+                rep.latency_speedup_x, rep.streaming_throughput_speedup_x, rep.energy_reduction_x
+            );
+            if let Some(dir) = &hls_emit_dir {
+                println!(
+                    "  [+] Exported {}.v, {}_tb.v, miter_{}.v -> {}",
+                    rep.module_name, rep.module_name, rep.module_name, dir
+                );
+            }
+            println!(
+                "================================================================================"
+            );
+        }
+        if !rep.bit_exact_rust_parity {
+            return Err(
+                "HLS verification FAILED: SSA outputs did not match ClockCycleEngine!".into(),
+            );
+        }
+        return Ok(());
+    }
 
     if compare_mode {
         let cmp = compile_and_compare_th(&src)?;

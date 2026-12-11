@@ -71,6 +71,12 @@ fn print_help() {
     println!(
         "  audit      Generate unified v2.0.0 Verification & 5nm Tape-Out Audit Dossier (--html / --json)"
     );
+    println!(
+        "  noc        Run 4x4 2D Mesh NoC & 2.5D UCIe Chiplet Interconnect Deadlock-Free XY Lab"
+    );
+    println!(
+        "  dom        Run Glitch-Resistant Domain-Oriented Masking (DOM) & 3-Way Welch t-Test TVLA Lab"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -126,6 +132,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "systolic" => thermo_cli::commands::systolic::run(&forwarded),
         "soc" => thermo_cli::commands::soc::run(&forwarded),
         "audit" => thermo_cli::commands::audit::run(&forwarded),
+        "noc" => thermo_cli::commands::noc::run(&forwarded),
+        "dom" => thermo_cli::commands::dom::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

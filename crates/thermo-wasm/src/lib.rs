@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use thermo_physics::types::units::{Hertz, Seconds};
 use thermo_sim::clock_tree::synthesize_clock_tree;
 use thermo_sim::compiler::compile_and_compare_th;
+use thermo_sim::dom_masking::{DomConfig, run_dom_masking_campaign};
 use thermo_sim::engine::clock_stepper::{ClockCycleEngine, CycleExecutionTelemetry};
 use thermo_sim::engine::isa::ThermoOpcode;
 use thermo_sim::engine::mesi_bus::{mesi_state_code, run_dual_core_mesi_soc};
@@ -22,9 +23,11 @@ use thermo_sim::engine::multi_core_scheduler::{
 use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
 use thermo_sim::fault_injection::{DfaModeReport, run_dfa_three_way};
 use thermo_sim::gdsii::{export_layout_gdsii_with_cts, verify_gdsii_drc_lvs, verify_gdsii_stream};
+use thermo_sim::hls_synth::synthesize_th_to_hls;
 use thermo_sim::json_util::escape_json_string;
 use thermo_sim::manhattan_router::route_manhattan_m1_m4;
 use thermo_sim::ml_kem_ntt::{KyberSlashModeReport, run_ml_kem_pqc_campaign};
+use thermo_sim::noc_mesh::{NocConfig, NocWorkload, run_noc_mesh_simulation};
 use thermo_sim::physical_layout::{
     BuiltinLayoutDesign, LayoutReport, build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware,
     export_layout_def, export_routed_layout_svg,
@@ -1224,6 +1227,69 @@ pub extern "C" fn run_soc_multinode_json(
     0
 }
 
+/// Run the v2.2.0 4x4 2D Mesh NoC & 2.5D UCIe Chiplet Interconnect A/B Lab.
+/// `workload_code`: `0` = AllReduce, `1` = Systolic Halo, `2` = Adversarial Transpose.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_noc_mesh_json(workload_code: i32, packets_per_tile: usize) -> i32 {
+    let cfg = NocConfig {
+        workload: NocWorkload::from_code(workload_code),
+        packets_per_tile,
+        ..NocConfig::default()
+    };
+    let rep = run_noc_mesh_simulation(&cfg);
+    let inner = rep.to_json();
+    let trimmed = inner.strip_prefix('{').unwrap_or(&inner);
+    store_result(format!("{{\"ok\":true,\"mode\":\"noc\",{}", trimmed));
+    0
+}
+
+/// Run the v2.2.0 Glitch-Resistant Domain-Oriented Masking (DOM) & 3-Way Welch t-Test TVLA Lab.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_dom_masking_json(num_traces: usize) -> i32 {
+    let cfg = DomConfig {
+        num_traces,
+        ..DomConfig::default()
+    };
+    let rep = run_dom_masking_campaign(&cfg);
+    let inner = rep.to_json();
+    let trimmed = inner.strip_prefix('{').unwrap_or(&inner);
+    store_result(format!("{{\"ok\":true,\"mode\":\"dom\",{}", trimmed));
+    0
+}
+
+/// Run the v2.2.0 Verified High-Level Synthesis (`.th` -> Custom 5nm Pipelined Verilog + Auto-SAT).
+///
+/// # Safety
+/// `ptr` must point to `len` readable UTF-8 bytes in WASM linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_hls_compile_json(ptr: *const u8, len: usize) -> i32 {
+    let bytes = if ptr.is_null() || len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(ptr, len) }
+    };
+    let Ok(src) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Source is not valid UTF-8\"}".to_string());
+        return 1;
+    };
+    match synthesize_th_to_hls(src, None) {
+        Ok(rep) => {
+            let inner = rep.to_json();
+            let trimmed = inner.strip_prefix('{').unwrap_or(&inner);
+            store_result(format!("{{\"ok\":true,\"mode\":\"hls\",{}", trimmed));
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e.to_string())
+            ));
+            1
+        }
+    }
+}
+
 /// Pure-Rust FIPS 203 ML-KEM-512 PQC & KyberSlash A/B JSON serializer.
 pub fn execute_ml_kem_pqc_json(msg: &str, samples: usize) -> String {
     let rep = run_ml_kem_pqc_campaign(msg, samples);
@@ -2011,5 +2077,40 @@ mod tests {
         };
         assert!(json130.contains("\"pdk\":\"130nm\""));
         assert!(json130.contains("\"node_comparison\":["));
+    }
+
+    #[test]
+    fn test_wasm_noc_dom_and_hls_abis() {
+        assert_eq!(run_noc_mesh_json(0, 10), 0);
+        let j_noc = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_noc.contains("\"mode\":\"noc\""));
+        assert!(j_noc.contains("\"deadlock_eliminated\":true"));
+
+        assert_eq!(run_dom_masking_json(3000), 0);
+        let j_dom = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_dom.contains("\"mode\":\"dom\""));
+        assert!(j_dom.contains("\"glitch_leak_eliminated\":true"));
+
+        let th = "program \"T\"; seed l1[0] = 0x11111111; seed l1[1] = 0x01020304; let a = l1[0] + l1[1]; l1[4] = rotl32(a, 7);";
+        let ptr = wasm_alloc(th.len());
+        let st = unsafe {
+            std::ptr::copy_nonoverlapping(th.as_ptr(), ptr, th.len());
+            let code = run_hls_compile_json(ptr, th.len());
+            wasm_free(ptr, th.len());
+            code
+        };
+        assert_eq!(st, 0);
+        let j_hls = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_hls.contains("\"mode\":\"hls\""));
+        assert!(j_hls.contains("\"bit_exact_parity\":true"));
     }
 }

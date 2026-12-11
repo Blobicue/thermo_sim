@@ -4,12 +4,15 @@
 
 pub mod clock_tree;
 pub mod compiler;
+pub mod dom_masking;
 pub mod engine;
 pub mod fault_injection;
 pub mod gdsii;
+pub mod hls_synth;
 pub mod json_util;
 pub mod manhattan_router;
 pub mod ml_kem_ntt;
+pub mod noc_mesh;
 pub mod physical_layout;
 pub mod sidechannel;
 pub mod soc_tapeout;
