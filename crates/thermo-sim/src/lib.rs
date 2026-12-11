@@ -2,6 +2,7 @@
 //!
 //! Builds on `thermo-physics` with zero external crates.io dependencies.
 
+pub mod clock_tree;
 pub mod compiler;
 pub mod engine;
 pub mod fault_injection;

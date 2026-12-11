@@ -1338,7 +1338,76 @@ theorem dual_rail_fault_free_exact (x : Nat) :
   simp [dualRailTrap]
 
 
-/-! ## 15. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 15. Clock-Tree Synthesis (DME/H-Tree), Skew-Aware Setup+Hold STA, ICG & GDSII DRC -/
+
+/-- Absolute clock arrival skew between two sequential clock sinks -/
+def clockSkew (d1 d2 : Nat) : Nat :=
+  if d1 ≤ d2 then d2 - d1 else d1 - d2
+
+/-- Machine-checked H-Tree Symmetry Theorem: equal sub-branch lengths yield zero nominal clock skew -/
+theorem htree_equal_branch_zero_skew (trunk leftLen rightLen : Nat) (h : leftLen = rightLen) :
+  clockSkew (trunk + leftLen) (trunk + rightLen) = 0 := by
+  subst h
+  simp [clockSkew]
+
+/-- Machine-checked DME Zero-Skew Merging Theorem: padding the shorter branch by `|d1 - d2|` zeros skew -/
+theorem dme_merge_balances_skew (d1 d2 : Nat) :
+  clockSkew
+    (d1 + (if d1 ≤ d2 then d2 - d1 else 0))
+    (d2 + (if d2 ≤ d1 then d1 - d2 else 0)) = 0 := by
+  unfold clockSkew
+  split <;> split <;> split <;> omega
+
+/-- Skew-aware setup timing closure predicate: `T_cq + T_comb_max + T_setup + skew ≤ T_clk` -/
+def setupSafe (tClk tCq tCombMax tSetup skew : Nat) : Prop :=
+  tCq + tCombMax + tSetup + skew ≤ tClk
+
+/-- Skew-aware hold timing closure predicate: `T_hold + skew ≤ T_cq + T_comb_min` -/
+def holdSafe (tCq tCombMin tHold skew : Nat) : Prop :=
+  tHold + skew ≤ tCq + tCombMin
+
+/-- Machine-checked Hold-Buffer Repair Soundness:
+    Inserting a delay buffer `tBuf` fixes a hold violation without breaking setup closure whenever
+    `tBuf` fits inside the available setup slack (`tCq + tCombMax + tSetup + skew + tBuf ≤ tClk`) -/
+theorem hold_buffer_repairs_without_breaking_setup
+    (tClk tCq tCombMax tCombMin tSetup tHold skew tBuf : Nat)
+    (hSetupBudget : tCq + tCombMax + tSetup + skew + tBuf ≤ tClk)
+    (hHoldFix : tHold + skew ≤ tCq + tCombMin + tBuf) :
+  setupSafe tClk tCq (tCombMax + tBuf) tSetup skew ∧
+  holdSafe tCq (tCombMin + tBuf) tHold skew := by
+  unfold setupSafe holdSafe
+  omega
+
+/-- Physical GDSII DRC minimum edge-to-edge metal spacing predicate (`MET.S`) -/
+def drcMinSpacing (x1 w1 x2 minSpace : Nat) : Prop :=
+  x1 + w1 + minSpace ≤ x2
+
+/-- Machine-checked DRC Spacing Disjointness Theorem: satisfying `MET.S` guarantees zero overlap/short -/
+theorem drc_min_spacing_implies_disjoint (x1 w1 x2 minSpace : Nat)
+    (h : drcMinSpacing x1 w1 x2 minSpace) :
+  x1 + w1 ≤ x2 := by
+  unfold drcMinSpacing at h
+  omega
+
+/-- Negative-edge-transparent latch Integrated Clock Gate (`clock_gate_icg.v`):
+    returns `(next_en_latched, gclk)` where latch updates only while `clk = false` -/
+def icgLatchStep (clk en enLatched : Bool) : Bool × Bool :=
+  let nextLatched := if !clk then en else enLatched
+  (nextLatched, clk && nextLatched)
+
+/-- Machine-checked Glitch-Free ICG Theorem:
+    Toggling `en` arbitrarily while `clk = true` NEVER changes `gclk` (zero clock glitches!) -/
+theorem icg_no_glitch_when_clk_high (en1 en2 enLatched : Bool) :
+  (icgLatchStep true en1 enLatched).2 = (icgLatchStep true en2 enLatched).2 := by
+  cases en1 <;> cases en2 <;> cases enLatched <;> rfl
+
+/-- Machine-checked ICG Gated-Off Safety: when latched enable is `false` and `clk = true`, `gclk = false` -/
+theorem icg_gated_off_when_disabled (en : Bool) :
+  (icgLatchStep true en false).2 = false := by
+  cases en <;> rfl
+
+
+/-! ## 16. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -1363,5 +1432,7 @@ theorem dual_rail_fault_free_exact (x : Nat) :
 #guard hpwl2 2 3 10 9 ≤ manhattanPathLen [(2, 3), (10, 3), (10, 9)]
 #guard tmrVoteBit false true true == true
 #guard dualRailTrap 0x39 0x7A == (true, 0)
+#guard clockSkew (120 + 45) (120 + 45) == 0
+#guard (icgLatchStep true true false).2 == false
 
 end FormalLean

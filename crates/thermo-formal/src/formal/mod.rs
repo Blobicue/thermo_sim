@@ -5,6 +5,7 @@
 //! `quantum_vqe`) are gated behind the opt-in `experimental` Cargo feature.
 
 pub mod chl_isomorphism;
+pub mod clock_gate_rtl;
 pub mod compcert_thermo;
 #[cfg(feature = "experimental")]
 pub mod hybrid_mesh;

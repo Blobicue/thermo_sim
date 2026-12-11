@@ -10,6 +10,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use thermo_physics::types::units::{Hertz, Seconds};
+use thermo_sim::clock_tree::synthesize_clock_tree;
 use thermo_sim::compiler::compile_and_compare_th;
 use thermo_sim::engine::clock_stepper::{ClockCycleEngine, CycleExecutionTelemetry};
 use thermo_sim::engine::isa::ThermoOpcode;
@@ -20,7 +21,7 @@ use thermo_sim::engine::multi_core_scheduler::{
 };
 use thermo_sim::engine::thermo_asm::{bits512_to_u64, parse_thermo_assembly};
 use thermo_sim::fault_injection::{DfaModeReport, run_dfa_three_way};
-use thermo_sim::gdsii::{export_layout_gdsii, verify_gdsii_stream};
+use thermo_sim::gdsii::{export_layout_gdsii_with_cts, verify_gdsii_drc_lvs, verify_gdsii_stream};
 use thermo_sim::json_util::escape_json_string;
 use thermo_sim::manhattan_router::route_manhattan_m1_m4;
 use thermo_sim::physical_layout::{
@@ -689,11 +690,78 @@ pub fn execute_physical_layout_json(
         .collect();
 
     let routing = route_manhattan_m1_m4(active);
-    let gds_bytes = export_layout_gdsii(active, &routing);
+    let cts = synthesize_clock_tree(&netlist, active, &routing);
+    let gds_bytes = export_layout_gdsii_with_cts(active, &routing, Some(&cts));
     let gds_summary = verify_gdsii_stream(&gds_bytes)
         .map_err(|e| format!("GDSII v6.0 self-verification error: {}", e))?;
+    let signoff = verify_gdsii_drc_lvs(&gds_bytes, &netlist)
+        .map_err(|e| format!("GDSII DRC/LVS error: {}", e))?;
     let gds_byte_len = gds_bytes.len();
     store_binary(gds_bytes);
+
+    let cts_segs_json: Vec<String> = cts
+        .segments
+        .iter()
+        .map(|s| {
+            format!(
+                "{{\"l\":{},\"x1\":{:.2},\"y1\":{:.2},\"x2\":{:.2},\"y2\":{:.2}}}",
+                s.layer, s.x1_um, s.y1_um, s.x2_um, s.y2_um
+            )
+        })
+        .collect();
+    let cts_bufs_json: Vec<String> = cts
+        .buffers
+        .iter()
+        .map(|b| {
+            format!(
+                "{{\"name\":\"{}\",\"root\":{},\"x\":{:.2},\"y\":{:.2},\"arr\":{:.2}}}",
+                escape_json_string(&b.name),
+                b.is_root_icg,
+                b.x_um,
+                b.y_um,
+                b.arrival_ps
+            )
+        })
+        .collect();
+    let cts_json = format!(
+        "{{\"sink_count\":{},\"buffer_count\":{},\"tree_depth\":{},\"total_clock_wire_um\":{:.2},\"via45\":{},\"via56\":{},\"min_delay_ps\":{:.2},\"max_delay_ps\":{:.2},\"clock_skew_ps\":{:.2},\"clock_power_mw\":{:.4},\"signoff_fmax_ghz\":{:.2},\"setup_slack_ps\":{:.2},\"setup_pass\":{},\"hold_slack_ps\":{:.2},\"hold_buffers\":{},\"hold_pass\":{},\"buffers\":[{}],\"segments\":[{}]}}",
+        cts.sink_count,
+        cts.buffer_count,
+        cts.tree_depth,
+        cts.total_clock_wire_um,
+        cts.via45_count,
+        cts.via56_count,
+        cts.min_insertion_delay_ps,
+        cts.max_insertion_delay_ps,
+        cts.clock_skew_ps,
+        cts.clock_power_mw,
+        cts.sta.signoff_fmax_ghz,
+        cts.sta.setup_slack_ps,
+        cts.sta.setup_pass,
+        cts.sta.post_fix_hold_slack_ps,
+        cts.sta.hold_buffers_inserted,
+        cts.sta.hold_pass,
+        cts_bufs_json.join(","),
+        cts_segs_json.join(",")
+    );
+    let signoff_json = format!(
+        "{{\"drc_clean\":{},\"drc_total\":{},\"die_err\":{},\"cell_err\":{},\"width_err\":{},\"space_err\":{},\"via_err\":{},\"lvs_clean\":{},\"devices_ext\":{},\"devices_sch\":{},\"open_nets\":{},\"shorted_nets\":{},\"clk_sinks_conn\":{},\"clk_sinks_exp\":{},\"tapeout_signoff_pass\":{}}}",
+        signoff.drc_clean,
+        signoff.drc_total_violations,
+        signoff.drc_die_enclosure_violations,
+        signoff.drc_cell_overlap_violations,
+        signoff.drc_min_width_violations,
+        signoff.drc_min_spacing_violations,
+        signoff.drc_via_enclosure_violations,
+        signoff.lvs_clean,
+        signoff.lvs_extracted_devices,
+        signoff.lvs_schematic_devices,
+        signoff.lvs_open_nets,
+        signoff.lvs_shorted_nets,
+        signoff.lvs_connected_clock_sinks,
+        signoff.lvs_expected_clock_sinks,
+        signoff.tapeout_signoff_pass
+    );
 
     let segs_json: Vec<String> = routing
         .segments
@@ -753,7 +821,7 @@ pub fn execute_physical_layout_json(
     let svg_text = export_routed_layout_svg(active, &routing);
 
     Ok(format!(
-        "{{\"ok\":true,\"mode\":\"layout\",\"design_slug\":\"{}\",\"design_name\":\"{}\",\"design_title\":\"{}\",\"active_view\":\"{}\",\"die_width_um\":{:.2},\"die_height_um\":{:.2},\"row_height_um\":{:.2},\"row_count\":{},\"placed_cell_count\":{},\"net_count\":{},\"die_utilization_pct\":{:.2},\"both_legal_zero_overlaps\":{},\"peak_temp_reduction_k\":{:.2},\"thermal_gradient_reduction_k\":{:.2},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.2},\"hpwl_only\":{},\"thermal_aware\":{},\"active\":{},\"routing\":{},\"thermal_grid_k\":[{}],\"cells\":[{}],\"nets\":[{}],\"def_text\":\"{}\",\"svg_text\":\"{}\"}}",
+        "{{\"ok\":true,\"mode\":\"layout\",\"design_slug\":\"{}\",\"design_name\":\"{}\",\"design_title\":\"{}\",\"active_view\":\"{}\",\"die_width_um\":{:.2},\"die_height_um\":{:.2},\"row_height_um\":{:.2},\"row_count\":{},\"placed_cell_count\":{},\"net_count\":{},\"die_utilization_pct\":{:.2},\"both_legal_zero_overlaps\":{},\"peak_temp_reduction_k\":{:.2},\"thermal_gradient_reduction_k\":{:.2},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.2},\"hpwl_only\":{},\"thermal_aware\":{},\"active\":{},\"routing\":{},\"cts\":{},\"drc_lvs\":{},\"thermal_grid_k\":[{}],\"cells\":[{}],\"nets\":[{}],\"def_text\":\"{}\",\"svg_text\":\"{}\"}}",
         design.slug(),
         escape_json_string(&active.design_name),
         escape_json_string(design.title()),
@@ -779,6 +847,8 @@ pub fn execute_physical_layout_json(
         ser_summary(&cmp.thermal_aware),
         ser_summary(active),
         routing_json,
+        cts_json,
+        signoff_json,
         grid_rows.join(","),
         cells_json.join(","),
         nets_json.join(","),
@@ -1613,6 +1683,10 @@ mod tests {
         assert!(json.contains("\"mode\":\"layout\""));
         assert!(json.contains("\"both_legal_zero_overlaps\":true"));
         assert!(json.contains("\"drc_short_count\":0"));
+        assert!(json.contains("\"drc_clean\":true"));
+        assert!(json.contains("\"lvs_clean\":true"));
+        assert!(json.contains("\"tapeout_signoff_pass\":true"));
+        assert!(json.contains("\"hold_pass\":true"));
         assert!(json.contains("VERSION 5.8 ;"));
 
         // Verify raw binary GDSII v6.0 bytes stored in LAST_BINARY

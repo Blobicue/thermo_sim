@@ -51,6 +51,17 @@ pub struct RoutedVia {
     pub y_um: f64,
 }
 
+/// Physical M1 pin contact tap connecting a placed standard cell to a routed signal net.
+#[derive(Debug, Clone)]
+pub struct RoutedPinTap {
+    pub net_id: usize,
+    pub net_name: String,
+    pub cell_id: usize,
+    pub cell_name: String,
+    pub x_um: f64,
+    pub y_um: f64,
+}
+
 /// Per-net post-route wirelength, via count, and via-aware Elmore RC telemetry.
 #[derive(Debug, Clone)]
 pub struct NetRouteSummary {
@@ -89,6 +100,7 @@ pub struct RoutingReport {
     pub congestion_grid_pct: [[f64; THERMAL_GRID_DIM]; THERMAL_GRID_DIM],
     pub segments: Vec<RoutedSegment>,
     pub vias: Vec<RoutedVia>,
+    pub pin_taps: Vec<RoutedPinTap>,
     pub net_summaries: Vec<NetRouteSummary>,
 }
 
@@ -185,33 +197,33 @@ fn astar_route_pair(
     let mut parent = vec![usize::MAX; total_nodes];
     let mut heap = BinaryHeap::new();
 
-    // Seed all 4 metal layers at `src` (if not owned by another net)
-    for l in 0..NUM_METAL_LAYERS {
-        let idx = encode_node(l, src.1, src.0);
+    // Seed M1 (layer 0) at `src` where the physical standard-cell pin contact pad sits
+    {
+        let idx = encode_node(0, src.1, src.0);
         let blocked = owner[idx].is_some_and(|o| o != net_id);
-        if blocked && !allow_shared_overflow {
-            continue;
+        if !blocked || allow_shared_overflow {
+            let init_g = if blocked { 400 } else { 0 };
+            let h = ((src.0.abs_diff(dst.0) + src.1.abs_diff(dst.1)) as u32) * 10;
+            g_score[idx] = init_g;
+            heap.push(AStarNode {
+                f_cost: init_g + h,
+                g_cost: init_g,
+                idx,
+            });
         }
-        let init_g = if blocked { 400 } else { (l as u32) * 3 };
-        let h = ((src.0.abs_diff(dst.0) + src.1.abs_diff(dst.1)) as u32) * 10;
-        g_score[idx] = init_g;
-        heap.push(AStarNode {
-            f_cost: init_g + h,
-            g_cost: init_g,
-            idx,
-        });
     }
 
     let mut goal_idx: Option<usize> = None;
     let mut expansions = 0usize;
-    const MAX_EXPANSIONS: usize = 18000;
+    const MAX_EXPANSIONS: usize = 45000;
 
     while let Some(cur) = heap.pop() {
         if cur.g_cost > g_score[cur.idx] {
             continue;
         }
         let (l, y, x) = decode_node(cur.idx);
-        if x == dst.0 && y == dst.1 {
+        // Must land physically on M1 (layer 0) at destination pin contact pad
+        if l == 0 && x == dst.0 && y == dst.1 {
             goal_idx = Some(cur.idx);
             break;
         }
@@ -224,12 +236,14 @@ fn astar_route_pair(
         let mut neighbors: [(usize, usize, usize, u32); 4] = [(0, 0, 0, 0); 4];
         let mut n_cnt = 0usize;
         if is_horizontal_layer(l) {
+            // Prefer M2 over M1 for long horizontal trunks to preserve M1 pin-access corridors
+            let step_cost = if l == 0 { 14 } else { 10 };
             if x > 0 {
-                neighbors[n_cnt] = (l, y, x - 1, 10);
+                neighbors[n_cnt] = (l, y, x - 1, step_cost);
                 n_cnt += 1;
             }
             if x + 1 < ROUTE_GRID_X {
-                neighbors[n_cnt] = (l, y, x + 1, 10);
+                neighbors[n_cnt] = (l, y, x + 1, step_cost);
                 n_cnt += 1;
             }
         } else {
@@ -262,7 +276,11 @@ fn astar_route_pair(
             } else {
                 base_step
             };
-            let overflow_pen = if is_owned_other { 450 } else { 0 };
+            let overflow_pen = if is_owned_other {
+                if nl <= 1 { 3000 } else { 450 }
+            } else {
+                0
+            };
             let hist_pen = (history_cost[nidx] as u32) * 8;
             let ng = cur
                 .g_cost
@@ -324,14 +342,19 @@ pub fn verify_routing_drc(segments: &[RoutedSegment]) -> usize {
 /// with negotiated-congestion rip-up & reroute, DRC short verification, and via-aware Elmore STA.
 pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
     let total_nodes = NUM_METAL_LAYERS * ROUTE_GRID_Y * ROUTE_GRID_X;
-    let step_x = layout.die_width_um / ((ROUTE_GRID_X - 1) as f64);
-    let step_y = layout.die_height_um / ((ROUTE_GRID_Y - 1) as f64);
+    let die_margin_um = (0.04f64)
+        .min(layout.die_width_um * 0.05)
+        .min(layout.die_height_um * 0.05);
+    let step_x = (layout.die_width_um - 2.0 * die_margin_um) / ((ROUTE_GRID_X - 1) as f64);
+    let step_y = (layout.die_height_um - 2.0 * die_margin_um) / ((ROUTE_GRID_Y - 1) as f64);
 
     let to_grid_x = |x_um: f64| -> usize {
-        ((x_um / step_x).round() as isize).clamp(0, (ROUTE_GRID_X - 1) as isize) as usize
+        (((x_um - die_margin_um) / step_x).round() as isize).clamp(0, (ROUTE_GRID_X - 1) as isize)
+            as usize
     };
     let to_grid_y = |y_um: f64| -> usize {
-        ((y_um / step_y).round() as isize).clamp(0, (ROUTE_GRID_Y - 1) as isize) as usize
+        (((y_um - die_margin_um) / step_y).round() as isize).clamp(0, (ROUTE_GRID_Y - 1) as isize)
+            as usize
     };
 
     // Assign deterministic collision-free pin tap coordinates for every net so two different
@@ -339,9 +362,21 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
     let mut used_pin_coords = vec![false; ROUTE_GRID_Y * ROUTE_GRID_X];
     let mut cell_pin_counter = vec![0usize; layout.cells.len()];
     let mut net_pin_lists: Vec<Vec<(usize, usize)>> = Vec::with_capacity(layout.nets.len());
-    for net in &layout.nets {
+    let mut net_pins_complete: Vec<bool> = vec![true; layout.nets.len()];
+    let mut pin_taps: Vec<RoutedPinTap> = Vec::new();
+    for (nid, net) in layout.nets.iter().enumerate() {
+        let mut unique_cells = Vec::with_capacity(1 + net.sink_cells.len());
+        unique_cells.push(net.driver_cell);
+        for &s in &net.sink_cells {
+            if !unique_cells.contains(&s) {
+                unique_cells.push(s);
+            }
+        }
         let mut pins = Vec::new();
-        let mut tap_cell = |cid: usize| {
+        let mut candidate_taps = Vec::new();
+        let mut all_placed = true;
+
+        for &cid in &unique_cells {
             let c = &layout.cells[cid];
             let slot = cell_pin_counter[cid];
             cell_pin_counter[cid] += 1;
@@ -350,8 +385,8 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
             let base_gx = to_grid_x(c.x_um + frac_x * c.width_um);
             let base_gy = to_grid_y(c.y_um + frac_y * c.height_um);
 
-            let mut chosen = (base_gx, base_gy);
-            'spiral: for radius in 0isize..=8 {
+            let mut found: Option<(usize, usize)> = None;
+            'spiral: for radius in 0isize..=10 {
                 for dy in -radius..=radius {
                     for dx in -radius..=radius {
                         if dx.abs().max(dy.abs()) != radius {
@@ -363,22 +398,40 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
                             (base_gy as isize + dy).clamp(0, (ROUTE_GRID_Y - 1) as isize) as usize;
                         let key = ny * ROUTE_GRID_X + nx;
                         if !used_pin_coords[key] {
-                            used_pin_coords[key] = true;
-                            chosen = (nx, ny);
+                            found = Some((nx, ny));
                             break 'spiral;
                         }
                     }
                 }
             }
-            if !pins.contains(&chosen) {
+            if let Some(chosen) = found {
+                used_pin_coords[chosen.1 * ROUTE_GRID_X + chosen.0] = true;
                 pins.push(chosen);
+                candidate_taps.push(RoutedPinTap {
+                    net_id: nid,
+                    net_name: net.name.clone(),
+                    cell_id: cid,
+                    cell_name: c.name.clone(),
+                    x_um: die_margin_um + (chosen.0 as f64) * step_x,
+                    y_um: die_margin_um + (chosen.1 as f64) * step_y,
+                });
+            } else {
+                all_placed = false;
+                break;
             }
-        };
-        tap_cell(net.driver_cell);
-        for &s in &net.sink_cells {
-            tap_cell(s);
         }
-        net_pin_lists.push(pins);
+
+        if all_placed {
+            pin_taps.extend(candidate_taps);
+            net_pin_lists.push(pins);
+        } else {
+            // Release partial pins cleanly so grid-saturated nets never cause M1 pin-pad shorts
+            for &(px, py) in &pins {
+                used_pin_coords[py * ROUTE_GRID_X + px] = false;
+            }
+            net_pins_complete[nid] = false;
+            net_pin_lists.push(Vec::new());
+        }
     }
 
     // Order nets shortest-HPWL first (standard detailed-routing heuristic)
@@ -391,6 +444,14 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
     });
 
     let mut owner: Vec<Option<usize>> = vec![None; total_nodes];
+    // Pre-reserve every net's physical M1 pin contact + M2 via-escape vertex so no other net
+    // traps a pin or routes across another net's M1 contact pad
+    for (nid, pins) in net_pin_lists.iter().enumerate() {
+        for &(px, py) in pins {
+            owner[encode_node(0, py, px)] = Some(nid);
+            owner[encode_node(1, py, px)] = Some(nid);
+        }
+    }
     let mut history_cost: Vec<u16> = vec![0; total_nodes];
     let mut net_paths: Vec<Vec<Vec<(usize, usize, usize)>>> = vec![Vec::new(); layout.nets.len()];
     let mut net_routed_ok = vec![false; layout.nets.len()];
@@ -399,6 +460,9 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
     // Pass 1: Strict non-shorting 3D A* routing
     let mut failed_nets = Vec::new();
     for &nid in &net_order {
+        if !net_pins_complete[nid] {
+            continue;
+        }
         let mst_edges = build_pin_mst(&net_pin_lists[nid]);
         let mut all_ok = true;
         let mut trunk_paths = Vec::with_capacity(mst_edges.len());
@@ -433,7 +497,7 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
 
     // Pass 2+: Negotiated-Congestion Rip-Up & Reroute for any initially blocked nets
     if !failed_nets.is_empty() {
-        for _pass in 0..3 {
+        for _pass in 0..8 {
             if failed_nets.is_empty() {
                 break;
             }
@@ -460,12 +524,16 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
                     }
                 }
 
-                // Rip up blockers cleanly
+                // Rip up blockers cleanly while keeping their M1/M2 pin access vertices reserved
                 for &b_id in &blockers {
                     for slot in &mut owner {
                         if *slot == Some(b_id) {
                             *slot = None;
                         }
+                    }
+                    for &(px, py) in &net_pin_lists[b_id] {
+                        owner[encode_node(0, py, px)] = Some(b_id);
+                        owner[encode_node(1, py, px)] = Some(b_id);
                     }
                     net_paths[b_id].clear();
                     net_routed_ok[b_id] = false;
@@ -542,10 +610,10 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
                         let seg = RoutedSegment {
                             net_id: nid,
                             layer: (seg_start.0 + 1) as u8,
-                            x1_um: (seg_start.2 as f64) * step_x,
-                            y1_um: (seg_start.1 as f64) * step_y,
-                            x2_um: (prev.2 as f64) * step_x,
-                            y2_um: (prev.1 as f64) * step_y,
+                            x1_um: die_margin_um + (seg_start.2 as f64) * step_x,
+                            y1_um: die_margin_um + (seg_start.1 as f64) * step_y,
+                            x2_um: die_margin_um + (prev.2 as f64) * step_x,
+                            y2_um: die_margin_um + (prev.1 as f64) * step_y,
                         };
                         net_len_um += seg.length_um();
                         segments.push(seg);
@@ -565,8 +633,8 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
                             net_id: nid,
                             lower_layer: lo,
                             upper_layer: hi,
-                            x_um: (cur.2 as f64) * step_x,
-                            y_um: (cur.1 as f64) * step_y,
+                            x_um: die_margin_um + (cur.2 as f64) * step_x,
+                            y_um: die_margin_um + (cur.1 as f64) * step_y,
                         });
                     }
                     seg_start = cur;
@@ -577,10 +645,10 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
                 let seg = RoutedSegment {
                     net_id: nid,
                     layer: (seg_start.0 + 1) as u8,
-                    x1_um: (seg_start.2 as f64) * step_x,
-                    y1_um: (seg_start.1 as f64) * step_y,
-                    x2_um: (last.2 as f64) * step_x,
-                    y2_um: (last.1 as f64) * step_y,
+                    x1_um: die_margin_um + (seg_start.2 as f64) * step_x,
+                    y1_um: die_margin_um + (seg_start.1 as f64) * step_y,
+                    x2_um: die_margin_um + (last.2 as f64) * step_x,
+                    y2_um: die_margin_um + (last.1 as f64) * step_y,
                 };
                 net_len_um += seg.length_um();
                 segments.push(seg);
@@ -692,6 +760,7 @@ pub fn route_manhattan_m1_m4(layout: &LayoutReport) -> RoutingReport {
         congestion_grid_pct,
         segments,
         vias,
+        pin_taps,
         net_summaries,
     }
 }

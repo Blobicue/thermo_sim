@@ -616,7 +616,10 @@ pub fn parse_yosys_gate_netlist(
         .fold(STD_CELL_ROW_HEIGHT_UM, f64::max);
     let total_area: f64 = cells.iter().map(|c| c.width_um * c.height_um).sum();
     // Target ~62% initial core area utilization so cells have room to spread thermally
-    let target_die_area = (total_area / 0.62).max(row_height_um * row_height_um * 36.0);
+    // Minimum 2.70 um x 2.70 um die ensures 48-track M1-M4 grid satisfies 5nm MET.S pitch (>= 44 nm)
+    let target_die_area = (total_area / 0.62)
+        .max(row_height_um * row_height_um * 36.0)
+        .max(7.29);
     let side = target_die_area.sqrt();
     let num_rows = (side / row_height_um).ceil().max(6.0) as usize;
     let die_height_um = (num_rows as f64) * row_height_um;

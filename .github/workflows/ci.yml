@@ -138,8 +138,8 @@ jobs:
               if (st6 !== 0 || !r6.ok || !r6.bit_exact_parity || r6.cycle_reduction <= 0) {
                 throw new Error("WASM .th compiler ARX scheduler check failed");
               }
-              if (st7 !== 0 || !r7.ok || !r7.both_legal_zero_overlaps || r7.peak_temp_reduction_k <= 0 || !r7.def_text.includes("VERSION 5.8") || r7.routing.drc_short_count !== 0 || r7.routing.unrouted_nets !== 0 || gdsHdr !== "000600020258") {
-                throw new Error("WASM 5nm physical layout / M1-M4 router / GDSII check failed");
+              if (st7 !== 0 || !r7.ok || !r7.both_legal_zero_overlaps || r7.peak_temp_reduction_k <= 0 || !r7.def_text.includes("VERSION 5.8") || r7.routing.drc_short_count !== 0 || r7.routing.unrouted_nets !== 0 || !r7.cts.hold_pass || !r7.drc_lvs.drc_clean || !r7.drc_lvs.lvs_clean || !r7.drc_lvs.tapeout_signoff_pass || gdsHdr !== "000600020258") {
+                throw new Error("WASM 5nm physical layout / M1-M4 router / CTS / GDSII DRC-LVS check failed");
               }
               if (st8 !== 0 || !r8.ok || r8.unprotected.bytes_leaked !== 18 || r8.lfence.bytes_leaked !== 0 || r8.invisispec.bytes_leaked !== 0) {
                 throw new Error("WASM Spectre-v1 3-way check failed");
@@ -216,7 +216,7 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
@@ -233,6 +233,8 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_speculative_noninterference artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/thermo_spec_barrier_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/thermo_tmr_fault_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_tmr_single_fault_masking artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/thermo_tmr_fault_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/thermo_clk_gate_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_icg_glitch_free artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/thermo_clk_gate_sat.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -293,6 +295,17 @@ jobs:
           echo "$tmr_out" | grep -q "TMR_COSIM_PASS:"
           if echo "$tmr_out" | grep -q "TMR_COSIM_FAIL"; then
             echo "FAIL: AES TMR Fault Voter co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating 5nm Glitch-Free Integrated Clock-Gate (ICG) across 256 vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/clock_gate_icg.vvp \
+            artifacts/foundry/clock_gate_icg.v \
+            artifacts/foundry/tb/clock_gate_icg_tb.v
+          icg_out="$(vvp /tmp/thermo_cosim/clock_gate_icg.vvp)"
+          echo "$icg_out"
+          echo "$icg_out" | grep -q "ICG_COSIM_PASS:"
+          if echo "$icg_out" | grep -q "ICG_COSIM_FAIL"; then
+            echo "FAIL: Glitch-Free ICG co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -417,6 +430,14 @@ jobs:
             sat -prove all_invariants_hold 1 -prove inv_tmr_masks_single_fault 1 -prove inv_tmr_flags_single_fault 1 -prove inv_dual_rail_traps_single_fault 1 -prove inv_fault_free_liveness 1 -verify
           "
           echo "  [PASS] Proven TMR 100% single-lane fault masking & Dual-Rail zeroization across ALL 2^18 inputs!"
+          echo "=== 13th Exhaustive Yosys SAT Proof: Glitch-Free Integrated Clock-Gate (ICG) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/clock_gate_icg.v artifacts/foundry/sat/thermo_clk_gate_sat.v;
+            prep -top miter_icg_glitch_free;
+            flatten;
+            sat -prove all_invariants_hold 1 -prove inv_no_glitch_clk_high 1 -prove inv_gated_off_when_disabled 1 -prove inv_gclk_low_when_clk_low 1 -prove inv_capture_liveness 1 -verify
+          "
+          echo "  [PASS] Proven ICG zero clock glitches during clk=1 enable transitions & gated-off safety across ALL states!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -549,6 +570,17 @@ jobs:
             tee -q -o /tmp/yosys_tmr_stat.txt stat -liberty $LIB
           " > /tmp/yosys_tmr.log 2>&1 || { tail -n 60 /tmp/yosys_tmr.log; exit 1; }
           check_timing "aes_tmr_fault_voter(TMR+DualRail)" /tmp/yosys_tmr.log /tmp/yosys_tmr_stat.txt 238.1
+
+          echo "=== 5nm Static Timing Closure: Glitch-Free Integrated Clock-Gate ICG (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/clock_gate_icg.v;
+            synth -top clock_gate_icg;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_icg_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_icg.log 2>&1 || { tail -n 60 /tmp/yosys_icg.log; exit 1; }
+          check_timing "clock_gate_icg(GlitchFree-ICG)" /tmp/yosys_icg.log /tmp/yosys_icg_stat.txt 238.1
 
           echo "=== Real Yosys 5nm Gate Netlists -> 2D Placement, M1-M4 Routing & Binary GDSII v6.0 Tapeout ==="
           cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg --export-gds /tmp/wddl_5nm.gds

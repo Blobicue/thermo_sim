@@ -14,7 +14,10 @@
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
-use thermo_sim::gdsii::{export_layout_gdsii, verify_gdsii_stream};
+use thermo_sim::clock_tree::{ClockTreeReport, synthesize_clock_tree};
+use thermo_sim::gdsii::{
+    GdsDrcLvsReport, export_layout_gdsii_with_cts, verify_gdsii_drc_lvs, verify_gdsii_stream,
+};
 use thermo_sim::json_util::escape_json_string;
 use thermo_sim::manhattan_router::{RoutingReport, route_manhattan_m1_m4};
 use thermo_sim::physical_layout::{
@@ -132,6 +135,64 @@ fn print_routing_summary(rt: &RoutingReport) {
         rt.post_route_total_delay_ps,
         rt.post_route_fmax_ghz,
         rt.post_route_wire_energy_pj
+    );
+}
+
+fn print_cts_and_signoff_summary(cts: &ClockTreeReport, signoff: &GdsDrcLvsReport) {
+    println!("--- [D] M5/M6 Balanced DME H-Tree CTS & Skew-Aware Setup/Hold STA ---");
+    println!(
+        "  Clock H-Tree     : {} seq sinks | {} buffers (ICG + CLKBUF_X4) | depth {} | Wire {:.2} um (V45={}, V56={})",
+        cts.sink_count,
+        cts.buffer_count,
+        cts.tree_depth,
+        cts.total_clock_wire_um,
+        cts.via45_count,
+        cts.via56_count
+    );
+    println!(
+        "  Insertion & Skew : Min {:.2} ps | Max {:.2} ps | Clock Skew = {:.2} ps | P_clk = {:.4} mW",
+        cts.min_insertion_delay_ps,
+        cts.max_insertion_delay_ps,
+        cts.clock_skew_ps,
+        cts.clock_power_mw
+    );
+    println!(
+        "  Setup & Hold STA : Signoff Fmax {:.2} GHz (Setup Slack {:+.2} ps [{}]) | Hold Slack {:+.2} ps ({} BUF_X1 fixes) [{}]",
+        cts.sta.signoff_fmax_ghz,
+        cts.sta.setup_slack_ps,
+        if cts.sta.setup_pass { "PASS" } else { "WARN" },
+        cts.sta.post_fix_hold_slack_ps,
+        cts.sta.hold_buffers_inserted,
+        if cts.sta.hold_pass { "PASS" } else { "FAIL" }
+    );
+    println!("--- [E] Independent Fail-Closed Binary GDSII v6.0 DRC & Polygon LVS ---");
+    println!(
+        "  Physical DRC     : DIE.1={} | CELL.1={} | MET.W={} | MET.S={} | VIA.E={} | Total={} [{}]",
+        signoff.drc_die_enclosure_violations,
+        signoff.drc_cell_overlap_violations,
+        signoff.drc_min_width_violations,
+        signoff.drc_min_spacing_violations,
+        signoff.drc_via_enclosure_violations,
+        signoff.drc_total_violations,
+        if signoff.drc_clean {
+            "DRC CLEAN"
+        } else {
+            "DRC FAIL"
+        }
+    );
+    println!(
+        "  Polygon LVS      : Devices {}/{} | Opens={} | Shorts={} | Clock Sinks {}/{} [{}]",
+        signoff.lvs_extracted_devices,
+        signoff.lvs_schematic_devices,
+        signoff.lvs_open_nets,
+        signoff.lvs_shorted_nets,
+        signoff.lvs_connected_clock_sinks,
+        signoff.lvs_expected_clock_sinks,
+        if signoff.lvs_clean {
+            "LVS CLEAN"
+        } else {
+            "LVS FAIL"
+        }
     );
 }
 
@@ -302,6 +363,32 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             )
             .into());
         }
+        let cts = synthesize_clock_tree(&netlist, &cmp.thermal_aware, &routing);
+        let gds_bytes = export_layout_gdsii_with_cts(&cmp.thermal_aware, &routing, Some(&cts));
+        let verified = verify_gdsii_stream(&gds_bytes)?;
+        let signoff = verify_gdsii_drc_lvs(&gds_bytes, &netlist)?;
+        let strict_all_routed = netlist_path.is_none();
+        let signoff_gate_ok = signoff.drc_clean
+            && signoff.lvs_missing_devices == 0
+            && signoff.lvs_shorted_nets == 0
+            && signoff.lvs_clock_opens == 0
+            && if strict_all_routed {
+                signoff.lvs_open_nets == 0
+            } else {
+                signoff.lvs_open_nets == routing.unrouted_net_count
+            };
+        if !signoff_gate_ok {
+            return Err(format!(
+                "Independent Binary GDSII Sign-Off FAILED (DRC={}, LVS opens={}/{}, shorts={}, clk_opens={}): {:?}",
+                signoff.drc_total_violations,
+                signoff.lvs_open_nets,
+                routing.unrouted_net_count,
+                signoff.lvs_shorted_nets,
+                signoff.lvs_clock_opens,
+                signoff.diagnostics
+            )
+            .into());
+        }
         if let Some(p) = &export_def_path {
             if let Some(parent) = p.parent()
                 && !parent.as_os_str().is_empty()
@@ -325,13 +412,17 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             {
                 fs::create_dir_all(parent)?;
             }
-            let gds_bytes = export_layout_gdsii(&cmp.thermal_aware, &routing);
-            let verified = verify_gdsii_stream(&gds_bytes)?;
             fs::write(p, &gds_bytes)?;
+            let status_tag = if signoff.tapeout_signoff_pass {
+                "DRC/LVS CLEAN"
+            } else {
+                "DRC CLEAN, partial-grid LVS verified"
+            };
             gds_summary_line = Some(format!(
-                "{} ({} bytes, GDSII v6.0 verified: {} boundaries, {} M1-M4 paths, {} labels)",
+                "{} ({} bytes, GDSII v6.0 {}: {} boundaries, {} M1-M6 paths, {} labels)",
                 p.display(),
                 verified.byte_len,
+                status_tag,
                 verified.boundary_count,
                 verified.path_count,
                 verified.text_count
@@ -339,7 +430,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         }
         if json_mode {
             println!(
-                "{{\"ok\":true,\"mode\":\"layout_compare\",\"peak_temp_reduction_k\":{:.3},\"thermal_gradient_reduction_k\":{:.3},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.3},\"both_legal_zero_overlaps\":{},\"routed_len_um\":{:.2},\"detour_ratio\":{:.3},\"total_vias\":{},\"drc_short_count\":{},\"post_route_fmax_ghz\":{:.3},\"hpwl_only\":{},\"thermal_aware\":{}}}",
+                "{{\"ok\":true,\"mode\":\"layout_compare\",\"peak_temp_reduction_k\":{:.3},\"thermal_gradient_reduction_k\":{:.3},\"hpwl_delta_pct\":{:.2},\"wire_energy_delta_pct\":{:.2},\"post_layout_fmax_delta_ghz\":{:.3},\"both_legal_zero_overlaps\":{},\"routed_len_um\":{:.2},\"detour_ratio\":{:.3},\"total_vias\":{},\"drc_short_count\":{},\"post_route_fmax_ghz\":{:.3},\"clock_skew_ps\":{:.3},\"signoff_fmax_ghz\":{:.3},\"hold_pass\":{},\"drc_clean\":{},\"lvs_clean\":{},\"tapeout_signoff_pass\":{},\"hpwl_only\":{},\"thermal_aware\":{}}}",
                 cmp.peak_temp_reduction_k,
                 cmp.thermal_gradient_reduction_k,
                 cmp.hpwl_delta_pct,
@@ -351,6 +442,12 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 routing.total_vias,
                 routing.drc_short_count,
                 routing.post_route_fmax_ghz,
+                cts.clock_skew_ps,
+                cts.sta.signoff_fmax_ghz,
+                cts.sta.hold_pass,
+                signoff.drc_clean,
+                signoff.lvs_clean,
+                signoff.tapeout_signoff_pass,
                 serialize_report_json(&cmp.hpwl_only),
                 serialize_report_json(&cmp.thermal_aware)
             );
@@ -358,6 +455,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             print_comparison(&cmp);
             println!("--- [C] 4-Layer M1-M4 Manhattan Routing & Post-Route Via-Aware STA ---");
             print_routing_summary(&routing);
+            print_cts_and_signoff_summary(&cts, &signoff);
             if let Some(p) = &export_def_path {
                 println!("  Exported DEF 5.8 : {}", p.display());
             }
@@ -384,6 +482,32 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             )
             .into());
         }
+        let cts = synthesize_clock_tree(&netlist, &report, &routing);
+        let gds_bytes = export_layout_gdsii_with_cts(&report, &routing, Some(&cts));
+        let verified = verify_gdsii_stream(&gds_bytes)?;
+        let signoff = verify_gdsii_drc_lvs(&gds_bytes, &netlist)?;
+        let strict_all_routed = netlist_path.is_none();
+        let signoff_gate_ok = signoff.drc_clean
+            && signoff.lvs_missing_devices == 0
+            && signoff.lvs_shorted_nets == 0
+            && signoff.lvs_clock_opens == 0
+            && if strict_all_routed {
+                signoff.lvs_open_nets == 0
+            } else {
+                signoff.lvs_open_nets == routing.unrouted_net_count
+            };
+        if !signoff_gate_ok {
+            return Err(format!(
+                "Independent Binary GDSII Sign-Off FAILED (DRC={}, LVS opens={}/{}, shorts={}, clk_opens={}): {:?}",
+                signoff.drc_total_violations,
+                signoff.lvs_open_nets,
+                routing.unrouted_net_count,
+                signoff.lvs_shorted_nets,
+                signoff.lvs_clock_opens,
+                signoff.diagnostics
+            )
+            .into());
+        }
         if let Some(p) = &export_def_path {
             if let Some(parent) = p.parent()
                 && !parent.as_os_str().is_empty()
@@ -407,13 +531,17 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
             {
                 fs::create_dir_all(parent)?;
             }
-            let gds_bytes = export_layout_gdsii(&report, &routing);
-            let verified = verify_gdsii_stream(&gds_bytes)?;
             fs::write(p, &gds_bytes)?;
+            let status_tag = if signoff.tapeout_signoff_pass {
+                "DRC/LVS CLEAN"
+            } else {
+                "DRC CLEAN, partial-grid LVS verified"
+            };
             gds_summary_line = Some(format!(
-                "{} ({} bytes, GDSII v6.0 verified: {} boundaries, {} M1-M4 paths, {} labels)",
+                "{} ({} bytes, GDSII v6.0 {}: {} boundaries, {} M1-M6 paths, {} labels)",
                 p.display(),
                 verified.byte_len,
+                status_tag,
                 verified.boundary_count,
                 verified.path_count,
                 verified.text_count
@@ -421,24 +549,33 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         }
         if json_mode {
             println!(
-                "{{\"ok\":true,\"mode\":\"layout\",\"routed_len_um\":{:.2},\"detour_ratio\":{:.3},\"total_vias\":{},\"drc_short_count\":{},\"post_route_fmax_ghz\":{:.3},\"report\":{}}}",
+                "{{\"ok\":true,\"mode\":\"layout\",\"routed_len_um\":{:.2},\"detour_ratio\":{:.3},\"total_vias\":{},\"drc_short_count\":{},\"post_route_fmax_ghz\":{:.3},\"clock_skew_ps\":{:.3},\"signoff_fmax_ghz\":{:.3},\"hold_pass\":{},\"drc_clean\":{},\"lvs_clean\":{},\"tapeout_signoff_pass\":{},\"report\":{}}}",
                 routing.total_routed_len_um,
                 routing.detour_ratio,
                 routing.total_vias,
                 routing.drc_short_count,
                 routing.post_route_fmax_ghz,
+                cts.clock_skew_ps,
+                cts.sta.signoff_fmax_ghz,
+                cts.sta.hold_pass,
+                signoff.drc_clean,
+                signoff.lvs_clean,
+                signoff.tapeout_signoff_pass,
                 serialize_report_json(&report)
             );
         } else {
             println!(
                 "================================================================================"
             );
-            println!(" THERMO_SIM v1.2.0 — 5nm 2D PHYSICAL SILICON LAYOUT & M1-M4 ROUTING REPORT");
+            println!(
+                " THERMO_SIM v1.4.0 — 5nm RTL-TO-GDSII PLACEMENT, ROUTING, CTS & DRC/LVS SIGNOFF"
+            );
             println!(
                 "================================================================================"
             );
             print_single_report(&report);
             print_routing_summary(&routing);
+            print_cts_and_signoff_summary(&cts, &signoff);
             if let Some(p) = &export_def_path {
                 println!("  Exported DEF 5.8 : {}", p.display());
             }

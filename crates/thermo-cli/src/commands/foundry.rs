@@ -277,6 +277,13 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "[+] Exported AES TMR Majority Voter & Dual-Rail Fault Trap RTL/TB/SAT artifacts to artifacts/foundry/"
             );
+
+            thermo_formal::formal::clock_gate_rtl::export_clock_gate_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported 5nm Glitch-Free Integrated Clock-Gate (ICG) RTL/TB/SAT artifacts to artifacts/foundry/"
+            );
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");
