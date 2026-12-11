@@ -29,7 +29,10 @@ import {
   runWasmCustomVcdTvla,
   runWasmSecAuditSdk,
   runWasmHashFoundry,
-  runWasmTernaryZvs
+  runWasmTernaryZvs,
+  runWasmProbeTraceLab,
+  runWasmCustomProbeVerify,
+  runWasmCustomTraceUpload
 } from "./wasm_bridge.js";
 import {
   renderSocTapeoutResults,
@@ -82,6 +85,14 @@ import {
   renderTernaryResults,
   downloadTernarySpiceDeck
 } from "./render_ternary.js";
+import {
+  renderProbeLabResults,
+  renderProbePanelOnly,
+  renderTraceSectionOnly,
+  downloadProbeTraceSarif,
+  downloadProbeTraceHtml,
+  downloadProbeNetlistSarif
+} from "./render_probe_lab.js";
 import {
   parseAndApplyHash,
   syncHashFromUi,
@@ -136,6 +147,7 @@ function stopPlayback() {
 
 const MODE_MAP = [
   ["soc_tapeout", "modeSocBtn", "socControls", "socView"],
+  ["probe_lab", "modeProbeLabBtn", "probeLabControls", "probeLabView"],
   ["sec_audit", "modeSecAuditBtn", "secAuditControls", "secAuditView"],
   ["hash_foundry", "modeHashFoundryBtn", "hashFoundryControls", "hashFoundryView"],
   ["shuttle", "modeShuttleBtn", "shuttleControls", "shuttleView"],
@@ -286,6 +298,13 @@ export function runSimulation() {
         Number(document.getElementById("ternaryTracesSlider").value),
         0
       );
+    } else if (m === "probe_lab") {
+      res = runWasmProbeTraceLab(
+        Number(document.getElementById("probeLabFixtureSelect").value),
+        Number(document.getElementById("probeLabTracesSlider").value),
+        Number(document.getElementById("probeLabPresetSelect").value),
+        Number(document.getElementById("probeLabOrderSelect").value)
+      );
     } else {
       const payload = state.clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
       res = runWasmCluster(
@@ -312,6 +331,7 @@ export function runSimulation() {
       sec_audit: () => `Security Audit SDK (${r.target}): |t1|=${r.tvla1.max_abs_t.toFixed(2)}, |t2|=${r.tvla2.max_abs_t2_biv.toFixed(2)}, FI SDC=${r.fi_hardened.sdc_pct.toFixed(1)}% (${r.overall_pass ? "PASS" : "FAIL"})`,
       hash_foundry: () => `PQC & Hash Foundry (${r.algo} R=${r.rounds}): SAC ${r.sac_mean_pct.toFixed(1)}%, Keccak Chi TVLA ${r.keccak_tvla.unmasked_t.toFixed(1)}->${r.keccak_tvla.dom_t.toFixed(2)}, ML-DSA ${r.mldsa.matching}/256`,
       ternary_zvs: () => `Evaluated 3-way 1.58b Ternary CNTFET/ZVS TVLA: Sparse ${r.sparse_vs_int8_win_x.toFixed(1)}x (FAIL) vs AD_BAL-Full ${r.adbal_vs_int8_win_x.toFixed(1)}x (|t|=${r.tiers[2].max_abs_t.toFixed(2)} ${r.tiers[2].fips_tvla_pass ? "PASS" : "FAIL"})`,
+      probe_lab: () => `Audited ${r.trace.format.toUpperCase()} (${r.trace.num_traces}x${r.trace.num_samples}): |t1|=${r.trace.max_abs_t1.toFixed(2)}, SNR=${r.trace.max_snr.toFixed(2)}, Probing d=${r.probe.order_checked} ${r.probe.probing_secure ? "PASS" : "LEAK (TVD=" + r.probe.max_tvd.toFixed(2) + ")"}`,
       llm_inference: () => `Simulated ${r.model_label} (${r.precision.toUpperCase()}, ${r.pdk_label}): ${r.benchmarks[r.active_index].decode_tok_s.toFixed(0)} tok/s decode (${r.w4a8_vs_fp16_speedup.toFixed(2)}x W4A8 vs FP16)`,
       noc: () => `Simulated 4x4 2D Mesh NoC + UCIe (${r.xy.delivered}/${r.xy.injected} flits XY deadlock-free, ${r.xy.ucie_hops} UCIe hops)`,
       dom: () => `Ran ${r.num_traces.toLocaleString()}-trace 3-way DOM TVLA (Unmasked |t|=${r.unmasked.max_abs_t.toFixed(1)}, Glitch |t|=${r.naive_glitch.max_abs_t.toFixed(1)}, DOM |t|=${r.dom_registered.max_abs_t.toFixed(2)})`,
@@ -335,6 +355,7 @@ export function runSimulation() {
     });
 
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
+    if (r.mode === "probe_lab") { showOnlyView("probeLabView"); renderProbeLabResults(r); return; }
     if (r.mode === "sec_audit") { showOnlyView("secAuditView"); renderSecAuditResults(r); return; }
     if (r.mode === "hash_foundry") { showOnlyView("hashFoundryView"); renderHashFoundryResults(r); return; }
     if (r.mode === "shuttle") { showOnlyView("shuttleView"); renderShuttleResults(r); return; }
@@ -531,6 +552,62 @@ document.getElementById("ternaryTracesSlider").addEventListener("input", (e) => 
 document.getElementById("ternaryTracesSlider").addEventListener("change", runSimulation);
 document.getElementById("downloadTernarySpiceBtn").addEventListener("click", () => {
   if (state.lastResult?.mode === "ternary_zvs") downloadTernarySpiceDeck(state.lastResult);
+});
+
+// v3.4.0 Probing & Real Lab Trace Verification Lab controls
+document.getElementById("probeLabFixtureSelect").addEventListener("change", runSimulation);
+document.getElementById("probeLabPresetSelect").addEventListener("change", runSimulation);
+document.getElementById("probeLabOrderSelect").addEventListener("change", runSimulation);
+document.getElementById("probeLabTracesSlider").addEventListener("input", (e) => {
+  document.getElementById("probeLabTracesVal").textContent = `${e.target.value} traces`;
+});
+document.getElementById("probeLabTracesSlider").addEventListener("change", runSimulation);
+document.getElementById("runCustomProbeBtn").addEventListener("click", () => {
+  if (!state.wasm) return;
+  const src = document.getElementById("probeLabVerilogInput").value;
+  const order = Number(document.getElementById("probeLabOrderSelect").value);
+  const res = runWasmCustomProbeVerify(src, order);
+  if (res.json.ok) {
+    renderProbePanelOnly(res.json.probe, res.json.probe_sarif, "(custom pasted Verilog)");
+    if (state.lastResult?.mode === "probe_lab") {
+      state.lastResult.probe = res.json.probe;
+      state.lastResult.probe_sarif = res.json.probe_sarif;
+    }
+  } else {
+    showError(res.json.error || "Probing parse error");
+  }
+});
+document.getElementById("probeLabFileInput").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file || !state.wasm) return;
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const res = runWasmCustomTraceUpload(buf, file.name, 0);
+  if (res.json.ok) {
+    renderTraceSectionOnly(res.json.trace);
+    if (state.lastResult?.mode === "probe_lab") {
+      state.lastResult.trace = res.json.trace;
+      state.lastResult.trace_sarif = res.json.trace_sarif;
+      state.lastResult.trace_html = res.json.trace_html;
+    }
+    document.getElementById("perfMeta").textContent =
+      `Uploaded ${file.name} (${res.json.trace.format.toUpperCase()}, ${res.json.trace.num_traces}x${res.json.trace.num_samples}): |t1|=${res.json.trace.max_abs_t1.toFixed(2)}, SNR=${res.json.trace.max_snr.toFixed(3)}`;
+  } else {
+    showError(res.json.error || "Failed to parse uploaded trace file");
+  }
+});
+document.getElementById("downloadProbeTraceSarifBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "probe_lab") downloadProbeTraceSarif(state.lastResult);
+});
+document.getElementById("downloadProbeTraceHtmlBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "probe_lab") downloadProbeTraceHtml(state.lastResult);
+});
+document.getElementById("downloadProbeNetlistSarifBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "probe_lab") downloadProbeNetlistSarif(state.lastResult);
+});
+document.getElementById("downloadProbeFixtureBinBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "probe_lab") {
+    downloadWasmBinary(state.lastResult.fixture_file || "thermo_trace_fixture.bin");
+  }
 });
 
 // Multi-Chiplet LLM Inference controls & playback

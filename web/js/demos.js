@@ -64,6 +64,13 @@ export const GUIDED_DEMOS = [
     tag: "FIPS 202/204 · SAT-25/26",
     hash: "#tab=hash_foundry&algo=3&rounds=8&r0=17",
     watch: "Tune custom ARX+Chi sponge rounds (try dropping Rounds to 1 to break the 50% SAC avalanche heatmap!), verify bit-exact 2-share DOM SHA3-256 + ML-DSA q=8380417 NTT, and download live Verilog RTL."
+  },
+  {
+    id: "probe_trace_lab",
+    title: "Probing & Real Trace Lab",
+    tag: ".npy/.trs · d=1/2 · SAT-27",
+    hash: "#tab=probe_lab&fixture=0&traces=400&preset=0&order=1",
+    watch: "Watch Unprotected AES .npy leak TVLA/SNR/CPA (recovering key 0x2B!) AND Static Probing catch Naive 5nm glitch cones (TVD=1.0), then switch to DOM-Registered 5nm + 3-share .trs to drop TVD to 0.0000!"
   }
 ];
 
@@ -118,7 +125,7 @@ export function initGuidedDemos(onSelectMode) {
   toggleBtn.addEventListener("click", () => {
     const collapsed = wrap.style.display === "none";
     wrap.style.display = collapsed ? "flex" : "none";
-    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 9 Guided Demos";
+    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 10 Guided Demos";
     if (!collapsed && callout) callout.style.display = "none";
     else if (collapsed && activeDemoId) setActiveCard(activeDemoId);
   });

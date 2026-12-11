@@ -11,3 +11,4 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 thermo-physics = { path = "../thermo-physics" }
 thermo-sim = { path = "../thermo-sim" }
+thermo-formal = { path = "../thermo-formal" }

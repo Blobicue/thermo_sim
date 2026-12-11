@@ -1,5 +1,5 @@
 name: 'thermo_sim Hardware Security Verification SDK'
-description: 'Zero-dependency 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection campaign & FIPS 140-3 SARIF/HTML/JSON audit gate.'
+description: 'Zero-dependency 1st & 2nd-order gate-level VCD TVLA, real .npy/.trs/.csv oscilloscope SCA, static glitch-probing netlist verification, Fault Injection & FIPS 140-3 SARIF/HTML/JSON audit gate.'
 author: 'Owen Cruise (Blobicue)'
 branding:
   icon: 'shield'
@@ -46,6 +46,18 @@ inputs:
     description: 'Optional path to post-synthesis iverilog GATE_FI_RESULT log'
     required: false
     default: ''
+  trace-file:
+    description: 'Optional real oscilloscope / ChipWhisperer trace file (.npy, .trs, or .csv) for TVLA + SNR/NICV + CPA audit'
+    required: false
+    default: ''
+  probe-netlist:
+    description: 'Optional Verilog gate-level or RTL netlist (.v) for static glitch-extended robust probing verification'
+    required: false
+    default: ''
+  probe-order:
+    description: 'Probing security order d for probe-netlist (1 or 2)'
+    required: false
+    default: '1'
   sarif-path:
     description: 'Output path for SARIF v2.1.0 security report'
     required: false
@@ -69,7 +81,7 @@ inputs:
   version:
     description: 'thermo_sim release tag for prebuilt Linux x86_64 binary download (falls back to local/source build)'
     required: false
-    default: 'v3.3.0'
+    default: 'v3.4.0'
 
 outputs:
   pass:
@@ -162,6 +174,23 @@ runs:
           ARGS+=(--fips-gate)
         fi
         "$BIN" "${ARGS[@]}"
+        if [ -n "${{ inputs.trace-file }}" ]; then
+          TRACE_ARGS=(trace-audit "${{ inputs.trace-file }}" --sarif "${{ inputs.sarif-path }}.trace.sarif" --html "${{ inputs.html-path }}.trace.html")
+          if [ -n "${{ inputs.labels }}" ]; then
+            TRACE_ARGS+=(--labels "${{ inputs.labels }}")
+          fi
+          if [ "${{ inputs.fips-gate }}" = "true" ]; then
+            TRACE_ARGS+=(--fips-gate)
+          fi
+          "$BIN" "${TRACE_ARGS[@]}"
+        fi
+        if [ -n "${{ inputs.probe-netlist }}" ]; then
+          PROBE_ARGS=(probe-verify "${{ inputs.probe-netlist }}" --order "${{ inputs.probe-order }}" --sarif "${{ inputs.sarif-path }}.probe.sarif")
+          if [ "${{ inputs.fips-gate }}" = "true" ]; then
+            PROBE_ARGS+=(--expect-pass)
+          fi
+          "$BIN" "${PROBE_ARGS[@]}"
+        fi
 
     - name: Upload SARIF v2.1.0 report to GitHub Code Scanning
       if: ${{ always() && inputs.upload-sarif == 'true' }}
