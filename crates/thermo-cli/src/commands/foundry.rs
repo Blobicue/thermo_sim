@@ -305,6 +305,33 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "[+] Exported 5nm SoC Power-Domain Isolation Arbiter RTL/TB/SAT artifacts to artifacts/foundry/"
             );
+
+            thermo_formal::formal::noc_router_rtl::export_noc_xy_router_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported 5nm 2D Mesh NoC Deadlock-Free XY Router RTL/TB/SAT artifacts to artifacts/foundry/"
+            );
+
+            thermo_formal::formal::dom_gadget_rtl::export_dom_and_gadget_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported 5nm Glitch-Resistant DOM-indep AND Gadget RTL/TB/SAT artifacts to artifacts/foundry/"
+            );
+
+            if let Ok(chacha_th) = fs::read_to_string("examples/lang/chacha20_quarter_round.th")
+                && let Ok(hls_rep) =
+                    thermo_sim::hls_synth::synthesize_th_to_hls(&chacha_th, Some("hls_chacha20_qr"))
+            {
+                thermo_sim::hls_synth::write_hls_artifacts(
+                    &hls_rep,
+                    std::path::Path::new("artifacts/foundry/hls"),
+                )?;
+                println!(
+                    "[+] Exported Verified HLS ChaCha20 QR RTL/TB/Auto-SAT artifacts to artifacts/foundry/hls/"
+                );
+            }
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");

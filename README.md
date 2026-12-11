@@ -1,7 +1,7 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 > **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — **`v2.1.0` Flagship**: Explore the unified **Multi-Node (`5nm FinFET` / `7nm ASAP7` / `130nm SkyWater`) Heterogeneous AI+PQC SoC Tape-Out & `ngspice`-Verified SPICE Parity Lab** (6 synthesized macros, C4 bump grid, 256-node 2D Poisson EMIR IR-drop cross-checked to `< 0.1 mV` against `ngspice -b` in CI, M3/M4 crosstalk, SPICE `.cir`, DEF 5.8 & Binary GDSII v6.0), plus 10 deep interactive labs — all 100% zero-dependency Rust → WebAssembly!
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — **`v2.2.0` Release**: Explore **13 live interactive zero-build ES-module WASM labs** (verified end-to-end in Headless Chromium CI) spanning **Multi-Node (`5nm` / `7nm` / `130nm`) `ngspice`-Verified Heterogeneous SoC Tape-Out**, **4×4 2D Mesh NoC + 2.5D UCIe Chiplets**, **Glitch-Resistant DOM Masking 3-Way TVLA**, and **End-to-End Verified `.th` High-Level Synthesis** — backed by **19 Exhaustive Yosys SAT proofs** and **21 Machine-Checked Lean 4 sections**!
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -28,8 +28,11 @@ thermo_sim/
 │   │                           # & KyberSlash Timing Side-Channel A/B Lab: Leaky Branch-Div vs. CT 5nm Barrett Silicon),
 │   │                           # systolic_array (5nm Weight-Stationary NxN INT8xINT8->INT32 Systolic AI Tensor Core,
 │   │                           # FlashAttention-style Tiled Q*K^T*V Attention, SRAM vs. DRAM A/B Roofline, PDN Droop & 2D Thermal),
-│   │                           # soc_tapeout (v2.1.0 Multi-Node 5nm/7nm/130nm Heterogeneous SoC Tape-Out: 6 macros, C4 bumps,
+│   │                           # soc_tapeout (Multi-Node 5nm/7nm/130nm Heterogeneous SoC Tape-Out: 6 macros, C4 bumps,
 │   │                           # 256-node Poisson EMIR + .TRAN Crosstalk verified <0.1mV against live `ngspice -b` in CI, SPICE .cir, DEF 5.8, Binary GDSII v6.0),
+│   │                           # noc_mesh (v2.2.0 4x4 2D Mesh NoC + 2.5D UCIe 4-Chiplet Interposer: Deadlock-Prone Greedy Adaptive vs. Proven XY Routing),
+│   │                           # dom_masking (v2.2.0 2-Share Glitch-Resistant DOM-indep AND, Masked AES GF(2^4) S-Box, Masked ML-KEM B2A & 3-Way Welch t-Test TVLA),
+│   │                           # hls_synth (v2.2.0 End-to-End Verified High-Level Synthesis: `.th` -> ASAP-Pipelined II=1 5nm Verilog + Auto-SAT Miter + TB),
 │   │                           # speculative_ooo (2-wide OoO speculative core, 2-bit BTB, ROB, 256-slot Flush+Reload
 │   │                           # Spectre-v1 attack + LFENCE barrier & InvisiSpec shadow-buffer defenses),
 │   │                           # compiler (zero-dep high-level `.th` DSL compiler, linear-scan regalloc w/ L1 spill,
@@ -50,14 +53,14 @@ thermo_sim/
 │   │                           # thermo_cluster_soc_rtl (Dual-Core Coherent SoC + Hardware MESI Snooping
 │   │                           # Coherence Controller + Shared L2 SRAM + inductive SAT SWMR miter),
 │   │                           # rtl_cosim (self-checking *_tb.v + Yosys cell/DFF cross-check),
-│   │                           # yosys_sat (16 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR + WDDL HW=8 + Speculative Non-Interference + TMR/Dual-Rail + Glitch-Free ICG + FIPS 203 Kyber NTT/Barrett + 2^48 Systolic Saturating MAC + 2^136 SoC Power-Domain Isolation Arbiter),
-│   │                           # wddl_rtl, spec_barrier_rtl, tmr_fault_rtl, clock_gate_rtl, kyber_ntt_rtl, systolic_mac_rtl & soc_arbiter_rtl (synthesizable 5nm macros + self-checking TBs),
+│   │                           # yosys_sat (19 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR + WDDL HW=8 + Speculative Non-Interference + TMR/Dual-Rail + Glitch-Free ICG + FIPS 203 Kyber NTT/Barrett + 2^48 Systolic Saturating MAC + 2^136 SoC Power-Domain Arbiter + 2D Mesh XY Router + 2^40 DOM t-SNI AND + 2^128 Pipelined HLS ChaCha20 QR),
+│   │                           # wddl_rtl, spec_barrier_rtl, tmr_fault_rtl, clock_gate_rtl, kyber_ntt_rtl, systolic_mac_rtl, soc_arbiter_rtl, noc_router_rtl & dom_gadget_rtl (synthesizable 5nm macros + self-checking TBs),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
-│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`soc`, `audit`, `systolic`, `pqc`, `dfa`, `spectre`, `layout`, `compile`,
+│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`soc`, `noc`, `dom`, `audit`, `systolic`, `pqc`, `dfa`, `spectre`, `layout`, `compile [--hls]`,
 │   │                           # `run`, `cluster`, `sidechannel`, `sim`, `host`, `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
-│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~920 KB `.wasm`, 11 live labs + Binary GDSII v6.0)
-├── web/                        # Zero-install 11-tab v2.0.0 browser WASM playground (`index.html` + `examples.js`)
+│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (13 live interactive labs + Verified HLS + Binary GDSII v6.0)
+├── web/                        # Zero-install, zero-build ES-module 13-tab v2.2.0 WASM playground (`index.html`, `examples.js`, `js/*.js`) + Headless Chromium E2E CI
 ├── examples/                   # 7 `.thermo` workloads + 3 high-level `.th` compiler examples in `examples/lang/`
 │                               # (ChaCha20 QR, ARX Stream Checksum loop, Parallel ARX Energy Schedule)
 ├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)
@@ -139,6 +142,15 @@ cargo run --bin thermo -- dfa --mode compare --glitch-vdd-mv 155
 # Run NIST FIPS 203 ML-KEM-512 (Kyber, q=3329) Constant-Time NTT & KyberSlash Timing Side-Channel A/B Lab
 cargo run --bin thermo -- pqc --mode compare --samples 256
 
+# Run 4x4 2D Mesh NoC + 2.5D UCIe Chiplet Interconnect (Deadlock-Prone Adaptive vs. Proven XY Routing)
+cargo run --bin thermo -- noc --workload transpose --packets 12
+
+# Run 5nm Glitch-Resistant DOM Masking 3-Way Welch t-Test TVLA + Masked AES S-Box & ML-KEM B2A
+cargo run --bin thermo -- dom --traces 4000
+
+# Run End-to-End Verified High-Level Synthesis (.th -> 4-Stage II=1 Pipelined 5nm Verilog + Auto-SAT Miter)
+cargo run --bin thermo -- compile examples/lang/chacha20_quarter_round.th --hls --emit-hls target/hls_out
+
 # Build the 100% zero-dependency WebAssembly playground module (`target/wasm32-unknown-unknown/release/thermo_wasm.wasm`)
 rustup target add wasm32-unknown-unknown
 cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
@@ -190,7 +202,10 @@ All 6 legacy standalone binaries (`thermo_sim`, `run_on_host_cpu`, `thermo_libra
 | --- | --- | --- |
 | Semiconductor physics, Landauer/Boltzmann/oxide/RC/PDN/cooling refusal models (`thermo-physics`) | **Grounded** | 23 physics & component refusal/pass integration tests |
 | Cycle-discrete `ClockCycleEngine` & 8-Core `MultiCoreScheduler` with transient 2×4 CCD + 3D V-Cache RC thermal mesh, thermal-aware thread migration & closed-loop DVFS (`thermo-sim`, `thermo cluster`) | **Grounded** | 38 system/engine tests (incl. concurrent SHA-256 + ChaCha20 bit-exact state transfer across physical core hops, hotspot reduction & DVFS fallback) + 200-program randomized property suite |
-| Zero-dependency WebAssembly engine & 9-tab browser playground (`thermo-wasm`, `web/index.html`, GitHub Pages) | **Grounded (Live in CI & Pages)** | `wasm32-unknown-unknown` clippy (`-D warnings`), 10 native ABI unit tests, Node.js V8 end-to-end execution verification in CI (exact SHA-256, 8-core A/B parity, MESI SoC, 5nm CPA, `.th` compiler, 5nm physical layout/CTS/DRC/LVS, Spectre-v1 3-way lab, 5nm Fault-Injection DFA & FIPS 203 ML-KEM PQC lab), automated GitHub Pages deployment |
+| Zero-dependency WebAssembly engine & modular 13-tab browser playground (`thermo-wasm`, `web/index.html`, `web/js/*.js`, GitHub Pages) | **Grounded (Live in CI & Pages)** | `wasm32-unknown-unknown` clippy (`-D warnings`), native ABI unit tests, Node.js V8 end-to-end execution verification in CI, **Headless Chromium Playwright E2E CI clicking all 13 live tabs + interactive controls (zero console/page/HTTP errors)**, and automated GitHub Pages deployment |
+| 4×4 2D Mesh NoC & 2.5D UCIe Chiplet Interconnect (`noc_mesh`, `noc_router_rtl`, `thermo noc`) | **Grounded, Co-Simulated & Formally Proven** | 16-router 4-chiplet 2.5D UCIe simulator comparing Deadlock-Prone Greedy Adaptive vs. Deadlock-Free XY Routing across `AllReduce`, `SystolicHalo`, and `Transpose` (`100%` delivery, `0` deadlocks, UCIe vs. on-die pJ/bit & thermal hotspots); backed by **Lean 4 Sec 20** (`nocXyRoute_local_iff`, `nocXyNext_reduces_dist`, `nocXy_no_y_to_x_turn`), **17th exhaustive Yosys SAT proof** (`miter_noc_xy_router`), 512-vector `iverilog` co-sim, 5nm ABC 4.20 GHz timing closure, and live 2D Mesh NoC browser tab |
+| Glitch-Resistant Masked Silicon: 2-Share DOM-indep & 3-Way TVLA (`dom_masking`, `dom_gadget_rtl`, `thermo dom`) | **Grounded, Co-Simulated & Formally Proven** | 256/256 bit-exact masked AES $GF(2^4)$ S-Box & ML-KEM B2A (`q=3329`), 3-way Fixed-vs-Random Welch $t$-test TVLA proving Unmasked ($|t| > 20$) & Naive Unregistered Masked Glitch Leak ($|t| > 10$) vs. DOM-Registered 5nm Silicon ($|t| < 4.5$ FIPS 140-3 PASS); backed by **Lean 4 Sec 21** (`domAnd_correct`, `dom_cross_term_first_order_uniform`, `dom_cross_term_mask_bijection`, `mlkem_arith_mask_exact`), **18th exhaustive Yosys $2^{40}$ SAT proof** (`miter_dom_and_gadget`), 512-vector `iverilog` co-sim, 5nm ABC 4.20 GHz timing closure, and live DOM Masking browser tab |
+| End-to-End Verified High-Level Synthesis (`.th` → Pipelined 5nm Verilog + Auto-SAT) (`hls_synth`, `thermo compile --hls`) | **Grounded, Co-Simulated & Formally Proven** | Lowers `.th` programs into ASAP-scheduled `II=1` pipelined IEEE 1364-2001 Verilog + auto-generated Yosys SAT equivalence miter + self-checking TB + ThermoCore CPU vs. Custom 5nm HLS benchmark; checked-in `hls_chacha20_qr.v` verified via `iverilog` co-sim, **19th exhaustive Yosys $2^{128}$ SAT proof** (`miter_hls_chacha20_qr`), 5nm ABC timing closure, and live HLS panel inside the Compiler tab |
 | Grounded Post-Quantum Silicon: NIST FIPS 203 ML-KEM-512 (Kyber) Constant-Time NTT & KyberSlash Lab (`ml_kem_ntt`, `kyber_ntt_rtl`, `thermo pqc`) | **Grounded, Co-Simulated & Formally Proven** | Exact 7-layer Cooley–Tukey NTT + BaseCaseMul + Gentleman–Sande INTT in $R_q = \mathbb{Z}_{3329}[X]/(X^{256}+1)$ (`256/256` bit-exact vs. schoolbook, `18.29×` mul reduction), end-to-end ML-KEM-512 Module-LWE (`k=2`) KeyGen/Enc/Dec (`32/32` bytes exact recovery, `+709` noise safety margin), KyberSlash TVLA A/B (`Leaky Branch-Div` Welch $|t| = 84.8, r = 0.996$ vs. `CT 5nm Barrett` `0.00` variance, $|t| = 0.00$); backed by **Lean 4** (`kyberModAdd_eq_mod`, `kyberModSub_eq_mod`, `kyber_butterfly_sum_conservation`, `kyber_butterfly_diff_conservation`, `kyber_ct_barrett_zero_timing_leak`), **14th exhaustive Yosys SAT proof** (`miter_kyber_butterfly_ct`), 1024-vector `iverilog` co-sim, 6-stage 5nm ABC 4.20 GHz timing closure, and live 9th browser tab |
 | 5nm Active Fault-Injection Lab: $V_{dd}$/Clock-Glitch AES-128 Round-9 DFA & TMR/Dual-Rail Trap (`fault_injection`, `tmr_fault_rtl`, `thermo dfa`) | **Grounded, Co-Simulated & Formally Proven** | Full 10-round FIPS 197 AES-128 + 5nm alpha-power $V_{dd}$-droop setup-slack model (`155 mV` droop → `-28.4 ps` setup violation) + genuine Piret–Quisquater $GF(2^8)$ Round-9 DFA collapsing $2^{32} \to \sim 1000 \to 1$ per column to steal all `16/16` master key bytes on Unprotected (`1.00×` area) vs. `0/16` under TMR Majority Voter (`3.05×` area, 100% single-lane faults masked) and Dual-Rail Fault Trap (`2.04×` area, detects & zeroizes); backed by **Lean 4** (`tmr_masks_lane0_fault`, `tmr_masks_lane1_fault`, `tmr_masks_lane2_fault`, `dual_rail_trap_zeroizes_any_fault`, `dual_rail_fault_free_exact`), **12th exhaustive Yosys $2^{18}$ SAT proof** (`miter_tmr_single_fault_masking`), 1024-vector `iverilog` co-sim, 5nm ABC 4.20 GHz timing closure, and live 8th browser tab |
 | Out-of-Order Speculative Core & Spectre-v1 Flush+Reload Lab (`speculative_ooo`, `spec_barrier_rtl`, `thermo spectre`, `thermo compile --spectre-shield`) | **Grounded, Co-Simulated & Formally Proven** | 2-bit BTB + ROB + 256-slot L1 Flush+Reload extracts `18/18` secret bytes on Unprotected OoO (`0` arch violations) vs. `0/18` under `LFENCE` (`+70.1%` benign overhead) and `InvisiSpec` Shadow Buffer (`+14.0%` overhead); backed by **Lean 4** (`lfence_blocks_transient_cache_fill`, `invisispec_rollback_noninterference`), **11th exhaustive Yosys $2^{18}$ SAT proof** (`miter_speculative_noninterference`), 768-vector `iverilog` co-sim, 5nm ABC 4.20 GHz timing closure, and live 7th browser tab |

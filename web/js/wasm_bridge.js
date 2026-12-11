@@ -1,0 +1,120 @@
+// Zero-dependency raw WebAssembly ABI bridge for all 13 thermo_sim v2.2.0 labs
+import { state, showError } from "./state.js";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8");
+
+export async function loadWasm(onReady) {
+  const pill = document.getElementById("wasmStatus");
+  const t0 = performance.now();
+  try {
+    let instance;
+    if (WebAssembly.instantiateStreaming) {
+      try {
+        const resp = await fetch("./thermo_wasm.wasm");
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching thermo_wasm.wasm`);
+        const cloned = resp.clone();
+        try {
+          ({ instance } = await WebAssembly.instantiateStreaming(resp, {}));
+        } catch (_) {
+          const bytes = await cloned.arrayBuffer();
+          ({ instance } = await WebAssembly.instantiate(bytes, {}));
+        }
+      } catch (e) {
+        throw e;
+      }
+    } else {
+      const resp = await fetch("./thermo_wasm.wasm");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} fetching thermo_wasm.wasm`);
+      const bytes = await resp.arrayBuffer();
+      ({ instance } = await WebAssembly.instantiate(bytes, {}));
+    }
+
+    state.wasm = instance.exports;
+    const ms = (performance.now() - t0).toFixed(0);
+    pill.textContent = `WASM Ready (${ms} ms)`;
+    pill.className = "pill ready";
+    document.getElementById("runBtn").disabled = false;
+    if (onReady) onReady();
+  } catch (err) {
+    pill.textContent = "WASM Load Error";
+    pill.className = "pill err";
+    showError(
+      `Failed to load ./thermo_wasm.wasm: ${err.message}. ` +
+      `Build it with: cargo build -p thermo-wasm --target wasm32-unknown-unknown --release ` +
+      `and serve web/ over HTTP.`
+    );
+  }
+}
+
+export function callWasmJson(fn) {
+  const status = fn();
+  const resPtr = state.wasm.wasm_result_ptr();
+  const resLen = state.wasm.wasm_result_len();
+  const outBytes = new Uint8Array(state.wasm.memory.buffer, resPtr, resLen);
+  const text = decoder.decode(outBytes);
+  return { status, json: JSON.parse(text) };
+}
+
+function withUtf8Buf(str, invoke) {
+  const bytes = encoder.encode(str);
+  const ptr = state.wasm.wasm_alloc(bytes.length);
+  new Uint8Array(state.wasm.memory.buffer, ptr, bytes.length).set(bytes);
+  try {
+    return callWasmJson(() => invoke(ptr, bytes.length));
+  } finally {
+    state.wasm.wasm_free(ptr, bytes.length);
+  }
+}
+
+export const runWasmSingle = (src, ambientK, stressW) =>
+  withUtf8Buf(src, (p, n) => state.wasm.run_thermo_program_json(p, n, ambientK, stressW));
+
+export const runWasmCluster = (payload, ambientK, stressW, enableMigration, abCompare) =>
+  withUtf8Buf(payload, (p, n) =>
+    state.wasm.run_cluster_json(p, n, ambientK, stressW, enableMigration ? 1 : 0, abCompare ? 1 : 0)
+  );
+
+export const runWasmMesiSoc = (payload) =>
+  withUtf8Buf(payload, (p, n) => state.wasm.run_mesi_soc_json(p, n));
+
+export const runWasmSideChannel = (keyHex, numTraces, noiseSigma, targetByte, focusMode) =>
+  withUtf8Buf(keyHex, (p, n) =>
+    state.wasm.run_sidechannel_cpa_json(p, n, numTraces, noiseSigma, targetByte, focusMode)
+  );
+
+export const runWasmCompileTh = (src, enableSchedule) =>
+  withUtf8Buf(src, (p, n) => state.wasm.compile_and_run_th_json(p, n, enableSchedule ? 1 : 0));
+
+export const runWasmHlsCompile = (src) =>
+  withUtf8Buf(src, (p, n) => state.wasm.run_hls_compile_json(p, n));
+
+export const runWasmPhysicalLayout = (designSlug, ambientK, thermalWeight, showThermalAware) =>
+  withUtf8Buf(designSlug, (p, n) =>
+    state.wasm.run_physical_layout_json(p, n, ambientK, thermalWeight, showThermalAware ? 1 : 0)
+  );
+
+export const runWasmSpectreV1 = (secret, trainIters, focusByte, focusMode) =>
+  withUtf8Buf(secret, (p, n) =>
+    state.wasm.run_spectre_v1_json(p, n, trainIters, focusByte, focusMode)
+  );
+
+export const runWasmFaultDfa = (keyHex, droopMv, focusMode) =>
+  withUtf8Buf(keyHex, (p, n) => state.wasm.run_fault_dfa_json(p, n, droopMv, focusMode));
+
+export const runWasmMlKemPqc = (msg, samples) =>
+  withUtf8Buf(msg, (p, n) => state.wasm.run_ml_kem_pqc_json(p, n, samples));
+
+export const runWasmSystolicAi = (workloadCode, arrayDim, matrixDim, sramKb) =>
+  callWasmJson(() => state.wasm.run_systolic_ai_json(workloadCode, arrayDim, matrixDim, sramKb));
+
+export const runWasmSocTapeout = (pdkCode, scenarioCode, bumpPitchUm, groundShield) =>
+  callWasmJson(() =>
+    state.wasm.run_soc_multinode_json(pdkCode, scenarioCode, bumpPitchUm, groundShield ? 1 : 0)
+  );
+
+export const runWasmNocMesh = (workloadCode, packetsPerTile) =>
+  callWasmJson(() => state.wasm.run_noc_mesh_json(workloadCode, packetsPerTile));
+
+export const runWasmDomMasking = (numTraces) =>
+  callWasmJson(() => state.wasm.run_dom_masking_json(numTraces));

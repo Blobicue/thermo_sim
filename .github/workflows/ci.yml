@@ -139,7 +139,19 @@ jobs:
               const socGdsHdr = Array.from(socGdsBin.slice(0, 6)).map(x => x.toString(16).padStart(2, "0")).join("");
               const st13 = w.run_soc_multinode_json(2, 0, 30.0, 1);
               const r13 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B");
+              // 12. v2.2.0 4x4 2D Mesh NoC + 2.5D UCIe Chiplet Interconnect (Adaptive Deadlock vs Proven XY)
+              const st14 = w.run_noc_mesh_json(2, 12);
+              const r14 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              // 13. v2.2.0 Glitch-Resistant DOM Masking 3-Way TVLA + Masked S-Box & ML-KEM B2A
+              const st15 = w.run_dom_masking_json(4000);
+              const r15 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              // 14. v2.2.0 Verified High-Level Synthesis (.th -> 4-stage II=1 Verilog + Auto-SAT Miter)
+              const p16 = w.wasm_alloc(thCha.length);
+              new Uint8Array(w.memory.buffer, p16, thCha.length).set(thCha);
+              const st16 = w.run_hls_compile_json(p16, thCha.length);
+              w.wasm_free(p16, thCha.length);
+              const r16 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages);
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -173,6 +185,15 @@ jobs:
               if (st12 !== 0 || !r12.ok || !r12.signoff_all_pass || !r12.spice_netlist.includes("V_PKG_VDD") || !r12.def_text.includes("VERSION 5.8") || socGdsHdr !== "000600020258" || st13 !== 0 || r13.pdk !== "130nm" || r13.node_comparison.length !== 3) {
                 throw new Error("WASM v2.1.0 Multi-Node SoC Tape-Out check failed");
               }
+              if (st14 !== 0 || !r14.ok || r14.xy.deadlock || r14.xy.delivered !== r14.xy.injected || r14.xy.ucie_hops === 0) {
+                throw new Error("WASM v2.2.0 2D Mesh NoC check failed");
+              }
+              if (st15 !== 0 || !r15.ok || r15.aes_sbox_exact !== 256 || r15.mlkem_b2a_exact !== 256 || r15.unmasked.max_abs_t < 20 || r15.naive_glitch.max_abs_t < 10 || r15.dom_registered.max_abs_t >= 4.5) {
+                throw new Error("WASM v2.2.0 DOM Masking TVLA check failed");
+              }
+              if (st16 !== 0 || !r16.ok || r16.pipeline_stages !== 4 || r16.ii !== 1 || !r16.hls_verilog.includes("module ") || !r16.sat_miter_verilog.includes("miter_fail")) {
+                throw new Error("WASM v2.2.0 Verified HLS check failed");
+              }
             });
           '
       - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
@@ -200,6 +221,10 @@ jobs:
           cargo run --bin thermo -- systolic --workload attention
           cargo run --bin thermo -- soc --pdk compare --scenario burst
           cargo run --bin thermo -- soc --pdk 7nm --scenario crypto-island
+          cargo run --bin thermo -- noc --workload allreduce
+          cargo run --bin thermo -- noc --workload transpose --packets 12
+          cargo run --bin thermo -- dom --traces 4000
+          cargo run --bin thermo -- compile examples/lang/chacha20_quarter_round.th --hls
           cargo run --bin thermo -- audit
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
@@ -248,7 +273,7 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/systolic_mac_pe.v artifacts/foundry/soc_power_arbiter.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/clock_gate_icg.v artifacts/foundry/kyber_ntt_butterfly.v artifacts/foundry/systolic_mac_pe.v artifacts/foundry/soc_power_arbiter.v artifacts/foundry/noc_xy_router.v artifacts/foundry/dom_and_gadget.v artifacts/foundry/hls/hls_chacha20_qr.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
@@ -273,6 +298,12 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_systolic_mac_pe artifacts/foundry/sat/thermo_systolic_mac_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_soc_arbiter_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_soc_power_arbiter artifacts/foundry/sat/thermo_soc_arbiter_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_noc_router_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_noc_xy_router artifacts/foundry/sat/thermo_noc_router_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_dom_gadget_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_dom_and_gadget artifacts/foundry/sat/thermo_dom_gadget_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/hls/hls_chacha20_qr.v artifacts/foundry/hls/miter_hls_chacha20_qr.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_hls_chacha20_qr artifacts/foundry/hls/hls_chacha20_qr.v artifacts/foundry/hls/miter_hls_chacha20_qr.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -377,6 +408,39 @@ jobs:
           echo "$arb_out" | grep -q "SOC_ARBITER_COSIM_PASS:"
           if echo "$arb_out" | grep -q "SOC_ARBITER_COSIM_FAIL"; then
             echo "FAIL: 5nm SoC Power Arbiter co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating 5nm 2D Mesh XY Deadlock-Free Router across 512 vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/noc_xy_router.vvp \
+            artifacts/foundry/noc_xy_router.v \
+            artifacts/foundry/tb/noc_xy_router_tb.v
+          noc_out="$(vvp /tmp/thermo_cosim/noc_xy_router.vvp)"
+          echo "$noc_out"
+          echo "$noc_out" | grep -q "NOC_ROUTER_COSIM_PASS:"
+          if echo "$noc_out" | grep -q "NOC_ROUTER_COSIM_FAIL"; then
+            echo "FAIL: 5nm NoC XY Router co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating 5nm Glitch-Resistant DOM-indep AND Gadget across 512 vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/dom_and_gadget.vvp \
+            artifacts/foundry/dom_and_gadget.v \
+            artifacts/foundry/tb/dom_and_gadget_tb.v
+          dom_out="$(vvp /tmp/thermo_cosim/dom_and_gadget.vvp)"
+          echo "$dom_out"
+          echo "$dom_out" | grep -q "DOM_GADGET_COSIM_PASS:"
+          if echo "$dom_out" | grep -q "DOM_GADGET_COSIM_FAIL"; then
+            echo "FAIL: 5nm DOM AND Gadget co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating Verified HLS 4-Stage Pipelined ChaCha20 QR Accelerator..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/hls_chacha20_qr.vvp \
+            artifacts/foundry/hls/hls_chacha20_qr.v \
+            artifacts/foundry/hls/hls_chacha20_qr_tb.v
+          hls_out="$(vvp /tmp/thermo_cosim/hls_chacha20_qr.vvp)"
+          echo "$hls_out"
+          echo "$hls_out" | grep -q "HLS_COSIM_PASS:"
+          if echo "$hls_out" | grep -q "HLS_COSIM_FAIL"; then
+            echo "FAIL: Verified HLS ChaCha20 QR co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -535,6 +599,34 @@ jobs:
             sat -prove miter_fail 0 -verify
           "
           echo "  [PASS] Proven one-hot mutual exclusion, power-gate suppression, strict zero isolation & liveness across ALL 2^136 states!"
+          echo "=== 17th Exhaustive Yosys SAT Proof: 5nm 2D Mesh NoC Deadlock-Free XY Router (Turn Acyclicity & Zero Drop) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/sat/thermo_noc_router_sat.v;
+            prep -top miter_noc_xy_router;
+            flatten;
+            opt;
+            sat -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven one-hot port exclusivity, zero flit drop, exact local eject & strict XY turn prohibition across ALL input states!"
+          echo "=== 18th Exhaustive Yosys SAT Proof: 5nm Glitch-Resistant DOM-indep AND Gadget (2^40 states, t-SNI Uniformity) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/sat/thermo_dom_gadget_sat.v;
+            prep -top miter_dom_and_gadget;
+            flatten;
+            opt;
+            sat -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven DOM functional exactness, fresh-mask invariance & 1st-order cross-domain probing bijection across ALL 2^40 states!"
+          echo "=== 19th Exhaustive Yosys SAT Proof: Auto-Synthesized 4-Stage Pipelined HLS ChaCha20 QR (2^128 inputs) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/hls/hls_chacha20_qr.v artifacts/foundry/hls/miter_hls_chacha20_qr.v;
+            prep -top miter_hls_chacha20_qr;
+            flatten;
+            async2sync;
+            opt;
+            sat -seq 7 -set-init-zero -set-at 1 rst_n 0 -set-at 2 rst_n 1 -set-at 3 rst_n 1 -set-at 4 rst_n 1 -set-at 5 rst_n 1 -set-at 6 rst_n 1 -set-at 7 rst_n 1 -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven 4-stage II=1 pipelined HLS ChaCha20 QR === combinational .th semantics across ALL 2^128 inputs!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -712,6 +804,39 @@ jobs:
           " > /tmp/yosys_arbiter.log 2>&1 || { tail -n 60 /tmp/yosys_arbiter.log; exit 1; }
           check_timing "soc_power_arbiter(4-Domain-Iso)" /tmp/yosys_arbiter.log /tmp/yosys_arbiter_stat.txt 238.1
 
+          echo "=== 5nm Static Timing Closure: 5nm 2D Mesh NoC XY Router (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/noc_xy_router.v;
+            synth -top noc_xy_router;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_noc_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_noc.log 2>&1 || { tail -n 60 /tmp/yosys_noc.log; exit 1; }
+          check_timing "noc_xy_router(4x4-XY-UCIe)" /tmp/yosys_noc.log /tmp/yosys_noc_stat.txt 238.1
+
+          echo "=== 5nm Static Timing Closure: 5nm Glitch-Resistant DOM-indep AND Gadget (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/dom_and_gadget.v;
+            synth -top dom_and_gadget;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_dom_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_dom.log 2>&1 || { tail -n 60 /tmp/yosys_dom.log; exit 1; }
+          check_timing "dom_and_gadget(2-Share-tSNI)" /tmp/yosys_dom.log /tmp/yosys_dom_stat.txt 238.1
+
+          echo "=== 5nm Static Timing Closure: Verified HLS 4-Stage ChaCha20 QR Accelerator (2.00 GHz / 500.0 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/hls/hls_chacha20_qr.v;
+            synth -top hls_chacha20_qr;
+            dfflibmap -liberty $LIB;
+            abc -D 500 -liberty $LIB -script /tmp/abc_500.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_hls_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_hls.log 2>&1 || { tail -n 60 /tmp/yosys_hls.log; exit 1; }
+          check_timing "hls_chacha20_qr(4-Stage-II1)" /tmp/yosys_hls.log /tmp/yosys_hls_stat.txt 500.0
+
           echo "=== Real Yosys 5nm Gate Netlists -> 2D Placement, M1-M4 Routing & Binary GDSII v6.0 Tapeout ==="
           cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg --export-gds /tmp/wddl_5nm.gds
           cargo run --bin thermo -- layout --netlist /tmp/mesi_5nm_synth.v --compare --export-def /tmp/mesi_5nm.def --export-svg /tmp/mesi_5nm.svg --export-gds /tmp/mesi_5nm.gds
@@ -745,3 +870,100 @@ jobs:
           cargo test -p thermo-sim test_live_ngspice_parity_when_installed_or_required -- --nocapture
           cargo run --bin thermo -- soc --pdk compare --scenario burst --verify-spice
           cargo run --bin thermo -- soc --pdk 5nm --scenario crypto-island --verify-spice
+
+  web-e2e:
+    name: Headless Chromium E2E (All 13 WASM Tabs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain (wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build thermo_wasm.wasm & stage ES-module web bundle
+        run: |
+          set -e
+          cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
+          mkdir -p /tmp/thermo_site
+          cp web/index.html web/examples.js /tmp/thermo_site/
+          cp -r web/js /tmp/thermo_site/js
+          cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm /tmp/thermo_site/thermo_wasm.wasm
+      - name: Run Headless Chromium Playwright E2E across all 13 live interactive WASM tabs
+        run: |
+          set -e
+          mkdir -p /tmp/thermo_e2e
+          (cd /tmp/thermo_e2e && npm init -y >/dev/null && npm install --no-save playwright >/dev/null && npx playwright install chromium)
+          python3 -m http.server 8765 --bind 127.0.0.1 -d /tmp/thermo_site >/tmp/http_e2e.log 2>&1 &
+          HTTP_PID=$!
+          trap "kill $HTTP_PID 2>/dev/null || true" EXIT
+          sleep 1
+          NODE_PATH=/tmp/thermo_e2e/node_modules node -e '
+            const { chromium } = require("playwright");
+            (async () => {
+              const browser = await chromium.launch();
+              const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+              const errors = [];
+              page.on("pageerror", (e) => errors.push("PAGEERROR: " + e.message));
+              page.on("console", (msg) => {
+                if (msg.type() === "error") errors.push("CONSOLE_ERROR: " + msg.text());
+              });
+              page.on("response", (res) => {
+                if (res.status() >= 400) errors.push("HTTP_" + res.status() + ": " + res.url());
+              });
+
+              await page.goto("http://127.0.0.1:8765/index.html", { waitUntil: "networkidle" });
+              await page.waitForFunction(() => {
+                const el = document.getElementById("wasmStatus");
+                return el && el.classList.contains("ready");
+              }, { timeout: 20000 });
+
+              const tabs = [
+                ["#modeSocBtn", "#socKpiGrid"],
+                ["#modeNocBtn", "#nocKpiGrid"],
+                ["#modeDomBtn", "#domKpiGrid"],
+                ["#modeClusterBtn", "#kpiGrid"],
+                ["#modeMesiBtn", "#mesiKpiGrid"],
+                ["#modeScaBtn", "#scaKpiGrid"],
+                ["#modeDfaBtn", "#dfaKpiGrid"],
+                ["#modePqcBtn", "#pqcKpiGrid"],
+                ["#modeSystolicBtn", "#systolicKpiGrid"],
+                ["#modeSpectreBtn", "#spectreKpiGrid"],
+                ["#modeCompileBtn", "#hlsKpiGrid"],
+                ["#modeLayoutBtn", "#layoutKpiGrid"],
+                ["#modeSingleBtn", "#kpiGrid"]
+              ];
+
+              for (const [btnSel, verifySel] of tabs) {
+                await page.click(btnSel);
+                await page.waitForFunction((s) => {
+                  const el = document.querySelector(s);
+                  return el && el.innerText.trim().length > 10;
+                }, verifySel, { timeout: 15000 });
+                const bannerText = await page.locator("#errorBanner").innerText();
+                if (bannerText.trim().length > 0) {
+                  errors.push("ERROR_BANNER on " + btnSel + ": " + bannerText);
+                }
+                const perf = await page.locator("#perfMeta").innerText();
+                console.log("  [E2E PASS]", btnSel, "->", perf);
+              }
+
+              // Exercise interactive PDK switch (5nm -> 130nm) on SoC tab
+              await page.click("#modeSocBtn");
+              await page.selectOption("#socPdkSelect", "2");
+              await page.waitForFunction(() => document.getElementById("perfMeta").innerText.includes("130nm"), { timeout: 10000 });
+              console.log("  [E2E PASS] PDK switch 5nm -> 130nm verified live");
+
+              // Exercise interactive NoC workload switch -> Matrix Transpose
+              await page.click("#modeNocBtn");
+              await page.selectOption("#nocWorkloadSelect", "2");
+              await page.waitForFunction(() => document.getElementById("nocKpiGrid").innerText.includes("0 Deadlocks"), { timeout: 10000 });
+              console.log("  [E2E PASS] NoC Matrix Transpose deadlock vs XY verified live");
+
+              await browser.close();
+              if (errors.length > 0) {
+                console.error("E2E FAILURES:\n" + errors.join("\n"));
+                process.exit(1);
+              }
+              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 13 WASM tabs + interactive controls verified with 0 console/page/HTTP errors!");
+            })();
+          '

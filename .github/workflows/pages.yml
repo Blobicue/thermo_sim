@@ -33,6 +33,7 @@ jobs:
           mkdir -p _site/dag
           cp web/index.html _site/index.html
           cp web/examples.js _site/examples.js
+          cp -r web/js _site/js
           cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm _site/thermo_wasm.wasm
           cp artifacts/dag/trace_viewer.html _site/trace_viewer.html
           cp artifacts/dag/trace_viewer.html _site/dag/trace_viewer.html
