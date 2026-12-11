@@ -3,8 +3,8 @@
 // Formspree/Web3Forms/Loops webhook, or public pricing in seconds with zero rebuilds.
 
 export const FUNNEL_CONFIG = {
-  // Replace with your business email (used for mailto: fallback & NDA brief footer)
-  contactEmail: "security-audits@thermosim.dev",
+  // Primary contact email (used for mailto: fallback & NDA scoping brief)
+  contactEmail: "owencruise1@gmail.com",
   // Optional: paste your live Cal.com or Calendly URL (e.g., "https://cal.com/yourhandle/20min-rtl-diagnostic")
   bookingUrl: "",
   // Optional: paste your live Formspree / Web3Forms / Loops endpoint URL for one-click server submission
