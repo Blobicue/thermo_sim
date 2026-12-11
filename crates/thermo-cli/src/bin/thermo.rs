@@ -56,6 +56,9 @@ fn print_help() {
     println!(
         "  spectre    Run Out-of-Order Spectre-v1 Flush+Reload attack & LFENCE/InvisiSpec defense lab"
     );
+    println!(
+        "  dfa        Run 5nm Vdd-glitch AES-128 Round-9 DFA attack & TMR/Dual-Rail fault defense lab"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -106,6 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "vcd-power" => thermo_cli::commands::vcd_power::run(&forwarded),
         "sidechannel" => thermo_cli::commands::sidechannel::run(&forwarded),
         "spectre" => thermo_cli::commands::spectre::run(&forwarded),
+        "dfa" => thermo_cli::commands::dfa::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())
