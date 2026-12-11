@@ -40,6 +40,8 @@ pub enum PdkNode {
     Asap7nm,
     /// Mature open-source 130nm planar CMOS (`1.80 V`, SkyWater sky130).
     Sky130nm,
+    /// Native 3-rail multi-chirality GAA CNTFET (`(19,0)/(13,0)/(7,0)`) + ZVS LC (`1.20 V / ±0.60 V`).
+    CntfetZvs3Rail,
 }
 
 /// Physical foundry parameters for a PDK technology node.
@@ -74,6 +76,7 @@ impl PdkNode {
         match code {
             1 => Self::Asap7nm,
             2 => Self::Sky130nm,
+            3 => Self::CntfetZvs3Rail,
             _ => Self::Finfet5nm,
         }
     }
@@ -82,12 +85,22 @@ impl PdkNode {
         match s.trim().to_ascii_lowercase().as_str() {
             "7nm" | "asap7" | "asap7nm" => Self::Asap7nm,
             "130nm" | "sky130" | "skywater" | "sky130nm" => Self::Sky130nm,
+            "cntfet" | "cntfet-zvs" | "cntfet_zvs" | "3rail" | "zvs" => Self::CntfetZvs3Rail,
             _ => Self::Finfet5nm,
         }
     }
 
     pub fn all() -> [Self; 3] {
         [Self::Finfet5nm, Self::Asap7nm, Self::Sky130nm]
+    }
+
+    pub fn all_including_cntfet() -> [Self; 4] {
+        [
+            Self::Finfet5nm,
+            Self::Asap7nm,
+            Self::Sky130nm,
+            Self::CntfetZvs3Rail,
+        ]
     }
 
     pub fn spec(&self) -> PdkSpec {
@@ -151,6 +164,26 @@ impl PdkNode {
                 emir_limit_mv: 108.0,
                 xtalk_limit_mv: 270.0,
                 temp_limit_c: 105.0,
+            },
+            Self::CntfetZvs3Rail => PdkSpec {
+                slug: "cntfet",
+                label: "3-Rail GAA CNTFET + ZVS LC (1.20 V)",
+                vdd_nominal_v: 1.200,
+                linear_scale: 0.92,
+                area_scale: 0.85,
+                fmax_scale: 1.18,
+                power_scale: 0.34,
+                r_sheet_ohm: 0.068,
+                r_bump_ohm: 0.019,
+                r_ring_tie_ohm: 0.095,
+                r_wire_ohm_per_um: 6.4,
+                cc_shield_ff_um: 0.036,
+                cc_unshield_ff_um: 0.115,
+                cg_shield_ff_um: 0.350,
+                cg_unshield_ff_um: 0.175,
+                emir_limit_mv: 55.0,
+                xtalk_limit_mv: 90.0,
+                temp_limit_c: 95.0,
             },
         }
     }
@@ -547,20 +580,38 @@ pub fn build_v2_verification_matrix() -> Vec<VerificationMatrixRow> {
         },
         VerificationMatrixRow {
             id: "SAT-24".into(),
-            domain: "FIPS 202 DOM-Keccak".into(),
-            artifact: "keccak_dom_chi.v (40b DOM)".into(),
-            sat_proof: "2^120 DOM Chi + 5-Bit Bijection".into(),
-            lean_theorem: "Sec 25: keccakChi5_bijective".into(),
-            fmax_5nm: ">= 4.20 GHz".into(),
+            domain: "1.58b Ternary ZVS MAC".into(),
+            artifact: "bitnet_ternary_zvs_mac.v (AD_BAL)".into(),
+            sat_proof: "2^43 Sat MAC + Const-10 Rail Weight".into(),
+            lean_theorem: "Sec 25: adBalFull_const + Sparse Leak".into(),
+            fmax_5nm: "3.68 GHz / ZVS".into(),
+            status: "VERIFIED",
+        },
+        VerificationMatrixRow {
+            id: "CNTFET-SPICE".into(),
+            domain: "3-Rail ZVS Analog TVLA".into(),
+            artifact: "ternary_zvs_3tier.cir (Q=50 LC)".into(),
+            sat_proof: "Live ngspice -b (<1% AD_BAL Delta)".into(),
+            lean_theorem: "Sec 25: ternaryMacSat_sign_sym".into(),
+            fmax_5nm: "17.5x-30.4x Win".into(),
             status: "VERIFIED",
         },
         VerificationMatrixRow {
             id: "SAT-25".into(),
+            domain: "FIPS 202 DOM-Keccak".into(),
+            artifact: "keccak_dom_chi.v (762 cells)".into(),
+            sat_proof: "2^120 DOM Chi + 5-Bit Bijection".into(),
+            lean_theorem: "Sec 26: keccakChi5_bijective".into(),
+            fmax_5nm: "60.35 GHz".into(),
+            status: "VERIFIED",
+        },
+        VerificationMatrixRow {
+            id: "SAT-26".into(),
             domain: "FIPS 204 ML-DSA NTT".into(),
-            artifact: "mldsa_ntt_butterfly.v (q=8380417)".into(),
+            artifact: "mldsa_ntt_butterfly.v (5,016 cells)".into(),
             sat_proof: "2^71 Solinas + Butterfly Conserv".into(),
-            lean_theorem: "Sec 25: mldsaButterfly_conserv".into(),
-            fmax_5nm: ">= 2.00 GHz".into(),
+            lean_theorem: "Sec 26: mldsaButterfly_conserv".into(),
+            fmax_5nm: "2.15 GHz".into(),
             status: "VERIFIED",
         },
         VerificationMatrixRow {

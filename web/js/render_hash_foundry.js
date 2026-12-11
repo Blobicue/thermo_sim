@@ -85,7 +85,7 @@ export function renderHashFoundryResults(r) {
   const badge = document.getElementById("hashFoundryBadge");
   if (badge) {
     badge.textContent = r.sac_pass && r.dom_keccak_bit_exact && r.mldsa.bit_exact
-      ? "FIPS 202 + 204 + SAC AVALANCHE: PASS (SAT-24/25 + LEAN 4 SEC 25)"
+      ? "FIPS 202 + 204 + SAC AVALANCHE: PASS (SAT-25/26 + LEAN 4 SEC 26)"
       : "AVALANCHE WEAK (INCREASE ROUNDS OR TUNE ROTATIONS)";
     badge.className = r.sac_pass ? "pill ready" : "pill err";
   }

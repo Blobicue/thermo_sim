@@ -1,4 +1,4 @@
-# External CI Starter Kit for `uses: Blobicue/thermo_sim@v3.2.0`
+# External CI Starter Kit for `uses: Blobicue/thermo_sim@v3.3.0`
 
 Drop these 3 files into any Verilog / FPGA / ASIC repository to run automated **1st & 2nd-order gate-level glitch VCD TVLA**, **Fault Injection verification**, and **GitHub Code Scanning SARIF v2.1.0 + HTML Compliance Certificates** on every pull request.
 

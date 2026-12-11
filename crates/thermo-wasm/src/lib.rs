@@ -49,6 +49,9 @@ use thermo_sim::soc_tapeout::{PdkNode, SocScenario, SocTapeoutConfig, run_soc_ta
 use thermo_sim::speculative_ooo::{SpectreConfig, SpectreModeReport, run_spectre_v1_three_way};
 use thermo_sim::spice_char::{run_spice_cell_characterization, spice_char_report_to_json};
 use thermo_sim::systolic_array::{SystolicConfig, SystolicWorkload, run_systolic_simulation};
+use thermo_sim::ternary_zvs::{
+    TernaryZvsConfig, run_ternary_zvs_simulation, ternary_zvs_report_to_json,
+};
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
 use thermo_sim::vcd_tvla::{
     VcdTvlaConfig, analyze_vcd_tvla, synthesize_delay_glitch_vcd_sample, vcd_tvla_report_to_json,
@@ -1293,6 +1296,29 @@ pub extern "C" fn run_llm_inference_json(
     0
 }
 
+/// Run the v3.2.0 1.58-Bit Balanced-Ternary CNTFET/ZVS Accelerator & 3-Way Security-vs-Energy TVLA Lab.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_ternary_zvs_json(
+    sparsity_pct: f64,
+    lc_q_factor: f64,
+    batch_reuse: usize,
+    vmid_drift_mv: f64,
+    tvla_traces: usize,
+    seed: u32,
+) -> i32 {
+    let cfg = TernaryZvsConfig {
+        sparsity_pct,
+        lc_q_factor,
+        batch_reuse,
+        vmid_drift_mv,
+        tvla_traces,
+        seed: if seed == 0 { 0xB17E_7391 } else { seed as u64 },
+    };
+    let rep = run_ternary_zvs_simulation(&cfg);
+    store_result(ternary_zvs_report_to_json(&rep));
+    0
+}
+
 /// Run the v3.0.0 Silicon Shuttle, 36-Point CMOS Transistor SPICE Characterization & Gate-Level Glitch VCD TVLA Lab.
 #[unsafe(no_mangle)]
 pub extern "C" fn run_shuttle_spice_json(glitch_cycles: usize) -> i32 {
@@ -2418,6 +2444,20 @@ mod tests {
         };
         assert!(j_d1.contains("\"overall_pass\":false"));
         assert!(j_d1.contains("THERMO-TVLA-2"));
+    }
+
+    #[test]
+    fn test_wasm_ternary_zvs_abi() {
+        assert_eq!(run_ternary_zvs_json(38.0, 50.0, 16, 0.0, 2000, 0), 0);
+        let j = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j.contains("\"mode\":\"ternary_zvs\""));
+        assert!(j.contains("\"mac_exact_pass\":true"));
+        assert!(j.contains("\"adbal_const_weight_verified\":true"));
+        assert!(j.contains("\"fips_tvla_pass\":true"));
+        assert!(j.contains("\"fips_tvla_pass\":false"));
     }
 
     #[test]

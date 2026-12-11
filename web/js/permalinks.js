@@ -6,6 +6,7 @@ const MODE_TO_SLUG = {
   sec_audit: "sec_audit",
   hash_foundry: "hash_foundry",
   shuttle: "shuttle",
+  ternary_zvs: "ternary",
   llm_inference: "llm",
   noc: "noc",
   dom: "dom",
@@ -25,14 +26,14 @@ const SLUG_TO_MODE = Object.fromEntries(
   Object.entries(MODE_TO_SLUG).map(([m, s]) => [s, m])
 );
 
-const PDK_CODE_TO_SLUG = { "0": "5nm", "1": "7nm", "2": "130nm" };
-const PDK_SLUG_TO_CODE = { "5nm": "0", "7nm": "1", "130nm": "2" };
+const PDK_CODE_TO_SLUG = { "0": "5nm", "1": "7nm", "2": "130nm", "3": "cntfet" };
+const PDK_SLUG_TO_CODE = { "5nm": "0", "7nm": "1", "130nm": "2", cntfet: "3" };
 
-const LLM_MODEL_TO_SLUG = { "0": "llama8b", "1": "mixtral", "2": "llama70b" };
-const LLM_SLUG_TO_MODEL = { llama8b: "0", mixtral: "1", llama70b: "2" };
+const LLM_MODEL_TO_SLUG = { "0": "llama8b", "1": "mixtral", "2": "llama70b", "3": "bitnet2b" };
+const LLM_SLUG_TO_MODEL = { llama8b: "0", mixtral: "1", llama70b: "2", bitnet2b: "3" };
 
-const LLM_PREC_TO_SLUG = { "0": "w4a8", "1": "w8a8", "2": "fp16" };
-const LLM_SLUG_TO_PREC = { w4a8: "0", w8a8: "1", fp16: "2" };
+const LLM_PREC_TO_SLUG = { "0": "w4a8", "1": "w8a8", "2": "fp16", "3": "bitnet158" };
+const LLM_SLUG_TO_PREC = { w4a8: "0", w8a8: "1", fp16: "2", bitnet158: "3" };
 
 const LLM_PAR_TO_SLUG = { "0": "tp", "1": "moe" };
 const LLM_SLUG_TO_PAR = { tp: "0", moe: "1" };
@@ -87,6 +88,12 @@ export function buildHashFromUi() {
     p.set("algo", document.getElementById("hashAlgoSelect").value);
     p.set("rounds", document.getElementById("hashRoundsSlider").value);
     p.set("r0", document.getElementById("hashRot0Slider").value);
+  } else if (m === "ternary_zvs") {
+    p.set("sparsity", document.getElementById("ternarySparsitySlider").value);
+    p.set("q", document.getElementById("ternaryQSlider").value);
+    p.set("batch", document.getElementById("ternaryBatchSlider").value);
+    p.set("vmid", document.getElementById("ternaryVmidSlider").value);
+    p.set("traces", document.getElementById("ternaryTracesSlider").value);
   }
   return "#" + p.toString();
 }
@@ -223,6 +230,32 @@ export function parseAndApplyHash(hashStr) {
       const r0 = Math.max(1, Math.min(62, Number(p.get("r0")) || 13));
       document.getElementById("hashRot0Slider").value = String(r0);
       document.getElementById("hashRot0Val").textContent = `rot=${r0}`;
+    }
+  } else if (mode === "ternary_zvs") {
+    if (p.has("sparsity")) {
+      const sp = Math.max(0, Math.min(70, Number(p.get("sparsity")) || 38));
+      document.getElementById("ternarySparsitySlider").value = String(sp);
+      document.getElementById("ternarySparsityVal").textContent = `${sp}%`;
+    }
+    if (p.has("q")) {
+      const q = Math.max(5, Math.min(100, Number(p.get("q")) || 50));
+      document.getElementById("ternaryQSlider").value = String(q);
+      document.getElementById("ternaryQVal").textContent = `Q=${q}`;
+    }
+    if (p.has("batch")) {
+      const b = Math.max(1, Math.min(16, Number(p.get("batch")) || 16));
+      document.getElementById("ternaryBatchSlider").value = String(b);
+      document.getElementById("ternaryBatchVal").textContent = `B=${b}`;
+    }
+    if (p.has("vmid")) {
+      const v = Math.max(0, Math.min(150, Number(p.get("vmid")) || 0));
+      document.getElementById("ternaryVmidSlider").value = String(v);
+      document.getElementById("ternaryVmidVal").textContent = `${v} mV`;
+    }
+    if (p.has("traces")) {
+      const tr = Math.max(500, Math.min(5000, Number(p.get("traces")) || 2000));
+      document.getElementById("ternaryTracesSlider").value = String(tr);
+      document.getElementById("ternaryTracesVal").textContent = `${tr} cyc`;
     }
   }
 

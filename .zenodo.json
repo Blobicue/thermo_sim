@@ -1,6 +1,6 @@
 {
   "title": "thermo_sim: Physics-Grounded Hardware Simulator, Multi-Chiplet LLM Engine & Formal Verification Workspace",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "upload_type": "software",
   "license": "MIT",
   "creators": [
@@ -17,6 +17,9 @@
     "WebAssembly",
     "side-channel security",
     "TVLA",
-    "chiplet LLM"
+    "chiplet LLM",
+    "BitNet 1.58-bit",
+    "CNTFET",
+    "adiabatic ZVS"
   ]
 }

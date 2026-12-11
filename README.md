@@ -1,21 +1,22 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 [![CI](https://github.com/Blobicue/thermo_sim/actions/workflows/ci.yml/badge.svg)](https://github.com/Blobicue/thermo_sim/actions/workflows/ci.yml)
-[![Live WASM Playground](https://img.shields.io/badge/Playground-17%20Live%20WASM%20Tabs-22d3ee?logo=webassembly&logoColor=white)](https://blobicue.github.io/thermo_sim/)
+[![Live WASM Playground](https://img.shields.io/badge/Playground-18%20Live%20WASM%20Tabs-22d3ee?logo=webassembly&logoColor=white)](https://blobicue.github.io/thermo_sim/)
 [![Release](https://img.shields.io/github/v/release/Blobicue/thermo_sim?color=34d399)](https://github.com/Blobicue/thermo_sim/releases)
 [![Zero External Deps](https://img.shields.io/badge/crates.io%20deps-0-a78bfa)](Cargo.toml)
-[![Lean 4](https://img.shields.io/badge/Lean%204-25%20Sections%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
-[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-25%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
+[![Lean 4](https://img.shields.io/badge/Lean%204-26%20Sections%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
+[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-26%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Live Zero-Install Browser Playground (`v3.2.0` Zero-Dep Rust → WebAssembly, 17 Interactive Labs):**
+> **Live Zero-Install Browser Playground (`v3.3.0` Zero-Dep Rust → WebAssembly, 18 Interactive Labs):**
 > **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Every lab supports bi-directional shareable URL deep links (`#tab=...`) and is verified end-to-end in Headless Chromium CI.
 
 ### 1-Click Live Experiments (No Install Required)
 
 | 30-Second Experiment | What You'll See Live in Browser | Launch |
 | --- | --- | --- |
-| **DOM-Keccak & Hash Foundry** | Bit-exact FIPS 202 DOM-SHA3-256 (`SAT-24`), FIPS 204 ML-DSA `q=8380417` NTT (`SAT-25`), ASCON-p & custom ARX+Chi SAC avalanche heatmap + live Verilog RTL | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=hash_foundry&algo=3&rounds=8&r0=17) |
+| **DOM-Keccak & Hash Foundry** | Bit-exact FIPS 202 DOM-SHA3-256 (`SAT-25`), FIPS 204 ML-DSA `q=8380417` NTT (`SAT-26`), ASCON-p & custom ARX+Chi SAC avalanche heatmap + live Verilog RTL | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=hash_foundry&algo=3&rounds=8&r0=17) |
+| **1.58b CNTFET ZVS & TVLA** | BitNet-b1.58 Ternary CNTFET/ZVS (`SAT-24` + `CNTFET-SPICE`): Sparse-Gated wins `30.4×` energy vs INT8 yet FAILS TVLA (`\|t\| ≈ 28`), while `AD_BAL-Full` PASSES FIPS 140-3 (`\|t\| < 4.5`) at `~17.5×` savings | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=ternary&sparsity=38&q=50&batch=16&vmid=0&traces=2000) |
 | **2nd-Order TVLA & FI SDK** | 2-share DOM (`d=1`) passes 1st-order (`\|t1\| < 4.5`) yet leaks in 2nd-order bivariate (`\|t2\| > 15`); switch to 3-share `d=2` + TMR (`SAT-23`, `0% SDC`) & export SARIF/HTML | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=sec_audit&tier=1&order=2&cycles=800) |
 | **Tape-Out Shuttle & SPICE** | Official 4-mode TinyTapeout Sky130/IHP ASIC (`tt_um_thermo_sec_ai.v`, SAT-22), 36-pt MOSFET SPICE curves & gate-level VCD Glitch TVLA | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=shuttle&pdk=5nm&cycles=600) |
 | **3.2× W4A8 Chiplet LLM** | Mixtral-4×7B MoE (`4,083 tok/s` decode, `3.20×` faster & `3.21×` greener than FP16) + 4-chiplet UCIe & Top-2 MoE audit | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=llm&model=mixtral&prec=w4a8&par=moe&ctx=4096&batch=8&pdk=5nm) |
@@ -30,7 +31,7 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 
 ```yaml
 - name: Hardware Security Audit (TVLA + Fault Injection + SARIF)
-  uses: Blobicue/thermo_sim@v3.2.0
+  uses: Blobicue/thermo_sim@v3.3.0
   with:
     vcd: build/gate_sim.vcd
     labels: build/tvla_labels.txt
@@ -43,14 +44,14 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 ## Live Verification Scorecard
 
 <!-- BEGIN THERMO_SCORECARD -->
-_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.2.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.3.0`) — zero external `crates.io` deps, zero frontend bundler deps._
 
 | Metric | Live Verified Value | Source |
 | --- | --- | --- |
-| **Lean 4 Machine-Checked Proofs** | **181 theorems** + **56 `#guard`s** across **27 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
-| **Checked-In Verilog-2001 Artifacts** | **25 RTL** · **23 Co-Sim TBs** · **25 SAT/Golden Miters** | `artifacts/foundry/` |
+| **Lean 4 Machine-Checked Proofs** | **187 theorems** + **61 `#guard`s** across **28 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
+| **Checked-In Verilog-2001 Artifacts** | **26 RTL** · **25 Co-Sim TBs** · **26 SAT/Golden Miters** | `artifacts/foundry/` |
 | **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
-| **Browser WASM Playground** | **17 live tabs** · **12 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
+| **Browser WASM Playground** | **18 live tabs** · **13 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
 
 | ID | Hardware Domain | Artifact | Exhaustive SAT / SPICE Proof | Lean 4 Kernel Proof | 5nm Timing |
 | --- | --- | --- | --- | --- | --- |
@@ -72,8 +73,10 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.2.0`) �
 | `SAT-21` | MoE Top-2 Router | `moe_top2_router.v (335 cells)` | 2^32 Distinct + Global Top-2 | `Sec 22: moeTop2_optimal & Ring` | 10.80 GHz |
 | `SAT-22` | TinyTapeout Shuttle | `tt_um_thermo_sec_ai.v (2,022 cells)` | Mux Isolation + uio_oe=0 Safety | `Sec 23: shuttleMux_isolates` | 5.56 GHz |
 | `SAT-23` | Combined SCA+FI | `dom_tmr_sec_and.v (481 cells)` | 2^58 0% SDC + 100% Fault Alarm | `Sec 24: domTmr & d=2 Pair Unif` | 26.72 GHz |
-| `SAT-24` | FIPS 202 DOM-Keccak | `keccak_dom_chi.v (40b DOM)` | 2^120 DOM Chi + 5-Bit Bijection | `Sec 25: keccakChi5_bijective` | >= 4.20 GHz |
-| `SAT-25` | FIPS 204 ML-DSA NTT | `mldsa_ntt_butterfly.v (q=8380417)` | 2^71 Solinas + Butterfly Conserv | `Sec 25: mldsaButterfly_conserv` | >= 2.00 GHz |
+| `SAT-24` | 1.58b Ternary ZVS MAC | `bitnet_ternary_zvs_mac.v (AD_BAL)` | 2^43 Sat MAC + Const-10 Rail Weight | `Sec 25: adBalFull_const + Sparse Leak` | 3.68 GHz / ZVS |
+| `CNTFET-SPICE` | 3-Rail ZVS Analog TVLA | `ternary_zvs_3tier.cir (Q=50 LC)` | Live ngspice -b (<1% AD_BAL Delta) | `Sec 25: ternaryMacSat_sign_sym` | 17.5x-30.4x Win |
+| `SAT-25` | FIPS 202 DOM-Keccak | `keccak_dom_chi.v (762 cells)` | 2^120 DOM Chi + 5-Bit Bijection | `Sec 26: keccakChi5_bijective` | 60.35 GHz |
+| `SAT-26` | FIPS 204 ML-DSA NTT | `mldsa_ntt_butterfly.v (5,016 cells)` | 2^71 Solinas + Butterfly Conserv | `Sec 26: mldsaButterfly_conserv` | 2.15 GHz |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |
 | `MOSFET-SPICE` | CMOS Cell Char | `INV/NAND2/NOR2/XOR2 .cir (36pt)` | Live ngspice -b .TRAN .MEASURE | `Sec 23: cmosDelay_monotone` | 36/36 Monotone |

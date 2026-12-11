@@ -1,4 +1,4 @@
-name: Hardware Security Audit (thermo_sim v3.2.0)
+name: Hardware Security Audit (thermo_sim v3.3.0)
 
 on: [push, pull_request]
 
@@ -21,7 +21,7 @@ jobs:
           vvp /tmp/sim.vvp
 
       - name: Run thermo_sim Hardware Security Audit Gate (TVLA + FI + SARIF/HTML)
-        uses: Blobicue/thermo_sim@v3.2.0
+        uses: Blobicue/thermo_sim@v3.3.0
         with:
           vcd: /tmp/sim.vcd
           labels: /tmp/tvla_labels.txt

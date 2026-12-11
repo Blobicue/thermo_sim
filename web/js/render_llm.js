@@ -143,9 +143,10 @@ function renderLlmRooflineSvg(r) {
   const W = 720, H = 215, padL = 56, padR = 20, padT = 18, padB = 30;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const b0 = r.benchmarks[0];
+  const peakAll = Math.max(...r.benchmarks.map((b) => b.peak_tops), 10);
   const minAi = 0.5, maxAi = 4096;
   const minTops = Math.max(0.5, b0.peak_tops * 0.002);
-  const maxTops = Math.max(10, b0.peak_tops * 1.45);
+  const maxTops = Math.max(10, peakAll * 1.45);
   const xFor = (ai) => {
     const t = (Math.log10(Math.max(minAi, ai)) - Math.log10(minAi)) / (Math.log10(maxAi) - Math.log10(minAi));
     return padL + Math.max(0, Math.min(1, t)) * plotW;
@@ -168,11 +169,11 @@ function renderLlmRooflineSvg(r) {
     html += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" fill="#94a3b8" font-size="9" font-family="monospace" text-anchor="end">${val >= 10 ? val.toFixed(0) : val.toFixed(1)}</text>`;
   }
 
-  // Roofline curves & Prefill/Decode markers for W4A8, W8A8, FP16
-  const colors = ["#34d399", "#22d3ee", "#fb7185"];
-  const labels = ["W4A8", "W8A8", "FP16"];
+  // Roofline curves & Prefill/Decode markers for W4A8, W8A8, FP16, BitNet 1.58-bit
+  const colors = ["#34d399", "#22d3ee", "#fb7185", "#f59e0b"];
+  const labels = ["W4A8", "W8A8", "FP16", "1.58b"];
   r.benchmarks.forEach((b, idx) => {
-    const col = colors[idx];
+    const col = colors[idx] || "#a78bfa";
     const ridgeX = xFor(b.ridge);
     const roofY = yFor(b.peak_tops);
     const startY = yFor(Math.min(b.peak_tops, minAi * b.hbm_tb_s));
@@ -185,7 +186,7 @@ function renderLlmRooflineSvg(r) {
     const px = xFor(b.prefill_ai), py = yFor(b.prefill_tops);
     html += `<rect x="${(px - 4.5).toFixed(1)}" y="${(py - 4.5).toFixed(1)}" width="9" height="9" fill="${col}" stroke="#050811" stroke-width="1.5"/>`;
 
-    html += `<text x="${padL + 10 + idx * 145}" y="${padT + 12}" fill="${col}" font-size="10" font-family="monospace">${labels[idx]} (${b.peak_tops.toFixed(0)}T · ${b.decode_tok_s.toFixed(0)} tok/s)</text>`;
+    html += `<text x="${padL + 6 + idx * 124}" y="${padT + 12}" fill="${col}" font-size="9.5" font-family="monospace">${labels[idx]} (${b.peak_tops.toFixed(0)}T)</text>`;
   });
   html += `<text x="${W - padR}" y="${padT + 12}" fill="#cbd5e1" font-size="9.5" font-family="monospace" text-anchor="end">● Decode (HBM3E)   ■ Prefill (Compute)</text>`;
   svg.innerHTML = html;
@@ -196,8 +197,8 @@ function renderLlmRooflineSvg(r) {
 function renderLlmEnergySvg(r) {
   const svg = document.getElementById("plotLlmEnergy");
   if (!svg) return;
-  const W = 460, H = 165, padL = 58, padR = 18, padT = 24, padB = 18;
-  const barH = 26, gap = 16;
+  const W = 460, H = 165, padL = 70, padR = 18, padT = 22, padB = 10;
+  const barH = 22, gap = 11;
   const maxE = Math.max(...r.benchmarks.map((b) => b.e_total_mj), 1);
   const scale = (W - padL - padR - 62) / maxE;
   let html = "";

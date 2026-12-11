@@ -348,11 +348,18 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "[+] Exported Combined SCA+FI DOM+TMR (dom_tmr_sec_and) RTL + Gate-FI TB + SAT-23 artifacts!"
             );
 
+            thermo_formal::formal::ternary_zvs_rtl::export_ternary_zvs_artifacts(
+                std::path::Path::new("."),
+            )?;
+            println!(
+                "[+] Exported 1.58-Bit Balanced-Ternary CNTFET/ZVS MAC (bitnet_ternary_zvs_mac.v) + TB/TVLA + SAT-24 artifacts!"
+            );
+
             thermo_formal::formal::pqc_hash_rtl::export_pqc_hash_artifacts(std::path::Path::new(
                 "artifacts/foundry",
             ))?;
             println!(
-                "[+] Exported FIPS 202 DOM-Keccak Chi (SAT-24) & FIPS 204 ML-DSA NTT (SAT-25) artifacts!"
+                "[+] Exported FIPS 202 DOM-Keccak Chi (SAT-25) & FIPS 204 ML-DSA NTT (SAT-26) artifacts!"
             );
 
             if let Ok(chacha_th) = fs::read_to_string("examples/lang/chacha20_quarter_round.th")

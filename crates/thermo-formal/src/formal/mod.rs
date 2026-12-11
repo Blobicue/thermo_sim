@@ -37,6 +37,7 @@ pub mod stream_quantization;
 pub mod systolic_mac_rtl;
 pub mod t_gate_optimizer;
 pub mod tactic_morphogenesis;
+pub mod ternary_zvs_rtl;
 pub mod thermo_cluster_soc_rtl;
 pub mod thermo_core_rtl;
 pub mod tmr_fault_rtl;
