@@ -364,7 +364,7 @@
         <div class="panel-head">
           <span class="panel-title">Simulation Mode &amp; Workload</span>
           <div class="mode-bar">
-            <button id="modeSocBtn" class="btn btn-tab active" type="button">5nm SoC Tape-Out</button>
+            <button id="modeSocBtn" class="btn btn-tab active" type="button">Multi-Node SoC Tape-Out</button>
             <button id="modeClusterBtn" class="btn btn-tab" type="button">8-Core Thermal Migration</button>
             <button id="modeMesiBtn" class="btn btn-tab" type="button">Hardware MESI SoC</button>
             <button id="modeScaBtn" class="btn btn-tab" type="button">5nm Side-Channel CPA</button>
@@ -378,18 +378,28 @@
           </div>
         </div>
 
-        <!-- v2.0.0 Multi-Macro 5nm Heterogeneous SoC Tape-Out Controls (Default Landing Tab) -->
+        <!-- v2.1.0 Multi-Node Heterogeneous SoC Tape-Out Controls (Default Landing Tab) -->
         <div id="socControls" style="display:flex;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
-            <strong>thermo_sim v2.0.0 Flagship</strong> — Integrates all <strong>6 CI-verified 5nm macros</strong> onto one 120&times;96 &mu;m heterogeneous die with C4 bump grid, 2D Poisson <strong>EMIR IR-Drop</strong>, <strong>M3/M4 Crosstalk</strong>, <strong>SPICE .cir</strong>, <strong>DEF 5.8</strong> &amp; <strong>Binary GDSII v6.0</strong>. Click any macro on the die to inspect its formal proofs or jump to its lab!
+            <strong>thermo_sim v2.1.0</strong> — Integrates all <strong>6 CI-verified macros</strong> across <strong>5nm FinFET</strong>, <strong>7nm ASAP7</strong> &amp; <strong>130nm SkyWater</strong> with 1-to-1 <strong>ngspice -b</strong> verified EMIR/Crosstalk SPICE <code class="mono">.cir</code>, DEF 5.8 &amp; Binary GDSII v6.0. Click any macro on the die!
           </div>
-          <div>
-            <label class="field-label" for="socScenarioSelect"><span>SoC Workload Scenario</span><span class="mono">6 Macros</span></label>
-            <select id="socScenarioSelect">
-              <option value="0" selected>Simultaneous AI + PQC + AES Burst (All Active)</option>
-              <option value="1">Peak Systolic AI Tensor GEMM + CPU/MESI</option>
-              <option value="2">Low-Power Crypto Island (Systolic AI Power-Gated)</option>
-            </select>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="socPdkSelect"><span>Foundry PDK Node</span><span class="mono">3 Nodes</span></label>
+              <select id="socPdkSelect">
+                <option value="0" selected>5nm FinFET (0.75 V)</option>
+                <option value="1">7nm ASAP7 (0.70 V)</option>
+                <option value="2">130nm SkyWater (1.80 V)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="socScenarioSelect"><span>SoC Workload</span><span class="mono">6 Macros</span></label>
+              <select id="socScenarioSelect">
+                <option value="0" selected>AI + PQC + AES Burst</option>
+                <option value="1">Peak Systolic AI GEMM</option>
+                <option value="2">Crypto Island (AI Gated)</option>
+              </select>
+            </div>
           </div>
           <div class="control-row">
             <div>
@@ -1018,10 +1028,26 @@
 
           <div class="panel">
             <div class="panel-head">
-              <span class="panel-title" style="color:var(--violet)">v2.0.0 Unified Proof &amp; Verification Matrix (16 Exhaustive Yosys SAT &times; 18 Lean 4 Sections)</span>
+              <span class="panel-title" style="color:var(--amber)">3-Node Foundry Scaling Comparison (5nm FinFET vs. 7nm ASAP7 vs. 130nm SkyWater)</span>
+              <span id="socNodeMeta" class="panel-sub mono">ngspice -b CI parity &lt; 0.1 mV</span>
+            </div>
+            <div id="socNodeCompareBox" class="scroll-box mono" style="max-height:145px;font-size:0.72rem;line-height:1.55;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--violet)">v2.1.0 Unified Proof &amp; Verification Matrix (16 Exhaustive Yosys SAT &times; 19 Lean 4 Sections &times; ngspice SPICE)</span>
               <span id="socMatrixMeta" class="panel-sub mono">Zero external crates.io deps · Zero sorry</span>
             </div>
-            <div id="socProofMatrix" class="scroll-box mono" style="max-height:250px;font-size:0.72rem;line-height:1.5;"></div>
+            <div id="socProofMatrix" class="scroll-box mono" style="max-height:220px;font-size:0.72rem;line-height:1.5;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--cyan)">1-to-1 ngspice SPICE .cir Netlist Preview (256-Node EMIR + 6-Bus .TRAN Crosstalk)</span>
+              <span id="socSpiceMeta" class="panel-sub mono">Run directly via ngspice -b</span>
+            </div>
+            <pre id="socSpicePreview" class="scroll-box mono" style="max-height:160px;font-size:0.68rem;line-height:1.4;margin:0;white-space:pre;"></pre>
           </div>
         </section>
 
@@ -1335,9 +1361,9 @@
       );
     }
 
-    function runWasmSocTapeout(scenarioCode, bumpPitchUm, groundShield) {
+    function runWasmSocTapeout(pdkCode, scenarioCode, bumpPitchUm, groundShield) {
       return callWasmJson(() =>
-        wasm.run_soc_tapeout_json(scenarioCode, bumpPitchUm, groundShield ? 1 : 0)
+        wasm.run_soc_multinode_json(pdkCode, scenarioCode, bumpPitchUm, groundShield ? 1 : 0)
       );
     }
 
@@ -1439,10 +1465,11 @@
           const mat = Number(document.getElementById("systolicMatrixSelect").value);
           res = runWasmSystolicAi(wl, arr, mat, 256);
         } else if (currentMode === "soc_tapeout") {
+          const pdk = Number(document.getElementById("socPdkSelect").value);
           const scen = Number(document.getElementById("socScenarioSelect").value);
           const pitch = Number(document.getElementById("socBumpPitchSelect").value);
           const shield = document.getElementById("socShieldChk").checked;
-          res = runWasmSocTapeout(scen, pitch, shield);
+          res = runWasmSocTapeout(pdk, scen, pitch, shield);
         } else {
           const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
           const enableMig = document.getElementById("enableMigrationChk").checked;
@@ -1472,7 +1499,7 @@
                     : (lastResult.mode === "systolic"
                       ? `Simulated ${lastResult.array_dim}x${lastResult.array_dim} 5nm Systolic AI Core (${lastResult.matrix_dim}x${lastResult.matrix_dim} ${lastResult.workload}, ${lastResult.dram_reduction_factor.toFixed(2)}x DRAM cut, 0 error)`
                       : (lastResult.mode === "soc_tapeout"
-                        ? `Signed off 6-macro 5nm SoC (${lastResult.total_std_cells.toLocaleString()} cells, EMIR ${lastResult.peak_ir_drop_mv.toFixed(1)} mV, Xtalk ${lastResult.worst_xtalk_mv.toFixed(1)} mV, GDSII ${lastResult.gds_byte_len} B)`
+                        ? `Signed off ${lastResult.pdk_label} 6-macro SoC (${lastResult.total_std_cells.toLocaleString()} cells, EMIR ${lastResult.peak_ir_drop_mv.toFixed(1)} mV, Xtalk ${lastResult.worst_xtalk_mv.toFixed(1)} mV, GDSII ${lastResult.gds_byte_len} B)`
                         : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`))))));
         document.getElementById("perfMeta").textContent = `${unitLabel} in ${dtMs} ms (in-browser Rust WASM)`;
         document.getElementById("downloadCsvBtn").disabled = !lastResult.csv_trace;
@@ -2688,6 +2715,25 @@
       renderSocMacroInspector(r, selectedSocMacroIdx);
       renderSocDieCanvas(r);
 
+      const nHdr = `<div style="display:grid;grid-template-columns:165px 54px 96px 76px 76px 78px 72px 1fr;gap:0.35rem;color:#94a3b8;padding-bottom:0.32rem;border-bottom:1px solid #1e293b;font-weight:700;"><span>Foundry Node</span><span>Vdd</span><span>Die Area</span><span>CPU</span><span>Systolic</span><span>Power</span><span>EMIR</span><span>EDP vs 5nm</span></div>`;
+      const nRows = (r.node_comparison || []).map((n) => {
+        const hi = n.pdk === r.pdk ? "background:rgba(34,211,238,0.10);border-radius:4px;" : "";
+        return `<div style="display:grid;grid-template-columns:165px 54px 96px 76px 76px 78px 72px 1fr;gap:0.35rem;padding:0.28rem 0.2rem;border-bottom:1px solid rgba(30,41,59,0.45);${hi}">` +
+          `<span style="color:${n.pdk === r.pdk ? "var(--cyan)" : "#f8fafc"};font-weight:700">${n.label}</span>` +
+          `<span>${n.vdd_v.toFixed(2)}V</span>` +
+          `<span>${Math.round(n.die_area_um2).toLocaleString()} &mu;m&sup2;</span>` +
+          `<span style="color:var(--emerald)">${n.cpu_fmax_ghz.toFixed(2)} GHz</span>` +
+          `<span style="color:var(--amber)">${n.systolic_fmax_ghz.toFixed(2)} GHz</span>` +
+          `<span>${n.total_power_mw.toFixed(0)} mW</span>` +
+          `<span>${n.peak_ir_drop_mv.toFixed(1)} mV</span>` +
+          `<span style="color:var(--violet);font-weight:700">${n.edp_vs_5nm.toFixed(2)}&times;</span></div>`;
+      }).join("");
+      document.getElementById("socNodeCompareBox").innerHTML = nHdr + nRows;
+
+      const spiceLines = (r.spice_netlist || "").split("\n");
+      document.getElementById("socSpiceMeta").textContent = `${spiceLines.length} SPICE lines · ${r.pdk.toUpperCase()} (${r.vdd_nominal_v.toFixed(2)} V)`;
+      document.getElementById("socSpicePreview").textContent = spiceLines.slice(0, 32).join("\n") + `\n... (${spiceLines.length} total lines — click "SPICE .cir" to download full ngspice deck)`;
+
       const hdr = `<div style="display:grid;grid-template-columns:82px 130px 180px 175px 1fr 74px;gap:0.4rem;color:#94a3b8;padding-bottom:0.35rem;border-bottom:1px solid #1e293b;font-weight:700;"><span>ID</span><span>Domain</span><span>Exhaustive SAT</span><span>Lean 4 Proof</span><span>5nm Fmax</span><span>Status</span></div>`;
       const rows = r.proof_matrix.map((p) => `
         <div style="display:grid;grid-template-columns:82px 130px 180px 175px 1fr 74px;gap:0.4rem;padding:0.28rem 0;border-bottom:1px solid rgba(30,41,59,0.45);">
@@ -2741,6 +2787,7 @@
     document.getElementById("modeSocBtn").addEventListener("click", () => setMode("soc_tapeout"));
     document.getElementById("modeClusterBtn").addEventListener("click", () => setMode("cluster"));
 
+    document.getElementById("socPdkSelect").addEventListener("change", runSimulation);
     document.getElementById("socScenarioSelect").addEventListener("change", runSimulation);
     document.getElementById("socBumpPitchSelect").addEventListener("change", runSimulation);
     document.getElementById("socShieldChk").addEventListener("change", runSimulation);

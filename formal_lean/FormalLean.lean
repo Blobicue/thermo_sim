@@ -1663,7 +1663,63 @@ theorem crosstalk_decreases_with_shield (cc cg1 cg2 vddMv : Nat)
   exact Nat.div_le_div_left (Nat.add_le_add_left hle cc) hpos
 
 
-/-! ## 19. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 19. Foundry Process Scaling Laws (5nm / 7nm / 130nm): Dynamic Power & Quadratic Voltage Scaling -/
+
+/-- Exact CMOS capacitive dynamic power `P_dyn = C * V^2 * f` (scaled integer model) -/
+def dynPowerScaled (cap vdd freq : Nat) : Nat :=
+  cap * vdd * vdd * freq
+
+/-- Machine-checked Capacitance Monotonicity: shrinking process capacitance lowers dynamic power -/
+theorem dynPower_monotone_cap (c1 c2 v f : Nat) (hle : c1 ≤ c2) :
+  dynPowerScaled c1 v f ≤ dynPowerScaled c2 v f := by
+  unfold dynPowerScaled
+  have h1 : c1 * v ≤ c2 * v := Nat.mul_le_mul_right v hle
+  have h2 : c1 * v * v ≤ c2 * v * v := Nat.mul_le_mul_right v h1
+  exact Nat.mul_le_mul_right f h2
+
+/-- Machine-checked Supply-Voltage Monotonicity: lower node `V_dd` monotonically reduces power -/
+theorem dynPower_monotone_vdd (c v1 v2 f : Nat) (hle : v1 ≤ v2) :
+  dynPowerScaled c v1 f ≤ dynPowerScaled c v2 f := by
+  unfold dynPowerScaled
+  have h1 : c * v1 ≤ c * v2 := Nat.mul_le_mul_left c hle
+  have h2 : c * v1 * v1 ≤ c * v2 * v2 := Nat.mul_le_mul h1 hle
+  exact Nat.mul_le_mul_right f h2
+
+/-- Machine-checked Frequency Monotonicity: DVFS frequency scaling monotonically scales power -/
+theorem dynPower_monotone_freq (c v f1 f2 : Nat) (hle : f1 ≤ f2) :
+  dynPowerScaled c v f1 ≤ dynPowerScaled c v f2 := by
+  unfold dynPowerScaled
+  exact Nat.mul_le_mul_left (c * v * v) hle
+
+/-- Machine-checked Quadratic Voltage Scaling Theorem (`P(2V) = 4 * P(V)`):
+    explains why moving from 130nm SkyWater (`1.80 V`) to 5nm FinFET (`0.75 V`) slashes dynamic power -/
+theorem dynPower_quadratic_vdd (c v f : Nat) :
+  dynPowerScaled c (2 * v) f = 4 * dynPowerScaled c v f := by
+  unfold dynPowerScaled
+  have h : c * (2 * v) * (2 * v) = 4 * (c * v * v) := by
+    calc c * (2 * v) * (2 * v)
+        = (2 * (c * v)) * (2 * v) := by
+            rw [Nat.mul_left_comm c 2 v]
+      _ = 2 * ((c * v) * (2 * v)) := by
+            rw [Nat.mul_assoc 2 (c * v) (2 * v)]
+      _ = 2 * (2 * (c * v * v)) := by
+            rw [Nat.mul_left_comm (c * v) 2 v]
+      _ = 4 * (c * v * v) := by
+            rw [← Nat.mul_assoc 2 2 (c * v * v)]
+  rw [h, Nat.mul_assoc 4 (c * v * v) f]
+
+/-- Scaled Energy-Delay Product (`EDP = P * T^2`) reduction under faster clock and lower power -/
+def edpScaled (power period : Nat) : Nat :=
+  power * period * period
+
+theorem edp_monotone (p1 p2 t1 t2 : Nat) (hp : p1 ≤ p2) (ht : t1 ≤ t2) :
+  edpScaled p1 t1 ≤ edpScaled p2 t2 := by
+  unfold edpScaled
+  have h1 : p1 * t1 ≤ p2 * t2 := Nat.mul_le_mul hp ht
+  exact Nat.mul_le_mul h1 ht
+
+
+/-! ## 20. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -1701,5 +1757,7 @@ theorem crosstalk_decreases_with_shield (cc cg1 cg2 vddMv : Nat)
 #guard (socArbGrant ⟨true, true, false, false⟩ ⟨true, false, false, false⟩).d1 == true
 #guard socIsoClamp true 0xDEADBEEF == 0
 #guard crosstalkNoiseMv 18 180 750 ≤ 750
+#guard dynPowerScaled 10 150 4 == 4 * dynPowerScaled 10 75 4
+#guard edpScaled 100 238 ≤ edpScaled 265 1700
 
 end FormalLean

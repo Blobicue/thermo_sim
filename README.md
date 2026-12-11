@@ -1,7 +1,7 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 > **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — **`v2.0.0` Flagship**: Explore the unified **Multi-Macro 5nm Heterogeneous AI+PQC SoC Tape-Out & Verification Matrix** (6 synthesized macros, C4 bump grid, 2D Poisson EMIR IR-drop, M3/M4 crosstalk, SPICE `.cir`, DEF 5.8 & Binary GDSII v6.0), plus 10 deep interactive labs: 8-Core Thermal Migration, Hardware MESI SoC, 5nm AES-128 CPA/WDDL, 5nm $V_{dd}$-Glitch DFA/TMR, NIST FIPS 203 ML-KEM NTT & KyberSlash, 5nm Systolic AI & Tiled Attention, Spectre-v1 OoO, High-Level `.th` Compiler, 5nm RTL-to-GDSII Sign-Off, and Single-Core ISA — all 100% zero-dependency Rust → WebAssembly!
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — **`v2.1.0` Flagship**: Explore the unified **Multi-Node (`5nm FinFET` / `7nm ASAP7` / `130nm SkyWater`) Heterogeneous AI+PQC SoC Tape-Out & `ngspice`-Verified SPICE Parity Lab** (6 synthesized macros, C4 bump grid, 256-node 2D Poisson EMIR IR-drop cross-checked to `< 0.1 mV` against `ngspice -b` in CI, M3/M4 crosstalk, SPICE `.cir`, DEF 5.8 & Binary GDSII v6.0), plus 10 deep interactive labs — all 100% zero-dependency Rust → WebAssembly!
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -28,8 +28,8 @@ thermo_sim/
 │   │                           # & KyberSlash Timing Side-Channel A/B Lab: Leaky Branch-Div vs. CT 5nm Barrett Silicon),
 │   │                           # systolic_array (5nm Weight-Stationary NxN INT8xINT8->INT32 Systolic AI Tensor Core,
 │   │                           # FlashAttention-style Tiled Q*K^T*V Attention, SRAM vs. DRAM A/B Roofline, PDN Droop & 2D Thermal),
-│   │                           # soc_tapeout (v2.0.0 Multi-Macro 5nm Heterogeneous SoC Tape-Out: 6 macros, C4 bumps, 2D Poisson EMIR,
-│   │                           # M3/M4 Crosstalk, SPICE .cir, DEF 5.8, Binary GDSII v6.0 & HTML/JSON Verification Audit Dossier),
+│   │                           # soc_tapeout (v2.1.0 Multi-Node 5nm/7nm/130nm Heterogeneous SoC Tape-Out: 6 macros, C4 bumps,
+│   │                           # 256-node Poisson EMIR + .TRAN Crosstalk verified <0.1mV against live `ngspice -b` in CI, SPICE .cir, DEF 5.8, Binary GDSII v6.0),
 │   │                           # speculative_ooo (2-wide OoO speculative core, 2-bit BTB, ROB, 256-slot Flush+Reload
 │   │                           # Spectre-v1 attack + LFENCE barrier & InvisiSpec shadow-buffer defenses),
 │   │                           # compiler (zero-dep high-level `.th` DSL compiler, linear-scan regalloc w/ L1 spill,

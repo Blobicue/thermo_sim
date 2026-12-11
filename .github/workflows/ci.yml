@@ -132,11 +132,13 @@ jobs:
               // 10. 5nm Weight-Stationary Systolic AI Tensor Core & Tiled Attention Lab
               const st11 = w.run_systolic_ai_json(0, 8, 32, 256);
               const r11 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              // 11. v2.0.0 Multi-Macro 5nm Heterogeneous SoC Tape-Out (EMIR + SPICE + DEF + Binary GDSII v6.0)
-              const st12 = w.run_soc_tapeout_json(0, 30.0, 1);
+              // 11. v2.1.0 Multi-Node (5nm/7nm/130nm) Heterogeneous SoC Tape-Out (EMIR + SPICE + DEF + Binary GDSII v6.0)
+              const st12 = w.run_soc_multinode_json(0, 0, 30.0, 1);
               const r12 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
               const socGdsBin = new Uint8Array(w.memory.buffer, w.wasm_binary_ptr(), w.wasm_binary_len());
               const socGdsHdr = Array.from(socGdsBin.slice(0, 6)).map(x => x.toString(16).padStart(2, "0")).join("");
+              const st13 = w.run_soc_multinode_json(2, 0, 30.0, 1);
+              const r13 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
               console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B");
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
@@ -168,8 +170,8 @@ jobs:
               if (st11 !== 0 || !r11.ok || !r11.verification.gemm_bit_exact || !r11.verification.attention_bit_exact || r11.dram_reduction_factor < 2.0 || r11.wavefront_frames.length < 10) {
                 throw new Error("WASM 5nm Systolic AI / Tiled Attention check failed");
               }
-              if (st12 !== 0 || !r12.ok || !r12.signoff_all_pass || !r12.spice_netlist.includes("V_PKG_VDD") || !r12.def_text.includes("VERSION 5.8") || socGdsHdr !== "000600020258") {
-                throw new Error("WASM v2.0.0 Multi-Macro 5nm SoC Tape-Out check failed");
+              if (st12 !== 0 || !r12.ok || !r12.signoff_all_pass || !r12.spice_netlist.includes("V_PKG_VDD") || !r12.def_text.includes("VERSION 5.8") || socGdsHdr !== "000600020258" || st13 !== 0 || r13.pdk !== "130nm" || r13.node_comparison.length !== 3) {
+                throw new Error("WASM v2.1.0 Multi-Node SoC Tape-Out check failed");
               }
             });
           '
@@ -196,8 +198,8 @@ jobs:
           cargo run --bin thermo -- pqc --mode compare
           cargo run --bin thermo -- systolic --workload compare
           cargo run --bin thermo -- systolic --workload attention
-          cargo run --bin thermo -- soc --scenario burst
-          cargo run --bin thermo -- soc --scenario crypto-island
+          cargo run --bin thermo -- soc --pdk compare --scenario burst
+          cargo run --bin thermo -- soc --pdk 7nm --scenario crypto-island
           cargo run --bin thermo -- audit
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
@@ -239,10 +241,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Install Verilator, Icarus Verilog & Yosys
+      - name: Install Verilator, Icarus Verilog, Yosys & ngspice
         run: |
           sudo apt-get update
-          sudo apt-get install -y verilator iverilog yosys jq
+          sudo apt-get install -y verilator iverilog yosys jq ngspice
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
@@ -735,3 +737,11 @@ jobs:
           fi
           cargo run --bin thermo -- vcd-power /tmp/gate_chacha20.vcd \
             --gate-level --freq-ghz 2.50 --vdd 0.75 --liberty "$LIB"
+      - name: Live ngspice -b SPICE-vs-Rust EMIR & Crosstalk Parity (5nm FinFET, 7nm ASAP7, 130nm SkyWater)
+        env:
+          THERMO_SIM_REQUIRE_NGSPICE: "1"
+        run: |
+          set -e
+          cargo test -p thermo-sim test_live_ngspice_parity_when_installed_or_required -- --nocapture
+          cargo run --bin thermo -- soc --pdk compare --scenario burst --verify-spice
+          cargo run --bin thermo -- soc --pdk 5nm --scenario crypto-island --verify-spice
