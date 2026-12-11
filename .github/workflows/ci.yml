@@ -106,7 +106,14 @@ jobs:
               const st7 = w.run_physical_layout_json(p7, laySlug.length, 300.15, 0.65, 1);
               w.wasm_free(p7, laySlug.length);
               const r7 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K");
+              // 7. Out-of-Order Spectre-v1 Flush+Reload 3-Way Lab (Unprotected vs LFENCE vs InvisiSpec)
+              const secBytes = enc.encode("THERMO_SECRET_5NM!");
+              const p8 = w.wasm_alloc(secBytes.length);
+              new Uint8Array(w.memory.buffer, p8, secBytes.length).set(secBytes);
+              const st8 = w.run_spectre_v1_json(p8, secBytes.length, 6, 0, 0);
+              w.wasm_free(p8, secBytes.length);
+              const r8 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked);
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -124,6 +131,9 @@ jobs:
               }
               if (st7 !== 0 || !r7.ok || !r7.both_legal_zero_overlaps || r7.peak_temp_reduction_k <= 0 || !r7.def_text.includes("VERSION 5.8")) {
                 throw new Error("WASM 5nm physical layout check failed");
+              }
+              if (st8 !== 0 || !r8.ok || r8.unprotected.bytes_leaked !== 18 || r8.lfence.bytes_leaked !== 0 || r8.invisispec.bytes_leaked !== 0) {
+                throw new Error("WASM Spectre-v1 3-way check failed");
               }
             });
           '
@@ -145,6 +155,8 @@ jobs:
           cargo run --bin thermo -- layout --design thermo_core --compare
           cargo run --bin thermo -- layout --design mesi_soc --compare
           cargo run --bin thermo -- layout --design wddl_aes --compare
+          cargo run --bin thermo -- spectre --mode compare
+          cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
           cargo run --bin thermo -- calibrate --json
@@ -191,19 +203,21 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
             verilator --lint-only -Wall -Wno-DECLFILENAME "$f"
           done
-          echo "Linting Dual-Core MESI SoC & WDDL Side-Channel SAT miters..."
+          echo "Linting Dual-Core MESI SoC, WDDL Side-Channel & Speculative Barrier SAT miters..."
           iverilog -t null -g2001 -Wall artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/thermo_cluster_soc.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module thermo_cluster_soc artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/thermo_cluster_soc.v
           iverilog -t null -g2001 -Wall artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/thermo_mesi_coherence_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_mesi_coherence_swmr artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/sat/thermo_mesi_coherence_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_wddl_constant_weight artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/thermo_spec_barrier_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_speculative_noninterference artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/thermo_spec_barrier_sat.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -242,6 +256,17 @@ jobs:
           echo "$wddl_out" | grep -q "WDDL_COSIM_PASS:"
           if echo "$wddl_out" | grep -q "WDDL_COSIM_FAIL"; then
             echo "FAIL: WDDL AES S-Box Shield co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating Speculative Execution Barrier Guard across 768 LFENCE/InvisiSpec vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/spec_barrier_guard.vvp \
+            artifacts/foundry/spec_barrier_guard.v \
+            artifacts/foundry/tb/spec_barrier_guard_tb.v
+          spec_out="$(vvp /tmp/thermo_cosim/spec_barrier_guard.vvp)"
+          echo "$spec_out"
+          echo "$spec_out" | grep -q "SPEC_GUARD_COSIM_PASS:"
+          if echo "$spec_out" | grep -q "SPEC_GUARD_COSIM_FAIL"; then
+            echo "FAIL: Speculative Execution Barrier Guard co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -350,6 +375,14 @@ jobs:
             sat -prove all_invariants_hold 1 -prove inv_precharge_zero 1 -prove inv_eval_constant_hw8 1 -prove inv_eval_complementary 1 -prove inv_key_weight_indep 1 -verify
           "
           echo "  [PASS] Proven WDDL AES-128 S-Box constant switching weight = 8 & key non-interference across ALL 2^17 inputs!"
+          echo "=== 11th Exhaustive Yosys 2^18 SAT Proof: Speculative Execution Non-Interference (LFENCE + InvisiSpec) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/thermo_spec_barrier_sat.v;
+            prep -top miter_speculative_noninterference;
+            flatten;
+            sat -prove all_invariants_hold 1 -prove inv_lfence_noninterference 1 -prove inv_invisispec_noninterference 1 -prove inv_invisispec_shadow_active 1 -prove inv_nonspec_liveness 1 -verify
+          "
+          echo "  [PASS] Proven LFENCE & InvisiSpec zero speculative L1 leakage + non-speculative liveness across ALL 2^18 inputs!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -460,6 +493,17 @@ jobs:
             tee -q -o /tmp/yosys_wddl_stat.txt stat -liberty $LIB
           " > /tmp/yosys_wddl.log 2>&1 || { tail -n 60 /tmp/yosys_wddl.log; exit 1; }
           check_timing "wddl_aes_sbox_shield(FIPS-197)" /tmp/yosys_wddl.log /tmp/yosys_wddl_stat.txt 238.1
+
+          echo "=== 5nm Static Timing Closure: Speculative Execution Barrier Guard (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/spec_barrier_guard.v;
+            synth -top spec_barrier_guard;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_spec_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_spec.log 2>&1 || { tail -n 60 /tmp/yosys_spec.log; exit 1; }
+          check_timing "spec_barrier_guard(LFENCE+InvisiSpec)" /tmp/yosys_spec.log /tmp/yosys_spec_stat.txt 238.1
 
           echo "=== Real Yosys 5nm Gate Netlists -> 2D Physical Silicon Placement, BEOL Wire-RC & DEF/SVG Export ==="
           cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg
