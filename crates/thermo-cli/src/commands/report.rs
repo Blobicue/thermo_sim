@@ -83,12 +83,18 @@ pub fn collect_repo_stats(repo_root: &Path) -> Result<RepoVerificationStats, Str
     }
 
     let foundry = repo_root.join("artifacts").join("foundry");
+    let tapeout_tt = repo_root
+        .join("artifacts")
+        .join("tapeout")
+        .join("tt_um_thermo_sec_ai");
     let verilog_rtl_files = count_v_files(&foundry, |_| true)
         + count_v_files(&foundry.join("hls"), |n| {
             !n.ends_with("_tb.v") && !n.starts_with("miter_")
-        });
+        })
+        + count_v_files(&tapeout_tt, |n| !n.ends_with("_tb.v"));
     let verilog_tb_files = count_v_files(&foundry.join("tb"), |n| n.ends_with("_tb.v"))
-        + count_v_files(&foundry.join("hls"), |n| n.ends_with("_tb.v"));
+        + count_v_files(&foundry.join("hls"), |n| n.ends_with("_tb.v"))
+        + count_v_files(&tapeout_tt, |n| n.ends_with("_tb.v"));
     let verilog_sat_files = count_v_files(&foundry.join("sat"), |_| true)
         + count_v_files(&foundry.join("hls"), |n| n.starts_with("miter_"));
 
@@ -151,7 +157,7 @@ pub fn render_scorecard_markdown(stats: &RepoVerificationStats) -> String {
         stats.soc_std_cells, stats.soc_emir_mv, stats.soc_xtalk_mv, stats.soc_temp_c, stats.soc_gds_bytes
     ));
     out.push_str(&format!(
-        "| **Browser WASM Playground** | **14 live tabs** · **{} zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |\n\n",
+        "| **Browser WASM Playground** | **15 live tabs** · **{} zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |\n\n",
         stats.web_js_modules
     ));
 
@@ -275,7 +281,7 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", block);
     } else {
         println!(
-            "THERMO_SIM v{} Live Verification Scorecard | Lean 4: {} theorems + {} #guards ({} sections, 0 sorry) | Verilog: {} RTL, {} TBs, {} SAT miters | Web: 14 tabs ({} ES modules)",
+            "THERMO_SIM v{} Live Verification Scorecard | Lean 4: {} theorems + {} #guards ({} sections, 0 sorry) | Verilog: {} RTL, {} TBs, {} SAT miters | Web: 15 tabs ({} ES modules)",
             stats.version,
             stats.lean_theorems,
             stats.lean_guards,

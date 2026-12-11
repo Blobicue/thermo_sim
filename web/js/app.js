@@ -24,7 +24,9 @@ import {
   runWasmSocTapeout,
   runWasmNocMesh,
   runWasmDomMasking,
-  runWasmLlmInference
+  runWasmLlmInference,
+  runWasmShuttleSpice,
+  runWasmCustomVcdTvla
 } from "./wasm_bridge.js";
 import {
   renderSocTapeoutResults,
@@ -58,6 +60,11 @@ import {
   renderLlmFrame,
   stopLlmPlayback
 } from "./render_llm.js";
+import {
+  renderShuttleResults,
+  renderCustomVcdTvlaOutcome,
+  downloadShuttleSpiceDeck
+} from "./render_shuttle.js";
 import {
   parseAndApplyHash,
   syncHashFromUi,
@@ -112,6 +119,7 @@ function stopPlayback() {
 
 const MODE_MAP = [
   ["soc_tapeout", "modeSocBtn", "socControls", "socView"],
+  ["shuttle", "modeShuttleBtn", "shuttleControls", "shuttleView"],
   ["llm_inference", "modeLlmBtn", "llmControls", "llmView"],
   ["noc", "modeNocBtn", "nocControls", "nocView"],
   ["dom", "modeDomBtn", "domControls", "domView"],
@@ -230,6 +238,8 @@ export function runSimulation() {
         Number(document.getElementById("llmBatchSlider").value),
         Number(document.getElementById("llmPdkSelect").value)
       );
+    } else if (m === "shuttle") {
+      res = runWasmShuttleSpice(Number(document.getElementById("shuttleCyclesSlider").value));
     } else {
       const payload = state.clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
       res = runWasmCluster(
@@ -252,6 +262,7 @@ export function runSimulation() {
     const r = state.lastResult;
     const labels = {
       soc_tapeout: () => `Signed off ${r.pdk_label} 6-macro SoC (${r.total_std_cells.toLocaleString()} cells, EMIR ${r.peak_ir_drop_mv.toFixed(1)} mV, GDSII ${r.gds_byte_len} B)`,
+      shuttle: () => `Verified 4-mode TinyTapeout Shuttle (${r.shuttle.top_module}) + 36-pt MOSFET SPICE + VCD Glitch TVLA (|t|=${r.glitch_naive.max_abs_t.toFixed(1)} -> ${r.glitch_dom.max_abs_t.toFixed(2)})`,
       llm_inference: () => `Simulated ${r.model_label} (${r.precision.toUpperCase()}, ${r.pdk_label}): ${r.benchmarks[r.active_index].decode_tok_s.toFixed(0)} tok/s decode (${r.w4a8_vs_fp16_speedup.toFixed(2)}x W4A8 vs FP16)`,
       noc: () => `Simulated 4x4 2D Mesh NoC + UCIe (${r.xy.delivered}/${r.xy.injected} flits XY deadlock-free, ${r.xy.ucie_hops} UCIe hops)`,
       dom: () => `Ran ${r.num_traces.toLocaleString()}-trace 3-way DOM TVLA (Unmasked |t|=${r.unmasked.max_abs_t.toFixed(1)}, Glitch |t|=${r.naive_glitch.max_abs_t.toFixed(1)}, DOM |t|=${r.dom_registered.max_abs_t.toFixed(2)})`,
@@ -275,6 +286,7 @@ export function runSimulation() {
     });
 
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
+    if (r.mode === "shuttle") { showOnlyView("shuttleView"); renderShuttleResults(r); return; }
     if (r.mode === "llm_inference") { showOnlyView("llmView"); renderLlmResults(r); return; }
     if (r.mode === "noc") { showOnlyView("nocView"); renderNocResults(r); return; }
     if (r.mode === "dom") { showOnlyView("domView"); renderDomResults(r); return; }
@@ -383,6 +395,27 @@ document.getElementById("domTracesSlider").addEventListener("input", (e) => {
   document.getElementById("domTracesVal").textContent = `${e.target.value} traces`;
 });
 document.getElementById("domTracesSlider").addEventListener("change", runSimulation);
+
+// Silicon Shuttle, SPICE Cell Char & Custom VCD Glitch TVLA controls
+document.getElementById("shuttlePdkSelect").addEventListener("change", () => {
+  if (state.lastResult?.mode === "shuttle") {
+    renderShuttleResults(state.lastResult);
+    syncHashFromUi();
+  }
+});
+document.getElementById("shuttleCyclesSlider").addEventListener("input", (e) => {
+  document.getElementById("shuttleCyclesVal").textContent = `${e.target.value} cyc`;
+});
+document.getElementById("shuttleCyclesSlider").addEventListener("change", runSimulation);
+document.getElementById("downloadShuttleSpiceBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "shuttle") downloadShuttleSpiceDeck(state.lastResult);
+});
+document.getElementById("runCustomVcdBtn").addEventListener("click", () => {
+  if (!state.wasm) return;
+  const txt = document.getElementById("shuttleVcdPaste").value;
+  const res = runWasmCustomVcdTvla(txt, 1000, 16);
+  renderCustomVcdTvlaOutcome(res.json);
+});
 
 // Multi-Chiplet LLM Inference controls & playback
 document.getElementById("llmModelSelect").addEventListener("change", runSimulation);

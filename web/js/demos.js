@@ -36,6 +36,13 @@ export const GUIDED_DEMOS = [
     tag: "HLS II=1 · SAT-19",
     hash: "#tab=compiler&example=chacha20_quarter_round",
     watch: "High-level ChaCha20 .th lowers into a 4-stage II=1 5nm Verilog pipeline (17.25× faster latency, 3.61 GHz ABC timing) plus an auto-generated 2^128 Yosys SAT miter."
+  },
+  {
+    id: "shuttle_spice",
+    title: "Tape-Out Shuttle & SPICE",
+    tag: "TinyTapeout · ngspice · SAT-22",
+    hash: "#tab=shuttle&pdk=5nm&cycles=600",
+    watch: "Inspect our 4-mode TinyTapeout Sky130/IHP shuttle ASIC (DOM+W4A8+MoE+NoC), 36-point MOSFET SPICE delay curves, and real gate-level VCD glitch TVLA."
   }
 ];
 

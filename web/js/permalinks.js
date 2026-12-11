@@ -3,6 +3,7 @@ import { state } from "./state.js";
 
 const MODE_TO_SLUG = {
   soc_tapeout: "soc",
+  shuttle: "shuttle",
   llm_inference: "llm",
   noc: "noc",
   dom: "dom",
@@ -73,6 +74,9 @@ export function buildHashFromUi() {
     p.set("glitch", document.getElementById("dfaGlitchSlider").value);
   } else if (m === "pqc") {
     p.set("samples", document.getElementById("pqcSamplesSlider").value);
+  } else if (m === "shuttle") {
+    p.set("pdk", document.getElementById("shuttlePdkSelect").value);
+    p.set("cycles", document.getElementById("shuttleCyclesSlider").value);
   }
   return "#" + p.toString();
 }
@@ -175,6 +179,15 @@ export function parseAndApplyHash(hashStr) {
     const s = Math.max(64, Math.min(512, Number(p.get("samples")) || 256));
     document.getElementById("pqcSamplesSlider").value = String(s);
     document.getElementById("pqcSamplesVal").textContent = `${s} queries`;
+  } else if (mode === "shuttle") {
+    if (p.has("pdk") && ["5nm", "7nm", "130nm"].includes(p.get("pdk"))) {
+      document.getElementById("shuttlePdkSelect").value = p.get("pdk");
+    }
+    if (p.has("cycles")) {
+      const c = Math.max(200, Math.min(1200, Number(p.get("cycles")) || 600));
+      document.getElementById("shuttleCyclesSlider").value = String(c);
+      document.getElementById("shuttleCyclesVal").textContent = `${c} cyc`;
+    }
   }
 
   return mode;

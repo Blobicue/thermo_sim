@@ -1,4 +1,5 @@
 pub mod audit;
+pub mod char_cell;
 pub mod cluster;
 pub mod compile;
 pub mod dfa;
@@ -19,4 +20,5 @@ pub mod soc;
 pub mod spectre;
 pub mod systolic;
 pub mod tree;
+pub mod tvla_vcd;
 pub mod vcd_power;

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "thermo-cli"
-version = "2.4.0"
+version = "3.0.0"
 dependencies = [
  "thermo-formal",
  "thermo-physics",
@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "thermo-formal"
-version = "2.4.0"
+version = "3.0.0"
 dependencies = [
  "thermo-physics",
  "thermo-sim",
@@ -21,18 +21,18 @@ dependencies = [
 
 [[package]]
 name = "thermo-physics"
-version = "2.4.0"
+version = "3.0.0"
 
 [[package]]
 name = "thermo-sim"
-version = "2.4.0"
+version = "3.0.0"
 dependencies = [
  "thermo-physics",
 ]
 
 [[package]]
 name = "thermo-wasm"
-version = "2.4.0"
+version = "3.0.0"
 dependencies = [
  "thermo-physics",
  "thermo-sim",
