@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:,">
-  <title>THERMO_SIM v2.3.0 · Multi-Chiplet LLM Inference, Multi-Node SoC, 2D Mesh NoC &amp; DOM WASM Playground</title>
+  <title>THERMO_SIM v2.4.0 · Zero-Install Multi-Chiplet LLM, Multi-Node SoC, 2D Mesh NoC &amp; DOM WASM Playground</title>
   <style>
     :root {
       --bg-base: #050811;
@@ -338,6 +338,61 @@
     @media (max-width: 640px) {
       .ccd-grid { grid-template-columns: repeat(2, 1fr); }
     }
+    .demo-bar {
+      background: linear-gradient(135deg, rgba(17, 26, 46, 0.96), rgba(8, 13, 26, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 10px;
+      padding: 0.55rem 0.8rem;
+      margin-bottom: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .demo-bar-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .demo-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 0.5rem;
+    }
+    .demo-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border-bright);
+      border-radius: 7px;
+      padding: 0.45rem 0.65rem;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 0.16rem;
+      color: var(--text-primary);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .demo-card:hover {
+      border-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.08);
+    }
+    .demo-card.active {
+      border-color: var(--emerald);
+      background: rgba(52, 211, 153, 0.12);
+    }
+    .demo-card-title { font-size: 0.77rem; font-weight: 700; color: var(--text-primary); }
+    .demo-card-tag { font-size: 0.66rem; color: var(--cyan); }
+    .demo-callout {
+      display: none;
+      font-size: 0.74rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+      background: rgba(16, 185, 129, 0.09);
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      border-radius: 6px;
+      padding: 0.4rem 0.65rem;
+    }
   </style>
 </head>
 <body>
@@ -348,6 +403,7 @@
       <span class="pill" style="background:rgba(167,139,250,0.12);border-color:rgba(167,139,250,0.35);color:#c4b5fd">100% Zero-Dep Rust &rarr; WASM</span>
     </div>
     <div class="nav-links">
+      <button id="shareLinkBtn" class="btn" type="button">Share Link</button>
       <button id="downloadCsvBtn" class="btn" type="button" disabled>Download CSV</button>
       <button id="downloadJsonBtn" class="btn" type="button" disabled>Download JSON</button>
       <a class="btn" href="./trace_viewer.html">Trace Viewer</a>
@@ -358,6 +414,18 @@
 
   <main>
     <div id="errorBanner" class="error-banner mono"></div>
+
+    <!-- v2.4.0 Collapsible 5-Card Interactive Guided Demo Strip -->
+    <section id="demoBar" class="demo-bar">
+      <div class="demo-bar-head">
+        <span style="font-size:0.78rem;font-weight:700;color:var(--cyan);">Guided 30-Second Demos <span class="mono" style="color:var(--text-muted);font-weight:400;">(1-click shareable experiments)</span></span>
+        <button id="toggleDemosBtn" class="btn" type="button" style="padding:0.2rem 0.55rem;font-size:0.71rem;">Hide Demos</button>
+      </div>
+      <div id="demoCardsWrap" style="display:flex;flex-direction:column;gap:0.45rem;">
+        <div id="demoCardsGrid" class="demo-cards-grid"></div>
+        <div id="demoCallout" class="demo-callout"></div>
+      </div>
+    </section>
 
     <div class="workspace-grid">
       <!-- LEFT COLUMN: Editor & Simulation Controls -->
@@ -385,7 +453,7 @@
         <!-- v2.2.0 Multi-Node Heterogeneous SoC Tape-Out Controls (Default Landing Tab) -->
         <div id="socControls" style="display:flex;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
-            <strong>thermo_sim v2.3.0</strong> — Integrates all <strong>6 CI-verified macros</strong> across <strong>5nm FinFET</strong>, <strong>7nm ASAP7</strong> &amp; <strong>130nm SkyWater</strong> with 1-to-1 <strong>ngspice -b</strong> verified EMIR/Crosstalk SPICE <code class="mono">.cir</code>, DEF 5.8, Binary GDSII v6.0, <strong>21 Yosys SAT</strong> proofs &amp; <strong>22 Lean 4</strong> sections. Click any macro on the die!
+            <strong>thermo_sim v2.4.0</strong> — Integrates all <strong>6 CI-verified macros</strong> across <strong>5nm FinFET</strong>, <strong>7nm ASAP7</strong> &amp; <strong>130nm SkyWater</strong> with 1-to-1 <strong>ngspice -b</strong> verified EMIR/Crosstalk SPICE <code class="mono">.cir</code>, DEF 5.8, Binary GDSII v6.0, <strong>21 Yosys SAT</strong> proofs &amp; <strong>22 Lean 4</strong> sections. Click any macro on the die!
           </div>
           <div class="control-row">
             <div>

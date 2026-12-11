@@ -1,7 +1,58 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
-> **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — **`v2.3.0` Release**: Explore **14 live interactive zero-build ES-module WASM labs** (verified end-to-end in Headless Chromium CI) featuring the flagship **Multi-Chiplet Quantized LLM Inference Engine (`W4A8` / `W8A8` / `FP16`, Prefill vs. Decode Roofline, KV-Cache, Top-2 MoE & 4-Chiplet UCIe AllReduce)** alongside Multi-Node `ngspice`-verified SoC Tape-Out, 4×4 2D Mesh NoC, Glitch-Resistant DOM Masking, and Verified `.th` HLS — backed by **21 Exhaustive Yosys SAT proofs** and **22 Machine-Checked Lean 4 sections**!
+[![CI](https://github.com/Blobicue/thermo_sim/actions/workflows/ci.yml/badge.svg)](https://github.com/Blobicue/thermo_sim/actions/workflows/ci.yml)
+[![Live WASM Playground](https://img.shields.io/badge/Playground-14%20Live%20WASM%20Tabs-22d3ee?logo=webassembly&logoColor=white)](https://blobicue.github.io/thermo_sim/)
+[![Release](https://img.shields.io/github/v/release/Blobicue/thermo_sim?color=34d399)](https://github.com/Blobicue/thermo_sim/releases)
+[![Zero External Deps](https://img.shields.io/badge/crates.io%20deps-0-a78bfa)](Cargo.toml)
+[![Lean 4](https://img.shields.io/badge/Lean%204-22%20Sections%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
+[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-21%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+> **Live Zero-Install Browser Playground (`762 KB` Zero-Dep Rust → WebAssembly, 14 Interactive Labs):**
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Every lab supports bi-directional shareable URL deep links (`#tab=...`) and is verified end-to-end in Headless Chromium CI.
+
+### 1-Click Live Experiments (No Install Required)
+
+| 30-Second Experiment | What You'll See Live in Browser | Launch |
+| --- | --- | --- |
+| **3.2× W4A8 Chiplet LLM** | Mixtral-4×7B MoE (`4,083 tok/s` decode, `3.20×` faster & `3.21×` greener than FP16) + 4-chiplet UCIe & Top-2 MoE audit | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=llm&model=mixtral&prec=w4a8&par=moe&ctx=4096&batch=8&pdk=5nm) |
+| **Deadlock a 4×4 UCIe NoC** | Greedy Adaptive deadlocks with `734` stalled flits vs. Lean 4 + SAT-17 proven XY Routing (`768/768` delivered, `0` deadlocks) | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=noc&workload=transpose&pkts=12) |
+| **Glitch-Leak vs. DOM Silicon** | 3-way Welch $t$-test TVLA: Naive Masked fails at $\|t\| \approx 109$ from 5nm glitches; DOM-Registered drops below $\pm 4.5$ | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=dom&traces=4000) |
+| **Steal a 5nm AES-128 Key** | Pearson CPA recovers `16/16` key bytes on unprotected 5nm CMOS vs. `0/16` under WDDL Dual-Rail & Boolean Masking | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=sidechannel&traces=800&focus=0) |
+| **Compile `.th` → 5nm Silicon** | High-level ChaCha20 `.th` lowered to 4-stage `II=1` Verilog (`3.61 GHz` ABC) + auto-generated $2^{128}$ Yosys SAT miter | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=compiler&example=chacha20_quarter_round) |
+
+## Live Verification Scorecard
+
+<!-- BEGIN THERMO_SCORECARD -->
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v2.4.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+
+| Metric | Live Verified Value | Source |
+| --- | --- | --- |
+| **Lean 4 Machine-Checked Proofs** | **164 theorems** + **46 `#guard`s** across **24 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
+| **Checked-In Verilog-2001 Artifacts** | **19 RTL** · **16 Co-Sim TBs** · **21 SAT/Golden Miters** | `artifacts/foundry/` |
+| **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
+| **Browser WASM Playground** | **14 live tabs** · **9 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
+
+| ID | Hardware Domain | Artifact | Exhaustive SAT / SPICE Proof | Lean 4 Kernel Proof | 5nm Timing |
+| --- | --- | --- | --- | --- | --- |
+| `SAT-01..04` | Foundry Datapaths | `MANUF_ART_*_512.v (4 blocks)` | equiv_induct (2^512 inputs) | `Sec 1-4: CHL & Phase Folding` | >= 4.20 GHz |
+| `SAT-05` | Reversible ALU | `sub_landauer_reversible_alu_512.v` | 2^1536 Toffoli Involution | `Sec 2: toffoli_involution` | >= 4.20 GHz |
+| `SAT-06..08` | ThermoCore CPU | `thermo_core.v (25,421 cells)` | Kogge-Stone + Rot32 + Fwd | `Sec 7,10: Prefix & DAG Commute` | 3.52 GHz |
+| `SAT-09` | MESI Coherence | `mesi_coherence_ctrl.v (1,742 cells)` | SWMR Inductive Miter | `Sec 8: mesi_trace_safe` | 21.66 GHz |
+| `SAT-10` | AES Side-Channel | `wddl_aes_sbox_shield.v (700 cells)` | Constant Hamming Weight = 8 | `Sec 9: wddl_key_independence` | 448.43 GHz |
+| `SAT-11` | Spectre-v1 OoO | `spec_barrier_guard.v (81 cells)` | LFENCE / InvisiSpec Non-Interf | `Sec 12: spectre_noninterference` | 33.62 GHz |
+| `SAT-12` | Fault-Injection DFA | `aes_tmr_fault_voter.v (106 cells)` | TMR Masking & Dual-Rail Trap | `Sec 14: tmr_masks_single_fault` | 38.97 GHz |
+| `SAT-13` | 5nm Clock Tree ICG | `clock_gate_icg.v (31 cells)` | Glitch-Free ICG Latch Safety | `Sec 15: icg_no_glitch_clk_high` | 75.70 GHz |
+| `SAT-14` | FIPS 203 ML-KEM PQC | `kyber_ntt_butterfly.v (2,690 cells)` | Butterfly Conservation + Barrett | `Sec 16: kyber_ct_zero_leak` | 4.41 GHz |
+| `SAT-15` | 5nm Systolic AI | `systolic_mac_pe.v (859 cells/PE)` | 2^48 Split-Adder INT32 Sat | `Sec 17: wavefront_dotProduct` | 5.37 GHz |
+| `SAT-16` | SoC Power Arbiter | `soc_power_arbiter.v (534 cells)` | 2^136 One-Hot + Iso + Liveness | `Sec 18: socArbGrant & EMIR/Xtalk` | 16.41 GHz |
+| `SAT-17` | 2D Mesh NoC XY | `noc_xy_router.v (108 cells)` | One-Hot + No Y->X Turn Acyclic | `Sec 20: nocXy_no_y_to_x_turn` | 23.71 GHz |
+| `SAT-18` | DOM Masked Silicon | `dom_and_gadget.v (114 cells)` | 2^40 Correct + t-SNI Bijection | `Sec 21: domAnd & t-SNI Uniform` | 83.54 GHz |
+| `SAT-19` | Verified .th HLS | `hls_chacha20_qr.v (1,315 cells)` | 2^128 Seq Pipelined === Golden | `Sec 10: IR DAG + Auto-SAT` | 3.61 GHz |
+| `SAT-20` | W4A8 LLM Dequant MAC | `w4a8_dequant_mac.v (1,088 cells)` | 2^48 INT4 Dequant + INT32 Sat | `Sec 22: w4a8DequantMac & BW` | 5.56 GHz |
+| `SAT-21` | MoE Top-2 Router | `moe_top2_router.v (335 cells)` | 2^32 Distinct + Global Top-2 | `Sec 22: moeTop2_optimal & Ring` | 10.80 GHz |
+| `SPICE-CI` | ngspice MNA Parity | `thermo_soc_*.cir (5nm/7nm/130nm)` | 256-Node .OP + 6-Bus .TRAN | `Sec 19: dynPower & EDP Scaling` | < 0.1 mV err |
+<!-- END THERMO_SCORECARD -->
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -174,6 +225,10 @@ cargo run --release --bin thermo -- host
 # Multi-point sim-to-real OLS calibration suite (save profile & apply to `thermo run`)
 cargo run --release --bin thermo -- calibrate --save host_profile.json
 cargo run --release --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration host_profile.json
+
+# Generate or CI-check the live zero-drift Verification Scorecard in README.md
+cargo run --bin thermo -- report --markdown
+cargo run --bin thermo -- report --check README.md
 
 # Browse / inspect / test the Agent Project Library
 cargo run --bin thermo -- library list

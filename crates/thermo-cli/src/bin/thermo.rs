@@ -80,6 +80,9 @@ fn print_help() {
     println!(
         "  llm        Run Multi-Chiplet Quantized LLM Inference Engine (W4A8/W8A8/FP16, KV-Cache, MoE, UCIe)"
     );
+    println!(
+        "  report     Generate or CI-check live zero-drift Verification Scorecard (--markdown | --sync | --check)"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -138,6 +141,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "noc" => thermo_cli::commands::noc::run(&forwarded),
         "dom" => thermo_cli::commands::dom::run(&forwarded),
         "llm" => thermo_cli::commands::llm::run(&forwarded),
+        "report" => thermo_cli::commands::report::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

@@ -11,6 +11,7 @@ pub mod llm;
 pub mod noc;
 pub mod pqc;
 pub mod quantum;
+pub mod report;
 pub mod run;
 pub mod sidechannel;
 pub mod sim;
