@@ -32,36 +32,18 @@ pub fn emit_kyber_ntt_butterfly_verilog() -> String {
     s.push_str("    output wire [11:0] u_add,\n");
     s.push_str("    output wire [11:0] v_sub\n");
     s.push_str(");\n");
+    s.push_str("    /* verilator lint_off UNUSEDSIGNAL */\n");
     s.push_str("    wire [12:0] sum_raw = {1'b0, a} + {1'b0, t};\n");
     s.push_str(
         "    wire [12:0] sum_red = (sum_raw >= 13'd3329) ? (sum_raw - 13'd3329) : sum_raw;\n",
     );
     s.push_str("    wire [12:0] diff_red = (a >= t) ? ({1'b0, a} - {1'b0, t}) : ({1'b0, a} + 13'd3329 - {1'b0, t});\n");
-    s.push_str("    /* verilator lint_off UNUSEDSIGNAL */\n");
     s.push_str("    assign u_add = sum_red[11:0];\n");
     s.push_str("    assign v_sub = diff_red[11:0];\n");
     s.push_str("    /* verilator lint_on UNUSEDSIGNAL */\n");
     s.push_str("endmodule\n\n");
 
-    // 2. Constant-time 14-bit Barrett reduction: exact x % 3329 for all x in [0, 16383]
-    s.push_str("module kyber_barrett_reduce14_comb (\n");
-    s.push_str("    input  wire [13:0] x,\n");
-    s.push_str("    output wire [11:0] r_mod_q\n");
-    s.push_str(");\n");
-    s.push_str("    /* verilator lint_off UNUSEDSIGNAL */\n");
-    s.push_str(
-        "    // floor(2^26 / 3329) = 20158 -> exact quotient within 1 across all 2^14 inputs\n",
-    );
-    s.push_str("    wire [29:0] mul_barrett = {16'd0, x} * 30'd20158;\n");
-    s.push_str("    wire [3:0]  q_hat = mul_barrett[29:26];\n");
-    s.push_str("    wire [15:0] q_mul = {12'd0, q_hat} * 16'd3329;\n");
-    s.push_str("    wire [15:0] rem_0 = {2'd0, x} - q_mul;\n");
-    s.push_str("    wire [15:0] rem_1 = (rem_0 >= 16'd3329) ? (rem_0 - 16'd3329) : rem_0;\n");
-    s.push_str("    assign r_mod_q = rem_1[11:0];\n");
-    s.push_str("    /* verilator lint_on UNUSEDSIGNAL */\n");
-    s.push_str("endmodule\n\n");
-
-    // 3. 3-Stage Pipelined 5nm Constant-Time FIPS 203 Cooley-Tukey Butterfly (4.20 GHz timing-closed)
+    // 2. 3-Stage Pipelined 5nm Constant-Time FIPS 203 Cooley-Tukey Butterfly (4.20 GHz timing-closed)
     s.push_str("module kyber_ntt_butterfly (\n");
     s.push_str("    input  wire        clk,\n");
     s.push_str("    input  wire        rst_n,\n");
@@ -200,6 +182,22 @@ pub fn emit_kyber_ntt_sat_miter() -> String {
     s.push_str("//   3. Cooley-Tukey diff conservation / bijectivity: mod_sub(u_add, v_sub) === mod_add(t, t) (2t mod 3329)\n");
     s.push_str("//   4. Constant-time 14-bit Barrett reduction matches exact x mod 3329 across ALL 2^14 inputs\n");
     s.push_str("`timescale 1ns/1ps\n\n");
+    s.push_str(
+        "// Constant-time 14-bit Barrett reduction: exact x % 3329 for all x in [0, 16383]\n",
+    );
+    s.push_str("module kyber_barrett_reduce14_comb (\n");
+    s.push_str("    input  wire [13:0] x,\n");
+    s.push_str("    output wire [11:0] r_mod_q\n");
+    s.push_str(");\n");
+    s.push_str("    /* verilator lint_off UNUSEDSIGNAL */\n");
+    s.push_str("    wire [29:0] mul_barrett = {16'd0, x} * 30'd20158;\n");
+    s.push_str("    wire [3:0]  q_hat = mul_barrett[29:26];\n");
+    s.push_str("    wire [15:0] q_mul = {12'd0, q_hat} * 16'd3329;\n");
+    s.push_str("    wire [15:0] rem_0 = {2'd0, x} - q_mul;\n");
+    s.push_str("    wire [15:0] rem_1 = (rem_0 >= 16'd3329) ? (rem_0 - 16'd3329) : rem_0;\n");
+    s.push_str("    assign r_mod_q = rem_1[11:0];\n");
+    s.push_str("    /* verilator lint_on UNUSEDSIGNAL */\n");
+    s.push_str("endmodule\n\n");
     s.push_str("module miter_kyber_butterfly_ct (\n");
     s.push_str("    input  wire [11:0] a,\n");
     s.push_str("    input  wire [11:0] t,\n");
@@ -285,10 +283,10 @@ mod tests {
         let sat = emit_kyber_ntt_sat_miter();
 
         assert!(rtl.contains("module kyber_mod_add_sub_comb"));
-        assert!(rtl.contains("module kyber_barrett_reduce14_comb"));
         assert!(rtl.contains("module kyber_ntt_butterfly "));
-        assert_eq!(rtl.matches("endmodule").count(), 3);
+        assert_eq!(rtl.matches("endmodule").count(), 2);
         assert!(tb.contains("KYBER_NTT_COSIM_PASS:"));
+        assert!(sat.contains("module kyber_barrett_reduce14_comb"));
         assert!(sat.contains("module miter_kyber_butterfly_ct"));
         assert!(sat.contains("inv_barrett14_exact"));
         assert!(sat.contains("all_invariants_hold"));

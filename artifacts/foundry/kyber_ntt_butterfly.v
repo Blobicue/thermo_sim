@@ -9,27 +9,12 @@ module kyber_mod_add_sub_comb (
     output wire [11:0] u_add,
     output wire [11:0] v_sub
 );
+    /* verilator lint_off UNUSEDSIGNAL */
     wire [12:0] sum_raw = {1'b0, a} + {1'b0, t};
     wire [12:0] sum_red = (sum_raw >= 13'd3329) ? (sum_raw - 13'd3329) : sum_raw;
     wire [12:0] diff_red = (a >= t) ? ({1'b0, a} - {1'b0, t}) : ({1'b0, a} + 13'd3329 - {1'b0, t});
-    /* verilator lint_off UNUSEDSIGNAL */
     assign u_add = sum_red[11:0];
     assign v_sub = diff_red[11:0];
-    /* verilator lint_on UNUSEDSIGNAL */
-endmodule
-
-module kyber_barrett_reduce14_comb (
-    input  wire [13:0] x,
-    output wire [11:0] r_mod_q
-);
-    /* verilator lint_off UNUSEDSIGNAL */
-    // floor(2^26 / 3329) = 20158 -> exact quotient within 1 across all 2^14 inputs
-    wire [29:0] mul_barrett = {16'd0, x} * 30'd20158;
-    wire [3:0]  q_hat = mul_barrett[29:26];
-    wire [15:0] q_mul = {12'd0, q_hat} * 16'd3329;
-    wire [15:0] rem_0 = {2'd0, x} - q_mul;
-    wire [15:0] rem_1 = (rem_0 >= 16'd3329) ? (rem_0 - 16'd3329) : rem_0;
-    assign r_mod_q = rem_1[11:0];
     /* verilator lint_on UNUSEDSIGNAL */
 endmodule
 

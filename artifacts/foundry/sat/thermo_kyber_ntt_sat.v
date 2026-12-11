@@ -6,6 +6,21 @@
 //   4. Constant-time 14-bit Barrett reduction matches exact x mod 3329 across ALL 2^14 inputs
 `timescale 1ns/1ps
 
+// Constant-time 14-bit Barrett reduction: exact x % 3329 for all x in [0, 16383]
+module kyber_barrett_reduce14_comb (
+    input  wire [13:0] x,
+    output wire [11:0] r_mod_q
+);
+    /* verilator lint_off UNUSEDSIGNAL */
+    wire [29:0] mul_barrett = {16'd0, x} * 30'd20158;
+    wire [3:0]  q_hat = mul_barrett[29:26];
+    wire [15:0] q_mul = {12'd0, q_hat} * 16'd3329;
+    wire [15:0] rem_0 = {2'd0, x} - q_mul;
+    wire [15:0] rem_1 = (rem_0 >= 16'd3329) ? (rem_0 - 16'd3329) : rem_0;
+    assign r_mod_q = rem_1[11:0];
+    /* verilator lint_on UNUSEDSIGNAL */
+endmodule
+
 module miter_kyber_butterfly_ct (
     input  wire [11:0] a,
     input  wire [11:0] t,
