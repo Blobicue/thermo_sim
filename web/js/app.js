@@ -58,6 +58,12 @@ import {
   renderLlmFrame,
   stopLlmPlayback
 } from "./render_llm.js";
+import {
+  parseAndApplyHash,
+  syncHashFromUi,
+  wireShareButton
+} from "./permalinks.js";
+import { initGuidedDemos } from "./demos.js";
 
 function renderSlotList() {
   const container = document.getElementById("clusterSlotList");
@@ -241,6 +247,7 @@ export function runSimulation() {
       return;
     }
 
+    syncHashFromUi();
     state.lastResult = res.json;
     const r = state.lastResult;
     const labels = {
@@ -579,4 +586,20 @@ document.getElementById("mesiCore0Editor").value = window.THERMO_EXAMPLES.mesi_p
 document.getElementById("mesiCore1Editor").value = window.THERMO_EXAMPLES.mesi_consumer_core1;
 document.getElementById("thEditor").value = window.THERMO_LANG_EXAMPLES.chacha20_quarter_round;
 renderSlotList();
-loadWasm(runSimulation);
+wireShareButton();
+initGuidedDemos((mode) => setMode(mode));
+
+// Hydrate initial deep-link URL hash (if present) before first WASM run, and respond to hashchange
+const initialHashMode = parseAndApplyHash(window.location.hash);
+window.addEventListener("hashchange", () => {
+  const m = parseAndApplyHash(window.location.hash);
+  if (m) setMode(m);
+});
+
+loadWasm(() => {
+  if (initialHashMode) {
+    setMode(initialHashMode);
+  } else {
+    runSimulation();
+  }
+});

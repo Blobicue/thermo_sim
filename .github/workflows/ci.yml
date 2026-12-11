@@ -234,6 +234,7 @@ jobs:
           cargo run --bin thermo -- llm --model mixtral --parallel moe --ctx 4096 --batch 8
           cargo run --bin thermo -- llm --model llama70b --parallel tp --pdk 7nm --ctx 8192
           cargo run --bin thermo -- audit
+          cargo run --bin thermo -- report --check README.md
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
@@ -1042,11 +1043,45 @@ jobs:
               await page.waitForFunction(() => document.getElementById("perfMeta").innerText.includes("Llama-3-70B"), { timeout: 10000 });
               console.log("  [E2E PASS] Multi-Chiplet LLM Llama-70B FP16 TP verified live");
 
+              // Exercise v2.4.0 5-Card Guided Demo Strip + "What to watch" callout + Share Link + Toggle
+              for (const [demoId, expectedTab] of [
+                ["llm_w4a8", "tab=llm"],
+                ["noc_deadlock", "tab=noc"],
+                ["dom_glitch", "tab=dom"],
+                ["aes_cpa", "tab=sidechannel"],
+                ["th_hls", "tab=compiler"]
+              ]) {
+                await page.click("#demoBtn_" + demoId);
+                await page.waitForFunction((tok) => {
+                  const callout = document.getElementById("demoCallout");
+                  return window.location.hash.includes(tok) && callout && callout.innerText.includes("What to watch");
+                }, expectedTab, { timeout: 10000 });
+              }
+              await page.click("#shareLinkBtn");
+              await page.waitForFunction(() => document.getElementById("shareLinkBtn").innerText.includes("Copied"), { timeout: 5000 });
+              await page.click("#toggleDemosBtn");
+              await page.waitForFunction(() => document.getElementById("demoCardsWrap").style.display === "none", { timeout: 5000 });
+              await page.click("#toggleDemosBtn");
+              console.log("  [E2E PASS] All 5 Guided Demo cards, Share Link & Hide/Show toggle verified live");
+
+              // Exercise v2.4.0 Deep-Link URL Hydration in a fresh page navigation
+              const deepPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+              deepPage.on("pageerror", (e) => errors.push("DEEP_PAGEERROR: " + e.message));
+              deepPage.on("console", (msg) => {
+                if (msg.type() === "error") errors.push("DEEP_CONSOLE_ERROR: " + msg.text());
+              });
+              await deepPage.goto("http://127.0.0.1:8765/index.html#tab=llm&model=llama70b&prec=fp16&par=tp&ctx=8192&batch=4&pdk=130nm", { waitUntil: "networkidle" });
+              await deepPage.waitForFunction(() => {
+                const el = document.getElementById("perfMeta");
+                return el && el.innerText.includes("Llama-3-70B") && el.innerText.includes("FP16") && el.innerText.includes("130nm");
+              }, { timeout: 15000 });
+              console.log("  [E2E PASS] Deep-link URL hydration (#tab=llm&model=llama70b&prec=fp16&pdk=130nm) verified live");
+
               await browser.close();
               if (errors.length > 0) {
                 console.error("E2E FAILURES:\n" + errors.join("\n"));
                 process.exit(1);
               }
-              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 14 WASM tabs + interactive controls verified with 0 console/page/HTTP errors!");
+              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 14 WASM tabs, 5 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
             })();
           '
