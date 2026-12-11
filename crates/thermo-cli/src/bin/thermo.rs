@@ -95,6 +95,9 @@ fn print_help() {
     println!(
         "  fault-inject Run single-bit fault-injection campaign (dom_and_gadget vs dom_tmr_sec_and) or parse iverilog FI logs"
     );
+    println!(
+        "  ternary    Run 1.58-bit Balanced-Ternary CNTFET/ZVS Accelerator & 3-Way Security-vs-Energy TVLA"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -158,6 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "char-cell" => thermo_cli::commands::char_cell::run(&forwarded),
         "sec-audit" => thermo_cli::commands::sec_audit::run(&forwarded),
         "fault-inject" => thermo_cli::commands::sec_audit::run_fault_inject(&forwarded),
+        "ternary" => thermo_cli::commands::ternary::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

@@ -436,6 +436,7 @@
             <button id="modeSocBtn" class="btn btn-tab active" type="button">Multi-Node SoC Tape-Out</button>
             <button id="modeSecAuditBtn" class="btn btn-tab" type="button">Security Audit SDK</button>
             <button id="modeShuttleBtn" class="btn btn-tab" type="button">Silicon Shuttle &amp; SPICE</button>
+            <button id="modeTernaryBtn" class="btn btn-tab" type="button">1.58b Ternary ZVS</button>
             <button id="modeLlmBtn" class="btn btn-tab" type="button">Chiplet LLM Inference Lab</button>
             <button id="modeNocBtn" class="btn btn-tab" type="button">2D Mesh NoC Lab</button>
             <button id="modeDomBtn" class="btn btn-tab" type="button">DOM Masking Lab</button>
@@ -565,6 +566,40 @@
           <div id="shuttleCustomTvlaOut" class="scroll-box mono" style="padding:0.45rem 0.65rem;font-size:0.72rem;min-height:36px;">Paste any VCD trace above and click Run to execute real Welch t-test TVLA in WASM.</div>
         </div>
 
+        <!-- v3.2.0 1.58-Bit Ternary CNTFET/ZVS Accelerator & 3-Way Security-vs-Energy TVLA Controls -->
+        <div id="ternaryControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            <strong>1.58-Bit Balanced-Ternary CNTFET / ZVS Resonant Lab</strong> — Head-to-head 3-way Security-vs-Energy Pareto (<code class="mono">SAT-24</code> + Lean 4 Sec 25 + live <code class="mono">ngspice -b</code> &amp; <code class="mono">iverilog</code> VCD TVLA): exposes real <code class="mono">w=0</code> MTCMOS sparsity leakage in Sparse-Gated ZVS vs. FIPS 140-3 constant-power <code class="mono">AD_BAL-Full</code>!
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="ternarySparsitySlider"><span>Weight Sparsity (w=0)</span><span id="ternarySparsityVal" class="mono">38%</span></label>
+              <input id="ternarySparsitySlider" type="range" min="0" max="70" step="2" value="38">
+            </div>
+            <div>
+              <label class="field-label" for="ternaryQSlider"><span>Resonant LC Quality Q</span><span id="ternaryQVal" class="mono">Q=50</span></label>
+              <input id="ternaryQSlider" type="range" min="5" max="100" step="5" value="50">
+            </div>
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="ternaryBatchSlider"><span>Systolic Batch Reuse B</span><span id="ternaryBatchVal" class="mono">B=16</span></label>
+              <input id="ternaryBatchSlider" type="range" min="1" max="16" step="1" value="16">
+            </div>
+            <div>
+              <label class="field-label" for="ternaryVmidSlider"><span>V_MID Rail Offset Drift</span><span id="ternaryVmidVal" class="mono">0 mV</span></label>
+              <input id="ternaryVmidSlider" type="range" min="0" max="150" step="5" value="0">
+            </div>
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="ternaryTracesSlider"><span>TVLA Trace Cycles</span><span id="ternaryTracesVal" class="mono">2000 cyc</span></label>
+              <input id="ternaryTracesSlider" type="range" min="500" max="5000" step="250" value="2000">
+            </div>
+          </div>
+          <button id="downloadTernarySpiceBtn" class="btn" type="button" style="justify-content:center;">Download 3-Tier CNTFET/ZVS SPICE .cir Deck</button>
+        </div>
+
         <!-- v2.3.0 Multi-Chiplet Quantized LLM Inference Lab Controls -->
         <div id="llmControls" style="display:none;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
@@ -572,19 +607,21 @@
           </div>
           <div class="control-row">
             <div>
-              <label class="field-label" for="llmModelSelect"><span>LLM Architecture</span><span class="mono">3 Presets</span></label>
+              <label class="field-label" for="llmModelSelect"><span>LLM Architecture</span><span class="mono">4 Presets</span></label>
               <select id="llmModelSelect">
                 <option value="0">Llama-3-8B Dense (GQA 4:1)</option>
                 <option value="1" selected>Mixtral-4x7B MoE (Top-2 of 4)</option>
                 <option value="2">Llama-3-70B Dense (GQA 8:1)</option>
+                <option value="3">BitNet-b1.58-2B-4T (1.58-bit Ternary)</option>
               </select>
             </div>
             <div>
-              <label class="field-label" for="llmPrecSelect"><span>Active Precision</span><span class="mono">3-Way A/B</span></label>
+              <label class="field-label" for="llmPrecSelect"><span>Active Precision</span><span class="mono">4-Way A/B</span></label>
               <select id="llmPrecSelect">
                 <option value="0" selected>W4A8 (INT4 Dequant &times; INT8)</option>
                 <option value="1">W8A8 (INT8 &times; INT8)</option>
                 <option value="2">FP16 / BF16 Baseline</option>
+                <option value="3">BitNet 1.58-Bit ({-1,0,+1} Byte5)</option>
               </select>
             </div>
           </div>
@@ -602,6 +639,7 @@
                 <option value="0" selected>5nm FinFET (4.8 TB/s HBM3E)</option>
                 <option value="1">7nm ASAP7 (3.6 TB/s HBM3)</option>
                 <option value="2">130nm SkyWater (0.48 TB/s)</option>
+                <option value="3">3-Rail GAA CNTFET + ZVS LC (6.4 TB/s)</option>
               </select>
             </div>
           </div>
@@ -1375,6 +1413,50 @@
               <span class="panel-sub mono">Run directly via ngspice -b (.MEASURE TRAN tphl/tplh/q_vdd)</span>
             </div>
             <pre id="shuttleSpiceDeckPreview" class="scroll-box mono" style="max-height:170px;font-size:0.69rem;line-height:1.4;margin:0;white-space:pre;"></pre>
+          </div>
+        </section>
+
+        <!-- v3.2.0 1.58-Bit Ternary CNTFET/ZVS & 3-Way Security-vs-Energy TVLA View -->
+        <section id="ternaryView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">1.58-Bit Ternary CNTFET / ZVS Resonant Accelerator &amp; 3-Way Security-vs-Energy TVLA</span>
+              <span class="pill ready">SAT-24 + LEAN 4 SEC 25 + LIVE NGSPICE &amp; IVERILOG VCD TVLA</span>
+            </div>
+            <div id="ternaryKpiGrid" class="kpi-grid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--cyan)">Honest 3-Tier Pareto: Binary CMOS vs. Sparse-Gated ZVS (w=0 Leak) vs. AD_BAL-Full</span>
+              <span class="panel-sub mono">SAT-24 Const-10 Rail Invariant · Set CR / CP / CD Calibrated</span>
+            </div>
+            <div id="ternaryTableBox" class="scroll-box mono" style="font-size:0.74rem;line-height:1.6;"></div>
+          </div>
+
+          <section class="charts-grid">
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--amber)">Full-System Energy Breakdown (fJ/MAC, sqrt scale)</span>
+                <span id="ternaryParetoMeta" class="chart-meta mono"></span>
+              </div>
+              <svg id="plotTernaryPareto" class="plot" viewBox="0 0 460 180" style="height:180px;"></svg>
+            </div>
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--rose)">3-Way Welch |t| Waveform Across 4-Phase ZVS Cycle</span>
+                <span id="ternaryTvlaMeta" class="chart-meta mono"></span>
+              </div>
+              <svg id="plotTernaryTvla" class="plot" viewBox="0 0 460 180" style="height:180px;"></svg>
+            </div>
+          </section>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--violet)">Live 3-Tier CNTFET / ZVS Resonant SPICE .cir Deck (Binary vs. Sparse vs. AD_BAL-Full)</span>
+              <span class="panel-sub mono">Execute directly via ngspice -b (.MEASURE TRAN e_bin / e_sp_w1 / e_sp_w0 / e_ab_w1 / e_ab_w0)</span>
+            </div>
+            <pre id="ternarySpiceDeckPreview" class="scroll-box mono" style="max-height:175px;font-size:0.69rem;line-height:1.4;margin:0;white-space:pre;"></pre>
           </div>
         </section>
 

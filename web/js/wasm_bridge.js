@@ -134,3 +134,8 @@ export const runWasmSecAuditSdk = (tierIdx, tvlaOrder, numCycles, fiInjections) 
   callWasmJson(() =>
     state.wasm.run_sec_audit_sdk_json(tierIdx, tvlaOrder, numCycles, fiInjections)
   );
+
+export const runWasmTernaryZvs = (sparsityPct, lcQ, batchReuse, vmidMv, traces, seed = 0) =>
+  callWasmJson(() =>
+    state.wasm.run_ternary_zvs_json(sparsityPct, lcQ, batchReuse, vmidMv, traces, seed)
+  );

@@ -50,6 +50,13 @@ export const GUIDED_DEMOS = [
     tag: "SARIF · DOM+TMR · SAT-23",
     hash: "#tab=sec_audit&tier=1&order=2&cycles=800",
     watch: "Watch 2-share DOM (d=1) pass 1st-order TVLA (|t1|<4.5) yet trigger a bright red 2nd-order bivariate leak (|t2|>15), then switch to 3-share DOM (d=2) + TMR to pass with 0% SDC & export SARIF/HTML!"
+  },
+  {
+    id: "ternary_zvs",
+    title: "1.58b CNTFET ZVS & TVLA",
+    tag: "BitNet · SAT-24 · Lean Sec 25",
+    hash: "#tab=ternary&sparsity=38&q=50&batch=16&vmid=0&traces=2000",
+    watch: "Sparse-Gated Ternary ZVS hits 30.4x energy savings vs INT8 but FAILS TVLA (|t|≈28) from w=0 power gating; AD_BAL-Full passes FIPS 140-3 (|t|<4.5) while still beating INT8 by ~17x!"
   }
 ];
 

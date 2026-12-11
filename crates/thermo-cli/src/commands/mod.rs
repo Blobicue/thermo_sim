@@ -20,6 +20,7 @@ pub mod sim;
 pub mod soc;
 pub mod spectre;
 pub mod systolic;
+pub mod ternary;
 pub mod tree;
 pub mod tvla_vcd;
 pub mod vcd_power;

@@ -348,6 +348,13 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 "[+] Exported Combined SCA+FI DOM+TMR (dom_tmr_sec_and) RTL + Gate-FI TB + SAT-23 artifacts!"
             );
 
+            thermo_formal::formal::ternary_zvs_rtl::export_ternary_zvs_artifacts(
+                std::path::Path::new("."),
+            )?;
+            println!(
+                "[+] Exported 1.58-Bit Balanced-Ternary CNTFET/ZVS MAC (bitnet_ternary_zvs_mac.v) + TB/TVLA + SAT-24 artifacts!"
+            );
+
             if let Ok(chacha_th) = fs::read_to_string("examples/lang/chacha20_quarter_round.th")
                 && let Ok(hls_rep) =
                     thermo_sim::hls_synth::synthesize_th_to_hls(&chacha_th, Some("hls_chacha20_qr"))
