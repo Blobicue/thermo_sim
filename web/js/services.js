@@ -5,8 +5,8 @@
 export const FUNNEL_CONFIG = {
   // Primary contact email (used for mailto: fallback & NDA scoping brief)
   contactEmail: "owencruise1@gmail.com",
-  // Optional: paste your live Cal.com or Calendly URL (e.g., "https://cal.com/yourhandle/20min-rtl-diagnostic")
-  bookingUrl: "",
+  // Live Cal.com booking URL (wires all [data-booking-cta] buttons on services.html)
+  bookingUrl: "https://cal.com/blobicue",
   // Optional: paste your live Formspree / Web3Forms / Loops endpoint URL for one-click server submission
   formEndpoint: "",
   // Toggle true to display explicit starting prices on Tier 2 / Tier 3 cards
