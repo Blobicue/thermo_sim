@@ -291,6 +291,13 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "[+] Exported FIPS 203 ML-KEM Kyber NTT Butterfly RTL/TB/SAT artifacts to artifacts/foundry/"
             );
+
+            thermo_formal::formal::systolic_mac_rtl::export_systolic_mac_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported 5nm Systolic AI Saturating MAC PE RTL/TB/SAT artifacts to artifacts/foundry/"
+            );
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");

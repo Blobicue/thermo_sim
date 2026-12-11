@@ -13,6 +13,7 @@ pub mod ml_kem_ntt;
 pub mod physical_layout;
 pub mod sidechannel;
 pub mod speculative_ooo;
+pub mod systolic_array;
 pub mod trace_export;
 pub mod vcd_power;
 

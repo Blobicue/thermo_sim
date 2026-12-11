@@ -27,6 +27,7 @@ pub mod sc_verilog_verifier;
 pub mod scp_attestation;
 pub mod spec_barrier_rtl;
 pub mod stream_quantization;
+pub mod systolic_mac_rtl;
 pub mod t_gate_optimizer;
 pub mod tactic_morphogenesis;
 pub mod thermo_cluster_soc_rtl;

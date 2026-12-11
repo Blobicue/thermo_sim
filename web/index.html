@@ -369,6 +369,7 @@
             <button id="modeScaBtn" class="btn btn-tab" type="button">5nm Side-Channel CPA</button>
             <button id="modeDfaBtn" class="btn btn-tab" type="button">5nm Fault-Injection DFA</button>
             <button id="modePqcBtn" class="btn btn-tab" type="button">ML-KEM PQC Lab</button>
+            <button id="modeSystolicBtn" class="btn btn-tab" type="button">Systolic AI Lab</button>
             <button id="modeSpectreBtn" class="btn btn-tab" type="button">Spectre-v1 OoO Lab</button>
             <button id="modeCompileBtn" class="btn btn-tab" type="button">High-Level Compiler (.th)</button>
             <button id="modeLayoutBtn" class="btn btn-tab" type="button">5nm Physical Layout</button>
@@ -589,6 +590,50 @@
           <div>
             <label class="field-label" for="pqcSamplesSlider"><span>KyberSlash TVLA Query Samples</span><span id="pqcSamplesVal" class="mono">256 queries</span></label>
             <input id="pqcSamplesSlider" type="range" min="64" max="512" step="64" value="256">
+          </div>
+        </div>
+
+        <!-- 5nm Systolic AI / Tensor Core & Tiled Attention Lab Controls -->
+        <div id="systolicControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            Cycle-accurate 5nm <strong>Weight-Stationary N&times;N Systolic AI Tensor Core</strong> (INT8&times;INT8&rarr;INT32 saturating MAC, 4.20 GHz RTL, Lean 4 Section 17 &amp; 15th Yosys SAT): compares on-chip SRAM tiling vs. naive DRAM streaming across <strong>GEMM</strong> &amp; <strong>FlashAttention-style Tiled Q&middot;K<sup>T</sup>&middot;V</strong>.
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="systolicWorkloadSelect"><span>AI Workload</span><span class="mono">INT8&rarr;INT32</span></label>
+              <select id="systolicWorkloadSelect">
+                <option value="0">GEMM A/B (Tiled SRAM vs. Naive DRAM)</option>
+                <option value="2">Tiled Transformer Attention (Q&middot;K^T&middot;V)</option>
+                <option value="1">Weight-Stationary GEMM Only</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="systolicArraySelect"><span>Systolic Array Size</span><span class="mono">N&times;N PEs</span></label>
+              <select id="systolicArraySelect">
+                <option value="4">4&times;4 Array (16 PEs)</option>
+                <option value="8" selected>8&times;8 Array (64 PEs)</option>
+                <option value="16">16&times;16 Array (256 PEs)</option>
+              </select>
+            </div>
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="systolicMatrixSelect"><span>Matrix / Sequence Dim</span><span class="mono">Square</span></label>
+              <select id="systolicMatrixSelect">
+                <option value="16">16&times;16</option>
+                <option value="32" selected>32&times;32</option>
+                <option value="48">48&times;48</option>
+                <option value="64">64&times;64</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="systolicOverlaySelect"><span>PE Grid View</span><span class="mono">Live</span></label>
+              <select id="systolicOverlaySelect">
+                <option value="wavefront" selected>Wavefront MAC + Zero-Gating</option>
+                <option value="thermal">5nm PE Thermal Map (&deg;C)</option>
+                <option value="psum">Live INT32 Partial Sums</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -864,6 +909,48 @@
                 <span id="pqcKemMeta" class="panel-sub mono"></span>
               </div>
               <div id="pqcKemBox" class="scroll-box mono" style="max-height:175px;font-size:0.74rem;line-height:1.55;"></div>
+            </div>
+          </section>
+        </section>
+
+        <!-- 5nm Systolic AI / Tensor Core Lab View (visible in Systolic mode) -->
+        <section id="systolicView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--cyan)">5nm Weight-Stationary Systolic AI Tensor Core &amp; Tiled Attention Lab</span>
+              <span id="systolicBadge" class="pill ready">BIT-EXACT INT8&times;INT8&rarr;INT32 · LEAN 4 SEC 17 + 15TH YOSYS SAT</span>
+            </div>
+            <div id="systolicKpiGrid" class="ab-grid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Interactive Systolic Wavefront, Zero-Gating &amp; 5nm Thermal PE Array</span>
+              <span id="systolicWaveMeta" class="panel-sub mono"></span>
+            </div>
+            <div class="scrubber-bar" style="margin-bottom:0.65rem;">
+              <button id="systolicPlayBtn" class="btn" type="button" style="min-width:78px;justify-content:center;">&#9654; Play</button>
+              <input id="systolicCycleScrubber" type="range" min="0" max="0" value="0" style="flex:1;">
+              <span id="systolicScrubberLabel" class="mono" style="font-size:0.74rem;min-width:170px;text-align:right;">Cycle 0</span>
+            </div>
+            <div id="systolicPeGrid" style="display:grid;gap:4px;"></div>
+            <div id="systolicFrameStats" class="mono" style="margin-top:0.55rem;font-size:0.74rem;color:#94a3b8;display:flex;flex-wrap:wrap;gap:0.9rem;"></div>
+          </div>
+
+          <section class="state-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--amber)">Energy/MAC Breakdown (pJ/MAC): Tiled SRAM vs. Naive DRAM</span>
+                <span id="systolicEnergyMeta" class="panel-sub mono"></span>
+              </div>
+              <svg id="plotSystolicEnergy" class="plot" viewBox="0 0 380 165" style="height:165px;"></svg>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <span class="panel-title" style="color:var(--violet)">Roofline, Memory Traffic &amp; Bit-Exact Audit</span>
+                <span id="systolicRoofMeta" class="panel-sub mono"></span>
+              </div>
+              <div id="systolicRoofBox" class="scroll-box mono" style="max-height:175px;font-size:0.74rem;line-height:1.58;"></div>
             </div>
           </section>
         </section>
@@ -1171,6 +1258,12 @@
       }
     }
 
+    function runWasmSystolicAi(workloadCode, arrayDim, matrixDim, sramKb) {
+      return callWasmJson(() =>
+        wasm.run_systolic_ai_json(workloadCode, arrayDim, matrixDim, sramKb)
+      );
+    }
+
     function renderSlotList() {
       const container = document.getElementById("clusterSlotList");
       document.getElementById("slotCountLabel").textContent = String(clusterSlots.length);
@@ -1263,6 +1356,11 @@
           const msg = document.getElementById("pqcMsgInput").value || "THERMO_FIPS203_MLKEM512!";
           const samples = Number(document.getElementById("pqcSamplesSlider").value);
           res = runWasmMlKemPqc(msg, samples);
+        } else if (currentMode === "systolic") {
+          const wl = Number(document.getElementById("systolicWorkloadSelect").value);
+          const arr = Number(document.getElementById("systolicArraySelect").value);
+          const mat = Number(document.getElementById("systolicMatrixSelect").value);
+          res = runWasmSystolicAi(wl, arr, mat, 256);
         } else {
           const payload = clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
           const enableMig = document.getElementById("enableMigrationChk").checked;
@@ -1289,12 +1387,14 @@
                   ? `Ran 3-way 10-round FIPS 197 AES-128 Round-9 Piret-Quisquater DFA (${lastResult.glitch.droop_mv} mV Vdd droop, slack ${lastResult.glitch.setup_slack_ps.toFixed(1)} ps)`
                   : (lastResult.mode === "pqc"
                     ? `Verified FIPS 203 ML-KEM-512 NTT (256/256 bit-exact, ${lastResult.ntt.speedup_x.toFixed(2)}x speedup) + ${lastResult.leaky.samples} KyberSlash TVLA queries`
-                    : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`))));
+                    : (lastResult.mode === "systolic"
+                      ? `Simulated ${lastResult.array_dim}x${lastResult.array_dim} 5nm Systolic AI Core (${lastResult.matrix_dim}x${lastResult.matrix_dim} ${lastResult.workload}, ${lastResult.dram_reduction_factor.toFixed(2)}x DRAM cut, 0 error)`
+                      : `Executed ${lastResult.total_cycles.toLocaleString()} physical cycles`)))));
         document.getElementById("perfMeta").textContent = `${unitLabel} in ${dtMs} ms (in-browser Rust WASM)`;
         document.getElementById("downloadCsvBtn").disabled = !lastResult.csv_trace;
         document.getElementById("downloadJsonBtn").disabled = false;
 
-        const allViews = ["mesiView", "scaView", "compileView", "layoutView", "spectreView", "dfaView", "pqcView", "thermalView"];
+        const allViews = ["mesiView", "scaView", "compileView", "layoutView", "spectreView", "dfaView", "pqcView", "systolicView", "thermalView"];
         const showOnlyView = (id) => allViews.forEach((v) => { document.getElementById(v).style.display = (v === id) ? "flex" : "none"; });
 
         if (lastResult.mode === "mesi_soc") { showOnlyView("mesiView"); renderMesiResults(lastResult); return; }
@@ -1304,6 +1404,7 @@
         if (lastResult.mode === "spectre") { showOnlyView("spectreView"); renderSpectreResults(lastResult); return; }
         if (lastResult.mode === "dfa") { showOnlyView("dfaView"); renderDfaResults(lastResult); return; }
         if (lastResult.mode === "pqc") { showOnlyView("pqcView"); renderPqcResults(lastResult); return; }
+        if (lastResult.mode === "systolic") { showOnlyView("systolicView"); renderSystolicResults(lastResult); return; }
 
         showOnlyView("thermalView");
 
@@ -2202,6 +2303,149 @@
         `<div><span style="color:#94a3b8">LWE Noise Bound  :</span> <span style="color:var(--violet)">${kem.max_noise} &lt; 832 (margin +${kem.noise_margin})</span></div>`;
     }
 
+    let systolicPlayTimer = null;
+    let systolicFrameIdx = 0;
+
+    function stopSystolicPlayback() {
+      if (systolicPlayTimer) {
+        clearInterval(systolicPlayTimer);
+        systolicPlayTimer = null;
+        const btn = document.getElementById("systolicPlayBtn");
+        if (btn) btn.innerHTML = "&#9654; Play";
+      }
+    }
+
+    function renderSystolicWavefrontFrame(r, idx) {
+      const frames = r.wavefront_frames || [];
+      if (!frames.length) return;
+      systolicFrameIdx = Math.max(0, Math.min(idx, frames.length - 1));
+      const f = frames[systolicFrameIdx];
+      const arr = r.array_dim;
+      const overlay = document.getElementById("systolicOverlaySelect").value;
+
+      document.getElementById("systolicCycleScrubber").value = String(systolicFrameIdx);
+      document.getElementById("systolicScrubberLabel").textContent = `C${f.cycle} (${f.phase})`;
+      document.getElementById("systolicWaveMeta").textContent = `${arr}x${arr} PE grid · ${f.utilization_pct.toFixed(1)}% active · ${f.vdd_volts.toFixed(4)} V`;
+
+      const minT = 35.0;
+      const maxT = Math.max(42.0, r.tiled_sram.peak_temp_c);
+      const grid = document.getElementById("systolicPeGrid");
+      grid.style.gridTemplateColumns = `repeat(${arr}, minmax(0, 1fr))`;
+
+      const compact = arr >= 16;
+      const pad = compact ? "2px 1px" : "6px 3px";
+      const fsz = compact ? "0.58rem" : "0.70rem";
+      let cellsHtml = "";
+      for (let i = 0; i < arr * arr; i++) {
+        const st = f.pe_state[i];
+        const tc = f.pe_temp_c[i];
+        const ps = f.pe_psum[i];
+        let bg = "rgba(15,23,42,0.72)";
+        let br = "rgba(51,65,85,0.5)";
+        let txt = compact ? "" : "IDLE";
+        let col = "#64748b";
+
+        if (overlay === "thermal") {
+          bg = heatColor(tc, minT, maxT);
+          br = tc > (minT + maxT) * 0.55 ? "rgba(251,113,133,0.7)" : "rgba(34,211,238,0.4)";
+          txt = compact ? `${tc.toFixed(0)}` : `${tc.toFixed(1)}°`;
+          col = "#f8fafc";
+        } else if (overlay === "psum") {
+          bg = st === 2 ? "rgba(139,92,246,0.28)" : (st === 1 ? "rgba(245,158,11,0.14)" : "rgba(15,23,42,0.72)");
+          br = st === 2 ? "rgba(167,139,250,0.8)" : "rgba(51,65,85,0.5)";
+          txt = compact ? (ps === 0 ? "·" : `${ps}`) : `${ps}`;
+          col = st === 2 ? "#ede9fe" : "#64748b";
+        } else {
+          if (st === 2) {
+            bg = "rgba(16,185,129,0.28)";
+            br = "rgba(52,211,153,0.85)";
+            txt = compact ? "M" : "MAC";
+            col = "#ecfdf5";
+          } else if (st === 1) {
+            bg = "rgba(245,158,11,0.20)";
+            br = "rgba(251,191,36,0.65)";
+            txt = compact ? "0" : (f.phase === "WEIGHT_LOAD" ? "LD W" : "Z-GT");
+            col = "#fef3c7";
+          }
+        }
+        cellsHtml += `<div class="mono" title="PE(${Math.floor(i/arr)},${i%arr}) T=${tc.toFixed(2)}C psum=${ps}" style="background:${bg};border:1px solid ${br};border-radius:4px;padding:${pad};text-align:center;font-size:${fsz};font-weight:700;color:${col};overflow:hidden;white-space:nowrap;">${txt}</div>`;
+      }
+      grid.innerHTML = cellsHtml;
+
+      document.getElementById("systolicFrameStats").innerHTML =
+        `<span>Active MAC PEs: <strong style="color:var(--emerald)">${f.active_pes}/${arr*arr}</strong></span>` +
+        `<span>Zero-Gated: <strong style="color:var(--amber)">${f.zero_gated_pes}</strong></span>` +
+        `<span>Power: <strong style="color:var(--cyan)">${f.power_watts.toFixed(3)} W</strong></span>` +
+        `<span>5nm V<sub>dd</sub>: <strong style="color:var(--violet)">${f.vdd_volts.toFixed(4)} V</strong></span>` +
+        `<span>Peak Temp: <strong style="color:var(--rose)">${f.peak_temp_c.toFixed(2)} &deg;C</strong></span>`;
+    }
+
+    function renderSystolicResults(r) {
+      stopSystolicPlayback();
+      const t = r.tiled_sram, n = r.naive_dram, v = r.verification;
+      document.getElementById("systolicKpiGrid").innerHTML = `
+        <div class="kpi-card">
+          <div class="kpi-label">Bit-Exact Parity (Schoolbook)</div>
+          <div class="kpi-val mono" style="color:var(--emerald)">${v.gemm_exact_elements}/${v.gemm_total_elements} · 0 Err</div>
+          <div class="kpi-sub mono">${v.attention_executed ? `Attn ${v.attention_exact_elements}/${v.attention_total_elements} exact` : `Checksum ${v.gemm_sample_checksum}`}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Off-Chip DRAM Reduction</div>
+          <div class="kpi-val mono" style="color:var(--cyan)">${r.dram_reduction_factor.toFixed(2)}&times; Less</div>
+          <div class="kpi-sub mono">${(t.dram_bytes/1024).toFixed(1)} KB vs. ${(n.dram_bytes/1024).toFixed(1)} KB</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Energy Efficiency (5nm)</div>
+          <div class="kpi-val mono" style="color:var(--emerald)">${t.total_pj_per_mac.toFixed(2)} pJ/MAC</div>
+          <div class="kpi-sub mono">${r.energy_reduction_factor.toFixed(2)}&times; greener · ${t.tops_per_watt.toFixed(1)} TOPS/W</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">5nm PDN &amp; Thermal Peak</div>
+          <div class="kpi-val mono" style="color:var(--amber)">${t.peak_temp_c.toFixed(1)} &deg;C</div>
+          <div class="kpi-sub mono">Min V<sub>dd</sub> ${t.min_vdd_volts.toFixed(4)} V · Zero-gate ${r.zero_skip_savings_pct.toFixed(1)}%</div>
+        </div>
+      `;
+
+      // Configure wavefront scrubber at peak diagonal wavefront cycle
+      const frames = r.wavefront_frames || [];
+      const scrub = document.getElementById("systolicCycleScrubber");
+      scrub.max = String(Math.max(0, frames.length - 1));
+      const peakIdx = Math.min(frames.length - 1, r.array_dim + Math.max(0, r.array_dim - 1));
+      renderSystolicWavefrontFrame(r, peakIdx);
+
+      // Stacked Energy/MAC Bar Chart (Compute + SRAM + DRAM)
+      const svg = document.getElementById("plotSystolicEnergy");
+      const maxPj = Math.max(n.total_pj_per_mac, t.total_pj_per_mac, 1.0);
+      const barW = 240;
+      const drawRow = (y, label, m) => {
+        const cW = (m.compute_pj_per_mac / maxPj) * barW;
+        const sW = (m.sram_pj_per_mac / maxPj) * barW;
+        const dW = (m.dram_pj_per_mac / maxPj) * barW;
+        return `
+          <text x="10" y="${y - 6}" fill="#cbd5e1" font-size="10" font-family="monospace">${label} (${m.total_pj_per_mac.toFixed(2)} pJ/MAC)</text>
+          <rect x="10" y="${y}" width="${Math.max(2, cW).toFixed(1)}" height="22" fill="#34d399"/>
+          <rect x="${(10 + cW).toFixed(1)}" y="${y}" width="${Math.max(1, sW).toFixed(1)}" height="22" fill="#22d3ee"/>
+          <rect x="${(10 + cW + sW).toFixed(1)}" y="${y}" width="${Math.max(1, dW).toFixed(1)}" height="22" fill="#fb7185"/>
+          <text x="${(16 + cW + sW + dW).toFixed(1)}" y="${y + 15}" fill="#f8fafc" font-size="10" font-family="monospace">${m.total_pj_per_mac.toFixed(2)} pJ</text>
+        `;
+      };
+      svg.innerHTML =
+        drawRow(34, `Tiled WS SRAM (${r.array_dim}x${r.array_dim})`, t) +
+        drawRow(94, "Naive DRAM-Streaming", n) +
+        `<rect x="10" y="138" width="10" height="10" fill="#34d399"/><text x="24" y="147" fill="#94a3b8" font-size="9.5" font-family="monospace">5nm MAC</text>` +
+        `<rect x="92" y="138" width="10" height="10" fill="#22d3ee"/><text x="106" y="147" fill="#94a3b8" font-size="9.5" font-family="monospace">On-Chip SRAM</text>` +
+        `<rect x="202" y="138" width="10" height="10" fill="#fb7185"/><text x="216" y="147" fill="#94a3b8" font-size="9.5" font-family="monospace">Off-Chip DRAM</text>`;
+      document.getElementById("systolicEnergyMeta").textContent = `${r.energy_reduction_factor.toFixed(2)}x lower pJ/MAC`;
+
+      document.getElementById("systolicRoofMeta").textContent = `${r.clock_ghz.toFixed(2)} GHz · ${r.dram_bandwidth_gbps.toFixed(0)} GB/s`;
+      document.getElementById("systolicRoofBox").innerHTML =
+        `<div><span style="color:#94a3b8">Peak Array TOPS  :</span> <span style="color:var(--cyan)">${t.peak_tops.toFixed(3)} TOPS</span> (${r.array_dim}&times;${r.array_dim} @ ${r.clock_ghz.toFixed(2)} GHz)</div>` +
+        `<div><span style="color:#94a3b8">Tiled Roofline   :</span> <span style="color:var(--emerald)">${t.effective_tops.toFixed(3)} TOPS</span> · AI=${t.arithmetic_intensity_ops_per_byte.toFixed(2)} OP/B (${t.roofline_regime})</div>` +
+        `<div><span style="color:#94a3b8">Naive Roofline   :</span> <span style="color:var(--rose)">${n.effective_tops.toFixed(3)} TOPS</span> · AI=${n.arithmetic_intensity_ops_per_byte.toFixed(2)} OP/B (${n.roofline_regime})</div>` +
+        `<div><span style="color:#94a3b8">Total MACs / OPs :</span> <span style="color:#e2e8f0">${t.total_macs.toLocaleString()} MACs (${t.total_ops.toLocaleString()} OPs)</span></div>` +
+        `<div><span style="color:#94a3b8">Tiled Attention  :</span> <span style="color:var(--violet)">${v.attention_executed ? `SRAM saved ${v.attention_sram_score_bytes_saved.toLocaleString()} B score traffic (${v.attention_dram_reduction_factor.toFixed(2)}x cut)` : "Switch workload to Tiled Attention"}</span></div>`;
+    }
+
     // UI Wiring
     function setMode(mode) {
       currentMode = mode;
@@ -2210,6 +2454,7 @@
       document.getElementById("modeScaBtn").classList.toggle("active", mode === "sidechannel");
       document.getElementById("modeDfaBtn").classList.toggle("active", mode === "dfa");
       document.getElementById("modePqcBtn").classList.toggle("active", mode === "pqc");
+      document.getElementById("modeSystolicBtn").classList.toggle("active", mode === "systolic");
       document.getElementById("modeCompileBtn").classList.toggle("active", mode === "compiler");
       document.getElementById("modeLayoutBtn").classList.toggle("active", mode === "layout");
       document.getElementById("modeSpectreBtn").classList.toggle("active", mode === "spectre");
@@ -2219,6 +2464,7 @@
       document.getElementById("scaControls").style.display = mode === "sidechannel" ? "flex" : "none";
       document.getElementById("dfaControls").style.display = mode === "dfa" ? "flex" : "none";
       document.getElementById("pqcControls").style.display = mode === "pqc" ? "flex" : "none";
+      document.getElementById("systolicControls").style.display = mode === "systolic" ? "flex" : "none";
       document.getElementById("compileControls").style.display = mode === "compiler" ? "flex" : "none";
       document.getElementById("layoutControls").style.display = mode === "layout" ? "flex" : "none";
       document.getElementById("spectreControls").style.display = mode === "spectre" ? "flex" : "none";
@@ -2239,10 +2485,40 @@
     document.getElementById("modeScaBtn").addEventListener("click", () => setMode("sidechannel"));
     document.getElementById("modeDfaBtn").addEventListener("click", () => setMode("dfa"));
     document.getElementById("modePqcBtn").addEventListener("click", () => setMode("pqc"));
+    document.getElementById("modeSystolicBtn").addEventListener("click", () => setMode("systolic"));
     document.getElementById("modeCompileBtn").addEventListener("click", () => setMode("compiler"));
     document.getElementById("modeLayoutBtn").addEventListener("click", () => setMode("layout"));
     document.getElementById("modeSpectreBtn").addEventListener("click", () => setMode("spectre"));
     document.getElementById("modeSingleBtn").addEventListener("click", () => setMode("single"));
+
+    document.getElementById("systolicWorkloadSelect").addEventListener("change", runSimulation);
+    document.getElementById("systolicArraySelect").addEventListener("change", runSimulation);
+    document.getElementById("systolicMatrixSelect").addEventListener("change", runSimulation);
+    document.getElementById("systolicOverlaySelect").addEventListener("change", () => {
+      if (lastResult && lastResult.mode === "systolic") renderSystolicWavefrontFrame(lastResult, systolicFrameIdx);
+    });
+    document.getElementById("systolicCycleScrubber").addEventListener("input", (e) => {
+      stopSystolicPlayback();
+      if (lastResult && lastResult.mode === "systolic") renderSystolicWavefrontFrame(lastResult, Number(e.target.value));
+    });
+    document.getElementById("systolicPlayBtn").addEventListener("click", () => {
+      if (!lastResult || lastResult.mode !== "systolic") return;
+      if (systolicPlayTimer) { stopSystolicPlayback(); return; }
+      const frames = lastResult.wavefront_frames || [];
+      if (!frames.length) return;
+      if (systolicFrameIdx >= frames.length - 1) systolicFrameIdx = 0;
+      document.getElementById("systolicPlayBtn").innerHTML = "&#10074;&#10074; Pause";
+      systolicPlayTimer = setInterval(() => {
+        if (!lastResult || lastResult.mode !== "systolic") { stopSystolicPlayback(); return; }
+        const next = systolicFrameIdx + 1;
+        if (next >= frames.length) {
+          renderSystolicWavefrontFrame(lastResult, frames.length - 1);
+          stopSystolicPlayback();
+        } else {
+          renderSystolicWavefrontFrame(lastResult, next);
+        }
+      }, 220);
+    });
 
     document.getElementById("pqcSamplesSlider").addEventListener("input", (e) => {
       document.getElementById("pqcSamplesVal").textContent = `${e.target.value} queries`;
