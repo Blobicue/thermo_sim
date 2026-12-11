@@ -1,16 +1,25 @@
-//! `thermo soc` — Multi-Macro 5nm Heterogeneous AI+PQC SoC Tape-Out & EMIR/SPICE/GDSII CLI.
+//! `thermo soc` — Multi-Node (5nm / 7nm / 130nm) Heterogeneous AI+PQC SoC Tape-Out,
+//! Live `ngspice` SPICE-vs-Rust Parity Verification, and SPICE/DEF/GDSII Export CLI.
 
 use std::fs;
-use thermo_sim::soc_tapeout::{SocScenario, SocTapeoutConfig, run_soc_tapeout_signoff};
+use thermo_sim::soc_tapeout::{
+    PdkNode, SocScenario, SocTapeoutConfig, run_soc_tapeout_signoff, verify_spice_with_ngspice,
+};
 
 fn print_usage() {
     println!("Usage: thermo soc [OPTIONS]");
     println!();
     println!("OPTIONS:");
+    println!("  --pdk <5nm|7nm|130nm|compare>              Foundry PDK node (default: 5nm)");
     println!("  --scenario <burst|ai-heavy|crypto-island>  Operating workload (default: burst)");
-    println!("  --bump-pitch <20..48>                      C4 bump pitch in um (default: 30)");
+    println!(
+        "  --bump-pitch <20..48>                      Base 5nm C4 bump pitch um (default: 30)"
+    );
     println!(
         "  --unshielded                               Disable M3/M4 coplanar ground shielding"
+    );
+    println!(
+        "  --verify-spice                             Execute `ngspice -b` & verify <0.1mV parity"
     );
     println!(
         "  --export-spice <FILE.cir>                  Write SPICE .cir EMIR + crosstalk netlist"
@@ -23,6 +32,8 @@ fn print_usage() {
 
 pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut cfg = SocTapeoutConfig::default();
+    let mut compare_nodes = false;
+    let mut verify_spice = false;
     let mut json_mode = false;
     let mut spice_path: Option<String> = None;
     let mut def_path: Option<String> = None;
@@ -37,6 +48,16 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             }
             "--json" => json_mode = true,
             "--unshielded" => cfg.ground_shielding = false,
+            "--verify-spice" => verify_spice = true,
+            "--pdk" => {
+                i += 1;
+                let val = args.get(i).ok_or("Missing value after --pdk")?;
+                if val.eq_ignore_ascii_case("compare") {
+                    compare_nodes = true;
+                } else {
+                    cfg.pdk = PdkNode::parse_str(val);
+                }
+            }
             "--scenario" => {
                 i += 1;
                 let val = args.get(i).ok_or("Missing value after --scenario")?;
@@ -97,28 +118,33 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!("================================================================================");
-    println!("  THERMO_SIM v2.0.0 — 5nm HETEROGENEOUS AI+PQC SoC TAPE-OUT SIGN-OFF");
+    println!(
+        "  THERMO_SIM v2.1.0 — MULTI-NODE HETEROGENEOUS SoC TAPE-OUT ({})",
+        rep.pdk_label
+    );
     println!("================================================================================");
     println!(
-        "  Scenario : {} | Die: {:.0}x{:.0} um | Cells: {} | C4 Bumps: {} ({:.0} um)",
+        "  Scenario : {} | Die: {:.0}x{:.0} um | Cells: {} | C4 Bumps: {} ({:.1} um)",
         rep.config.scenario.label(),
         rep.die_width_um,
         rep.die_height_um,
         rep.total_std_cells,
         rep.bumps.len(),
-        rep.config.bump_pitch_um
+        rep.effective_bump_pitch_um
     );
     println!("--------------------------------------------------------------------------------");
     println!(
-        "  EMIR Peak IR Drop : {:>6.2} mV  (Min Vdd {:.4} V, limit <= 45.0 mV) [{}]",
+        "  EMIR Peak IR Drop : {:>6.2} mV  (Min Vdd {:.4} V, limit <= {:.1} mV) [{}]",
         rep.peak_ir_drop_mv,
         rep.min_vdd_volts,
+        rep.emir_limit_mv,
         if rep.emir_pass { "PASS" } else { "FAIL" }
     );
     println!(
-        "  Peak Silicon Temp : {:>6.2} C   (Total P = {:.1} mW, limit <= 95.0 C) [{}]",
+        "  Peak Silicon Temp : {:>6.2} C   (Total P = {:.1} mW, limit <= {:.1} C) [{}]",
         rep.peak_temp_c,
         rep.total_active_power_mw,
+        rep.temp_limit_c,
         if rep.thermal_pass { "PASS" } else { "FAIL" }
     );
     println!(
@@ -140,6 +166,30 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         if rep.gds_clean { "CLEAN" } else { "FAIL" }
     );
     println!("--------------------------------------------------------------------------------");
+    if compare_nodes {
+        println!(
+            "  3-NODE FOUNDRY SCALING COMPARISON (5nm FinFET vs. 7nm ASAP7 vs. 130nm SkyWater)"
+        );
+        println!(
+            "  Node                    | Vdd  | Die Area(um2) | CPU GHz | Sys GHz |  P(mW) | IR(mV) | EDP vs 5nm"
+        );
+        for n in &rep.node_comparison {
+            println!(
+                "  {:<23} | {:.2} | {:>13.0} | {:>7.2} | {:>7.2} | {:>6.1} | {:>6.2} | {:>7.2}x",
+                n.pdk_label,
+                n.vdd_nominal_v,
+                n.die_area_um2,
+                n.cpu_fmax_ghz,
+                n.systolic_fmax_ghz,
+                n.total_power_mw,
+                n.peak_ir_drop_mv,
+                n.edp_relative_to_5nm
+            );
+        }
+        println!(
+            "--------------------------------------------------------------------------------"
+        );
+    }
     println!(
         "  Macro                    |  Cells | Fmax(GHz) |  P(mW) | IR(mV) | Temp(C) | Proofs"
     );
@@ -155,6 +205,52 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             m.sat_proof_ref
         );
     }
+
+    if verify_spice {
+        println!(
+            "--------------------------------------------------------------------------------"
+        );
+        let nodes_to_check: Vec<PdkNode> = if compare_nodes {
+            PdkNode::all().to_vec()
+        } else {
+            vec![cfg.pdk]
+        };
+        for pdk in nodes_to_check {
+            let sub_rep = if pdk == cfg.pdk {
+                rep.clone()
+            } else {
+                run_soc_tapeout_signoff(&SocTapeoutConfig {
+                    pdk,
+                    scenario: cfg.scenario,
+                    bump_pitch_um: cfg.bump_pitch_um,
+                    ground_shielding: cfg.ground_shielding,
+                })
+            };
+            let parity = verify_spice_with_ngspice(&sub_rep)
+                .map_err(|e| format!("ngspice verification failed for {}: {}", pdk.as_str(), e))?;
+            println!(
+                "  NGSPICE_PARITY_{}: pdk={} nodes={} rust_ir={:.4}mV spice_ir={:.4}mV max_emir_err={:.5}mV | buses={} rust_xt={:.2}mV spice_xt={:.2}mV max_xt_err={:.4}mV",
+                if parity.parity_pass { "PASS" } else { "FAIL" },
+                parity.pdk_slug,
+                parity.nodes_compared,
+                parity.rust_peak_ir_mv,
+                parity.spice_peak_ir_mv,
+                parity.max_emir_abs_err_mv,
+                parity.buses_compared,
+                parity.rust_worst_xtalk_mv,
+                parity.spice_worst_xtalk_mv,
+                parity.max_xtalk_abs_err_mv
+            );
+            if !parity.parity_pass {
+                return Err(format!(
+                    "SPICE-vs-Rust parity violation on {}: emir_err={:.4}mV xtalk_err={:.4}mV",
+                    parity.pdk_slug, parity.max_emir_abs_err_mv, parity.max_xtalk_abs_err_mv
+                )
+                .into());
+            }
+        }
+    }
+
     if let Some(p) = spice_path {
         println!("  [+] Exported SPICE .cir netlist -> {}", p);
     }

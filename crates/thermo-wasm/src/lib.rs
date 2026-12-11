@@ -33,7 +33,7 @@ use thermo_sim::sidechannel::{
     CountermeasureMode, SideChannelConfig, SideChannelCpaReport, parse_aes128_key_hex,
     run_three_way_cpa_comparison,
 };
-use thermo_sim::soc_tapeout::{SocScenario, SocTapeoutConfig, run_soc_tapeout_signoff};
+use thermo_sim::soc_tapeout::{PdkNode, SocScenario, SocTapeoutConfig, run_soc_tapeout_signoff};
 use thermo_sim::speculative_ooo::{SpectreConfig, SpectreModeReport, run_spectre_v1_three_way};
 use thermo_sim::systolic_array::{SystolicConfig, SystolicWorkload, run_systolic_simulation};
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
@@ -1194,7 +1194,21 @@ pub extern "C" fn run_soc_tapeout_json(
     bump_pitch_um: f64,
     ground_shielding: i32,
 ) -> i32 {
+    run_soc_multinode_json(0, scenario_code, bump_pitch_um, ground_shielding)
+}
+
+/// Run the v2.1.0 Multi-Node (`5nm` / `7nm` / `130nm`) Heterogeneous SoC Tape-Out Sign-Off
+/// (EMIR, Thermal, Crosstalk, 3-Node Scaling Comparison, 1-to-1 SPICE `.cir`, DEF 5.8,
+/// and Binary GDSII v6.0).
+#[unsafe(no_mangle)]
+pub extern "C" fn run_soc_multinode_json(
+    pdk_code: i32,
+    scenario_code: i32,
+    bump_pitch_um: f64,
+    ground_shielding: i32,
+) -> i32 {
     let cfg = SocTapeoutConfig {
+        pdk: PdkNode::from_code(pdk_code),
         scenario: SocScenario::from_code(scenario_code),
         bump_pitch_um,
         ground_shielding: ground_shielding != 0,
@@ -1861,6 +1875,16 @@ mod tests {
         assert!(gds_slice.len() > 2000);
         assert_eq!(&gds_slice[0..6], &[0x00, 0x06, 0x00, 0x02, 0x02, 0x58]);
         assert!(verify_gdsii_stream(gds_slice).is_ok());
+
+        // Also verify 130nm SkyWater multi-node ABI
+        let st130 = run_soc_multinode_json(2, 0, 30.0, 1);
+        assert_eq!(st130, 0);
+        let json130 = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json130.contains("\"pdk\":\"130nm\""));
+        assert!(json130.contains("\"node_comparison\":["));
     }
 
     #[test]
@@ -1977,5 +2001,15 @@ mod tests {
         assert!(gds_slice.len() > 1000);
         assert_eq!(&gds_slice[0..6], &[0x00, 0x06, 0x00, 0x02, 0x02, 0x58]);
         assert!(verify_gdsii_stream(gds_slice).is_ok());
+
+        // Also verify 130nm SkyWater multi-node ABI
+        let st130 = run_soc_multinode_json(2, 0, 30.0, 1);
+        assert_eq!(st130, 0);
+        let json130 = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json130.contains("\"pdk\":\"130nm\""));
+        assert!(json130.contains("\"node_comparison\":["));
     }
 }
