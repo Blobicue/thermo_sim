@@ -435,6 +435,7 @@
           <div class="mode-bar">
             <button id="modeSocBtn" class="btn btn-tab active" type="button">Multi-Node SoC Tape-Out</button>
             <button id="modeSecAuditBtn" class="btn btn-tab" type="button">Security Audit SDK</button>
+            <button id="modeHashFoundryBtn" class="btn btn-tab" type="button">PQC &amp; Hash Foundry</button>
             <button id="modeShuttleBtn" class="btn btn-tab" type="button">Silicon Shuttle &amp; SPICE</button>
             <button id="modeLlmBtn" class="btn btn-tab" type="button">Chiplet LLM Inference Lab</button>
             <button id="modeNocBtn" class="btn btn-tab" type="button">2D Mesh NoC Lab</button>
@@ -455,7 +456,7 @@
         <!-- v2.2.0 Multi-Node Heterogeneous SoC Tape-Out Controls (Default Landing Tab) -->
         <div id="socControls" style="display:flex;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
-            <strong>thermo_sim v3.1.0</strong> — Integrates all <strong>6 CI-verified macros</strong> across <strong>5nm FinFET</strong>, <strong>7nm ASAP7</strong> &amp; <strong>130nm SkyWater</strong> with 1-to-1 <strong>ngspice -b</strong> verified EMIR/Crosstalk + 36-pt MOSFET SPICE, DEF 5.8, Binary GDSII v6.0, <strong>23 Yosys SAT</strong> proofs, <strong>24 Lean 4</strong> sections &amp; drop-in Security Audit GitHub Action. Click any macro on the die!
+            <strong>thermo_sim v3.2.0</strong> — Integrates all <strong>6 CI-verified macros</strong> across <strong>5nm FinFET</strong>, <strong>7nm ASAP7</strong> &amp; <strong>130nm SkyWater</strong> with 1-to-1 <strong>ngspice -b</strong> verified EMIR/Crosstalk + 36-pt MOSFET SPICE, DEF 5.8, Binary GDSII v6.0, <strong>25 Yosys SAT</strong> proofs, <strong>25 Lean 4</strong> sections, FIPS 202/203/204 Masked PQC &amp; drop-in Security Audit GitHub Action. Click any macro on the die!
           </div>
           <div class="control-row">
             <div>
@@ -535,6 +536,39 @@
             <button id="downloadSecHtmlBtn" class="btn" type="button" style="flex:1;justify-content:center;">Download HTML Cert</button>
           </div>
           <button id="copyGhActionBtn" class="btn" type="button" style="justify-content:center;">Copy GitHub Action YAML</button>
+        </div>
+
+        <!-- v3.2.0 Masked PQC Silicon Suite & Parametric Custom Hash Foundry Controls -->
+        <div id="hashFoundryControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            <strong>thermo_sim v3.2.0 PQC &amp; Hash Foundry</strong> — Bit-exact <strong>NIST FIPS 202 SHA3-256 / SHAKE-256</strong> (unmasked &amp; 2-share DOM-Keccak, <strong>SAT-24</strong>), <strong>FIPS 204 ML-DSA (q=8380417)</strong> Constant-Time Solinas NTT (<strong>SAT-25</strong>), and parametric custom hash avalanche/silicon tuner.
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="hashAlgoSelect"><span>Hash / Sponge Family</span><span class="mono">4 Engines</span></label>
+              <select id="hashAlgoSelect">
+                <option value="0" selected>NIST FIPS 202 Keccak-f[1600]</option>
+                <option value="1">NIST SP 800-232 ASCON-p[12]</option>
+                <option value="2">ThermoSponge-256 (ARX+Chi)</option>
+                <option value="3">Custom User-Tuned ARX+Chi</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="hashMsgInput"><span>Test Input Message</span><span class="mono">Live Digest</span></label>
+              <input id="hashMsgInput" type="text" value="abc" style="width:100%;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-bright);border-radius:6px;padding:0.35rem 0.5rem;font-size:0.78rem;">
+            </div>
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="hashRoundsSlider"><span>Permutation Rounds</span><span id="hashRoundsVal" class="mono">24 rounds</span></label>
+              <input id="hashRoundsSlider" type="range" min="1" max="24" step="1" value="24">
+            </div>
+            <div>
+              <label class="field-label" for="hashRot0Slider"><span>Custom ARX Rotation r0</span><span id="hashRot0Val" class="mono">rot=13</span></label>
+              <input id="hashRot0Slider" type="range" min="1" max="61" step="1" value="13">
+            </div>
+          </div>
+          <button id="downloadHashRtlBtn" class="btn btn-primary" type="button" style="justify-content:center;">Download Synthesizable Sponge Round Verilog (.v)</button>
         </div>
 
         <!-- v3.0.0 Real Silicon Shuttle, MOSFET SPICE & Gate-Level Glitch VCD TVLA Controls -->
@@ -993,6 +1027,50 @@
               <span class="panel-sub mono">uses: Blobicue/thermo_sim@v3.1.0</span>
             </div>
             <pre id="secAuditSarifBox" class="scroll-box mono" style="max-height:190px;margin:0;white-space:pre-wrap;font-size:0.69rem;color:#cbd5e1;"></pre>
+          </div>
+        </section>
+
+        <!-- v3.2.0 Masked PQC Silicon Suite & Parametric Custom Hash Foundry View -->
+        <section id="hashFoundryView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Masked PQC Silicon Suite (FIPS 202 DOM-Keccak &amp; FIPS 204 ML-DSA) + Custom Hash Foundry</span>
+              <span id="hashFoundryBadge" class="pill ready">FIPS 202 + 204 + SAC AVALANCHE: PASS</span>
+            </div>
+            <div id="hashFoundryKpiGrid" class="kpi-grid"></div>
+          </div>
+
+          <section class="charts-grid">
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--emerald)">Strict Avalanche Criterion (SAC) 8&times;8 Bit-Flip Matrix (Ideal 50%)</span>
+                <span id="hashSacMeta" class="chart-meta mono"></span>
+              </div>
+              <svg id="plotHashSac" class="plot" viewBox="0 0 250 175" style="height:175px;"></svg>
+            </div>
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--rose)">Keccak &chi; Glitch VCD TVLA: Unmasked vs. 2-Share DOM (SAT-24)</span>
+                <span id="hashTvlaMeta" class="chart-meta mono"></span>
+              </div>
+              <svg id="plotHashKeccakTvla" class="plot" viewBox="0 0 460 165"></svg>
+            </div>
+          </section>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--cyan)">Live Bit-Exact FIPS 202 (SHA3-256 / DOM / SHAKE-256) &amp; FIPS 204 ML-DSA (q=8380417) Scorecard</span>
+              <span class="panel-sub mono">Lean 4 Sec 25 &middot; SAT-24 &amp; SAT-25</span>
+            </div>
+            <div id="hashDigestBox" class="scroll-box mono" style="max-height:145px;font-size:0.72rem;line-height:1.55;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--violet)">Live Synthesizable 5nm Sponge Round Verilog RTL</span>
+              <span class="panel-sub mono">Pure IEEE 1364-2001</span>
+            </div>
+            <pre id="hashRtlBox" class="scroll-box mono" style="max-height:185px;margin:0;white-space:pre-wrap;font-size:0.69rem;color:#cbd5e1;"></pre>
           </div>
         </section>
 

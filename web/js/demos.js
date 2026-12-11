@@ -50,6 +50,13 @@ export const GUIDED_DEMOS = [
     tag: "SARIF · DOM+TMR · SAT-23",
     hash: "#tab=sec_audit&tier=1&order=2&cycles=800",
     watch: "Watch 2-share DOM (d=1) pass 1st-order TVLA (|t1|<4.5) yet trigger a bright red 2nd-order bivariate leak (|t2|>15), then switch to 3-share DOM (d=2) + TMR to pass with 0% SDC & export SARIF/HTML!"
+  },
+  {
+    id: "pqc_hash_foundry",
+    title: "DOM-Keccak & Hash Foundry",
+    tag: "FIPS 202/204 · SAT-24/25",
+    hash: "#tab=hash_foundry&algo=3&rounds=8&r0=17",
+    watch: "Tune custom ARX+Chi sponge rounds (try dropping Rounds to 1 to break the 50% SAC avalanche heatmap!), verify bit-exact 2-share DOM SHA3-256 + ML-DSA q=8380417 NTT, and download live Verilog RTL."
   }
 ];
 
@@ -104,7 +111,7 @@ export function initGuidedDemos(onSelectMode) {
   toggleBtn.addEventListener("click", () => {
     const collapsed = wrap.style.display === "none";
     wrap.style.display = collapsed ? "flex" : "none";
-    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 7 Guided Demos";
+    toggleBtn.textContent = collapsed ? "Hide Demos" : "Show 8 Guided Demos";
     if (!collapsed && callout) callout.style.display = "none";
     else if (collapsed && activeDemoId) setActiveCard(activeDemoId);
   });

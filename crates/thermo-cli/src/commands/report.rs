@@ -157,7 +157,7 @@ pub fn render_scorecard_markdown(stats: &RepoVerificationStats) -> String {
         stats.soc_std_cells, stats.soc_emir_mv, stats.soc_xtalk_mv, stats.soc_temp_c, stats.soc_gds_bytes
     ));
     out.push_str(&format!(
-        "| **Browser WASM Playground** | **16 live tabs** · **{} zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |\n\n",
+        "| **Browser WASM Playground** | **17 live tabs** · **{} zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |\n\n",
         stats.web_js_modules
     ));
 

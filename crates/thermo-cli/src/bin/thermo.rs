@@ -95,6 +95,12 @@ fn print_help() {
     println!(
         "  fault-inject Run single-bit fault-injection campaign (dom_and_gadget vs dom_tmr_sec_and) or parse iverilog FI logs"
     );
+    println!(
+        "  hash-foundry Run FIPS 202 DOM-Keccak, ASCON-p, ThermoSponge & custom hash SAC/BIC/TVLA foundry"
+    );
+    println!(
+        "  mldsa      Run FIPS 204 ML-DSA (q=8380417) 256-coeff constant-time NTT & timing audit"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -158,6 +164,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "char-cell" => thermo_cli::commands::char_cell::run(&forwarded),
         "sec-audit" => thermo_cli::commands::sec_audit::run(&forwarded),
         "fault-inject" => thermo_cli::commands::sec_audit::run_fault_inject(&forwarded),
+        "hash-foundry" => thermo_cli::commands::hash_foundry::run(&forwarded),
+        "mldsa" => thermo_cli::commands::hash_foundry::run_mldsa(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

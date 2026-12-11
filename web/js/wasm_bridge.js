@@ -134,3 +134,8 @@ export const runWasmSecAuditSdk = (tierIdx, tvlaOrder, numCycles, fiInjections) 
   callWasmJson(() =>
     state.wasm.run_sec_audit_sdk_json(tierIdx, tvlaOrder, numCycles, fiInjections)
   );
+
+export const runWasmHashFoundry = (msg, algoCode, rounds, r0, r1, r2) =>
+  withUtf8Buf(msg, (p, n) =>
+    state.wasm.run_pqc_hash_foundry_json(p, n, algoCode, rounds, r0, r1, r2)
+  );

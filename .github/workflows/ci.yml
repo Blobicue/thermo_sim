@@ -160,7 +160,14 @@ jobs:
               // 17. v3.1.0 Hardware Security Verification SDK (2nd-Order TVLA + Gate-FI + SARIF/HTML)
               const st19 = w.run_sec_audit_sdk_json(2, 2, 600, 128);
               const r19 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x) shuttle_glitch=" + r18.glitch_naive.max_abs_t.toFixed(1) + "->" + r18.glitch_dom.max_abs_t.toFixed(2) + " sec_sdk_pass=" + r19.overall_pass);
+              // 18. v3.2.0 Masked PQC Silicon Suite & Parametric Hash Foundry (FIPS 202 DOM-Keccak + FIPS 204 ML-DSA)
+              const abcMsg = enc.encode("abc");
+              const p20 = w.wasm_alloc(abcMsg.length);
+              new Uint8Array(w.memory.buffer, p20, abcMsg.length).set(abcMsg);
+              const st20 = w.run_pqc_hash_foundry_json(p20, abcMsg.length, 0, 24, 13, 29, 47);
+              w.wasm_free(p20, abcMsg.length);
+              const r20 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x) shuttle_glitch=" + r18.glitch_naive.max_abs_t.toFixed(1) + "->" + r18.glitch_dom.max_abs_t.toFixed(2) + " sec_sdk_pass=" + r19.overall_pass + " fips202_204=" + (r20.nist_fips202_pass && r20.dom_keccak_bit_exact && r20.mldsa.bit_exact));
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -212,6 +219,9 @@ jobs:
               if (st19 !== 0 || !r19.ok || !r19.overall_pass || !r19.sarif_text.includes("2.1.0") || !r19.html_text.includes("<svg") || r19.fi_hardened.sdc !== 0) {
                 throw new Error("WASM v3.1.0 Security Audit SDK check failed");
               }
+              if (st20 !== 0 || !r20.ok || !r20.nist_fips202_pass || !r20.dom_keccak_bit_exact || !r20.mldsa.bit_exact || r20.keccak_tvla.unmasked_pass || !r20.keccak_tvla.dom_pass) {
+                throw new Error("WASM v3.2.0 Masked PQC & Hash Foundry check failed");
+              }
             });
           '
       - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
@@ -249,6 +259,9 @@ jobs:
           cargo run --bin thermo -- char-cell
           cargo run --bin thermo -- sec-audit --demo --fips-gate
           cargo run --bin thermo -- fault-inject --demo
+          cargo run --bin thermo -- hash-foundry --algo keccak --rounds 24
+          cargo run --bin thermo -- hash-foundry --algo custom --rounds 8 --rot 17,31,43
+          cargo run --bin thermo -- mldsa
           cargo run --bin thermo -- audit
           cargo run --bin thermo -- report --check README.md
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
@@ -343,6 +356,19 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module dom_tmr_sec_and artifacts/foundry/dom_and_gadget.v artifacts/foundry/dom_tmr_sec_and.v
           iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_dom_tmr_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_dom_tmr_sec_and artifacts/foundry/sat/thermo_dom_tmr_sat.v
+          echo "Linting FIPS 202 DOM-Keccak Chi (SAT-24), FIPS 204 ML-DSA NTT (SAT-25) & External CI Starter RTL..."
+          iverilog -t null -g2001 -Wall artifacts/foundry/keccak_unmasked_chi.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/keccak_unmasked_chi.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/keccak_dom_chi.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/keccak_dom_chi.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_keccak_dom_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_keccak_dom_chi artifacts/foundry/sat/thermo_keccak_dom_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/mldsa_ntt_butterfly.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module mldsa_ntt_butterfly artifacts/foundry/mldsa_ntt_butterfly.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/mldsa_ntt_butterfly.v artifacts/foundry/sat/thermo_mldsa_ntt_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_mldsa_ntt_butterfly artifacts/foundry/mldsa_ntt_butterfly.v artifacts/foundry/sat/thermo_mldsa_ntt_sat.v
+          iverilog -t null -g2001 -Wall examples/external_ci_demo/my_dom_core.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME examples/external_ci_demo/my_dom_core.v
           echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim_delay.v
@@ -530,6 +556,28 @@ jobs:
           echo "$dom_tmr_out" | grep -q "DOM_TMR_COSIM_PASS:"
           if echo "$dom_tmr_out" | grep -q "DOM_TMR_COSIM_FAIL"; then
             echo "FAIL: Combined DOM+TMR co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating FIPS 202 2-Share DOM-Masked Keccak Chi across 512 40-bit vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/keccak_dom_chi.vvp \
+            artifacts/foundry/keccak_dom_chi.v \
+            artifacts/foundry/tb/keccak_dom_chi_tb.v
+          kdom_out="$(vvp /tmp/thermo_cosim/keccak_dom_chi.vvp)"
+          echo "$kdom_out"
+          echo "$kdom_out" | grep -q "KECCAK_DOM_COSIM_PASS:"
+          if echo "$kdom_out" | grep -q "KECCAK_DOM_COSIM_FAIL"; then
+            echo "FAIL: DOM Keccak Chi co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating FIPS 204 ML-DSA (q=8380417) Constant-Time Solinas NTT Butterfly across 512 vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/mldsa_ntt_butterfly.vvp \
+            artifacts/foundry/mldsa_ntt_butterfly.v \
+            artifacts/foundry/tb/mldsa_ntt_butterfly_tb.v
+          mldsa_out="$(vvp /tmp/thermo_cosim/mldsa_ntt_butterfly.vvp)"
+          echo "$mldsa_out"
+          echo "$mldsa_out" | grep -q "MLDSA_NTT_COSIM_PASS:"
+          if echo "$mldsa_out" | grep -q "MLDSA_NTT_COSIM_FAIL"; then
+            echo "FAIL: ML-DSA Solinas NTT Butterfly co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -752,6 +800,24 @@ jobs:
             sat -prove miter_fail 0 -verify
           "
           echo "  [PASS] Proven 0% SDC and 100% fault_alarm completeness across ALL 2^58 DOM+TMR fault states!"
+          echo "=== 24th Exhaustive Yosys SAT Proof: FIPS 202 DOM-Keccak Chi Correctness & 5-Bit Bijectivity (2^120 states) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/sat/thermo_keccak_dom_sat.v;
+            prep -top miter_keccak_dom_chi;
+            flatten;
+            opt;
+            sat -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven 40-bit 2-share DOM Keccak chi equivalence & 5-bit chi bijectivity across ALL inputs!"
+          echo "=== 25th Exhaustive Yosys SAT Proof: FIPS 204 ML-DSA (q=8380417) Butterfly Conservation & 25-Bit Solinas Fold (2^71 states) ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/mldsa_ntt_butterfly.v artifacts/foundry/sat/thermo_mldsa_ntt_sat.v;
+            prep -top miter_mldsa_ntt_butterfly;
+            flatten;
+            opt;
+            sat -prove miter_fail 0 -verify
+          "
+          echo "  [PASS] Proven ML-DSA [0, q) range, Cooley-Tukey conservation & zero-mul 25-bit Solinas reduction across ALL 2^71 states!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -1060,6 +1126,45 @@ jobs:
           vvp /tmp/gate_dom_tmr_fi.vvp | tee /tmp/gate_fi_campaign.log
           grep -q "GATE_FI_CAMPAIGN_PASS:" /tmp/gate_fi_campaign.log
           cargo run --bin thermo -- fault-inject --parse-log /tmp/gate_fi_campaign.log
+
+          echo "=== v3.2.0 FIPS 202 DOM-Keccak Chi & FIPS 204 ML-DSA NTT 5nm Synthesis + Live Gate-Level Keccak Glitch VCD TVLA ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/keccak_unmasked_chi.v;
+            synth -top keccak_unmasked_chi;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/keccak_unmasked_5nm.v
+          "
+          yosys -p "
+            read_verilog artifacts/foundry/keccak_dom_chi.v;
+            synth -top keccak_dom_chi;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/keccak_dom_5nm.v;
+            tee -q -o /tmp/yosys_kdom_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_kdom.log 2>&1 || { tail -n 60 /tmp/yosys_kdom.log; exit 1; }
+          check_timing "keccak_dom_chi(FIPS-202-DOM)" /tmp/yosys_kdom.log /tmp/yosys_kdom_stat.txt 238.1
+          yosys -p "
+            read_verilog artifacts/foundry/mldsa_ntt_butterfly.v;
+            synth -top mldsa_ntt_butterfly;
+            dfflibmap -liberty $LIB;
+            abc -D 500 -liberty $LIB -script /tmp/abc_500.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_mldsa_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_mldsa.log 2>&1 || { tail -n 60 /tmp/yosys_mldsa.log; exit 1; }
+          check_timing "mldsa_ntt_butterfly(FIPS-204-Solinas)" /tmp/yosys_mldsa.log /tmp/yosys_mldsa_stat.txt 500.0
+          iverilog -g2001 -o /tmp/gate_keccak_chi_ab.vvp \
+            artifacts/pdk/thermo_cmos5_sim_delay.v \
+            /tmp/keccak_unmasked_5nm.v \
+            /tmp/keccak_dom_5nm.v \
+            artifacts/foundry/tb/keccak_dom_glitch_vcd_tb.v
+          vvp /tmp/gate_keccak_chi_ab.vvp | grep -q "KECCAK_GLITCH_VCD_DONE:"
+          cargo run --bin thermo -- tvla-vcd /tmp/gate_keccak_chi_ab.vcd \
+            --labels /tmp/gate_keccak_tvla_labels.txt --scope u_keccak_unmasked --period-ps 10000 --offset-ps 45000 --expect-fail
+          cargo run --bin thermo -- tvla-vcd /tmp/gate_keccak_chi_ab.vcd \
+            --labels /tmp/gate_keccak_tvla_labels.txt --scope u_keccak_dom --period-ps 10000 --offset-ps 45000 --expect-pass
       - name: Dogfood root reusable GitHub Action (uses ./ on live post-synthesis VCD & Gate-FI log)
         id: dogfood_vcd_action
         uses: ./
@@ -1113,7 +1218,7 @@ jobs:
           cargo run --bin thermo -- soc --pdk 5nm --scenario crypto-island --verify-spice
 
   web-e2e:
-    name: Headless Chromium E2E (All 16 WASM Tabs)
+    name: Headless Chromium E2E (All 17 WASM Tabs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1129,7 +1234,7 @@ jobs:
           cp web/index.html web/examples.js /tmp/thermo_site/
           cp -r web/js /tmp/thermo_site/js
           cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm /tmp/thermo_site/thermo_wasm.wasm
-      - name: Run Headless Chromium Playwright E2E across all 16 live interactive WASM tabs
+      - name: Run Headless Chromium Playwright E2E across all 17 live interactive WASM tabs
         run: |
           set -e
           mkdir -p /tmp/thermo_e2e
@@ -1161,6 +1266,7 @@ jobs:
               const tabs = [
                 ["#modeSocBtn", "#socKpiGrid"],
                 ["#modeSecAuditBtn", "#secAuditKpiGrid"],
+                ["#modeHashFoundryBtn", "#hashFoundryKpiGrid"],
                 ["#modeShuttleBtn", "#shuttleKpiGrid"],
                 ["#modeLlmBtn", "#llmKpiGrid"],
                 ["#modeNocBtn", "#nocKpiGrid"],
@@ -1219,7 +1325,8 @@ jobs:
                 ["aes_cpa", "tab=sidechannel"],
                 ["th_hls", "tab=compiler"],
                 ["shuttle_spice", "tab=shuttle"],
-                ["sec_audit_sdk", "tab=sec_audit"]
+                ["sec_audit_sdk", "tab=sec_audit"],
+                ["pqc_hash_foundry", "tab=hash_foundry"]
               ]) {
                 await page.click("#demoBtn_" + demoId);
                 await page.waitForFunction((tok) => {
@@ -1237,12 +1344,15 @@ jobs:
               await page.selectOption("#secAuditTierSelect", "2");
               await page.waitForFunction(() => document.getElementById("secAuditSarifBox").innerText.includes("THERMO-CERT-PASS"), { timeout: 5000 });
               console.log("  [E2E PASS] 16th Security Audit SDK tab (2nd-order leak -> d=2 PASS + live SARIF) verified live");
+              await page.click("#demoBtn_pqc_hash_foundry");
+              await page.waitForFunction(() => document.getElementById("hashDigestBox").innerText.includes("BIT-EXACT") && document.getElementById("hashRtlBox").innerText.includes("thermo_custom_sponge_round"), { timeout: 5000 });
+              console.log("  [E2E PASS] 17th PQC & Hash Foundry tab (FIPS 202 DOM-Keccak + FIPS 204 ML-DSA + live RTL) verified live");
               await page.click("#shareLinkBtn");
               await page.waitForFunction(() => document.getElementById("shareLinkBtn").innerText.includes("Copied"), { timeout: 5000 });
               await page.click("#toggleDemosBtn");
               await page.waitForFunction(() => document.getElementById("demoCardsWrap").style.display === "none", { timeout: 5000 });
               await page.click("#toggleDemosBtn");
-              console.log("  [E2E PASS] All 7 Guided Demo cards, Share Link & Hide/Show toggle verified live");
+              console.log("  [E2E PASS] All 8 Guided Demo cards, Share Link & Hide/Show toggle verified live");
 
               // Exercise v2.4.0 Deep-Link URL Hydration in a fresh page navigation
               const deepPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -1262,6 +1372,6 @@ jobs:
                 console.error("E2E FAILURES:\n" + errors.join("\n"));
                 process.exit(1);
               }
-              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 16 WASM tabs, 7 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
+              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 17 WASM tabs, 8 Guided Demos & Deep-Link URL hydration verified with 0 console/page/HTTP errors!");
             })();
           '

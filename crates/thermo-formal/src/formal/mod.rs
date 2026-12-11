@@ -17,6 +17,7 @@ pub mod multi_qubit_topological;
 pub mod noc_router_rtl;
 #[cfg(feature = "experimental")]
 pub mod photonic_crossbar;
+pub mod pqc_hash_rtl;
 #[cfg(feature = "experimental")]
 pub mod pqc_ledger;
 pub mod proof_by_simulation;

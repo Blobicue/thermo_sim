@@ -5,6 +5,7 @@ pub mod compile;
 pub mod dfa;
 pub mod dom;
 pub mod foundry;
+pub mod hash_foundry;
 pub mod host;
 pub mod layout;
 pub mod library;
