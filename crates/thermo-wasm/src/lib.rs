@@ -33,6 +33,7 @@ use thermo_sim::sidechannel::{
     CountermeasureMode, SideChannelConfig, SideChannelCpaReport, parse_aes128_key_hex,
     run_three_way_cpa_comparison,
 };
+use thermo_sim::soc_tapeout::{SocScenario, SocTapeoutConfig, run_soc_tapeout_signoff};
 use thermo_sim::speculative_ooo::{SpectreConfig, SpectreModeReport, run_spectre_v1_three_way};
 use thermo_sim::systolic_array::{SystolicConfig, SystolicWorkload, run_systolic_simulation};
 use thermo_sim::trace_export::{export_cluster_trace_csv, export_trace_csv};
@@ -1182,6 +1183,33 @@ pub fn execute_systolic_ai_json(
     format!("{{\"ok\":true,\"mode\":\"systolic\",{}", trimmed)
 }
 
+/// Run the v2.0.0 Multi-Macro 5nm Heterogeneous SoC Tape-Out Sign-Off (EMIR, Thermal, Crosstalk,
+/// SPICE `.cir`, DEF 5.8, and Binary GDSII v6.0) and store structured JSON in `LAST_RESULT`
+/// and raw Binary GDSII v6.0 bytes in `LAST_BINARY`.
+/// `scenario_code`: `0` = Simultaneous Burst, `1` = AI-Heavy, `2` = Crypto Island (AI Power-Gated).
+/// Returns `0` on success.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_soc_tapeout_json(
+    scenario_code: i32,
+    bump_pitch_um: f64,
+    ground_shielding: i32,
+) -> i32 {
+    let cfg = SocTapeoutConfig {
+        scenario: SocScenario::from_code(scenario_code),
+        bump_pitch_um,
+        ground_shielding: ground_shielding != 0,
+    };
+    let rep = run_soc_tapeout_signoff(&cfg);
+    store_binary(rep.gds_bytes.clone());
+    let inner = rep.to_json();
+    let trimmed = inner.strip_prefix('{').unwrap_or(&inner);
+    store_result(format!(
+        "{{\"ok\":true,\"mode\":\"soc_tapeout\",{}",
+        trimmed
+    ));
+    0
+}
+
 /// Pure-Rust FIPS 203 ML-KEM-512 PQC & KyberSlash A/B JSON serializer.
 pub fn execute_ml_kem_pqc_json(msg: &str, samples: usize) -> String {
     let rep = run_ml_kem_pqc_campaign(msg, samples);
@@ -1926,5 +1954,28 @@ mod tests {
         assert!(json.contains("\"gemm_bit_exact\":true"));
         assert!(json.contains("\"attention_bit_exact\":true"));
         assert!(json.contains("\"wavefront_frames\":["));
+    }
+
+    #[test]
+    fn test_wasm_soc_tapeout_abi() {
+        let status = run_soc_tapeout_json(0, 30.0, 1);
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"soc_tapeout\""));
+        assert!(json.contains("\"signoff_all_pass\":true"));
+        assert!(json.contains("\"spice_netlist\":"));
+        assert!(json.contains("VERSION 5.8 ;"));
+
+        // Verify authentic multi-macro Binary GDSII v6.0 stored in LAST_BINARY
+        let gds_slice = unsafe { std::slice::from_raw_parts(wasm_binary_ptr(), wasm_binary_len()) };
+        assert!(gds_slice.len() > 1000);
+        assert_eq!(&gds_slice[0..6], &[0x00, 0x06, 0x00, 0x02, 0x02, 0x58]);
+        assert!(verify_gdsii_stream(gds_slice).is_ok());
     }
 }

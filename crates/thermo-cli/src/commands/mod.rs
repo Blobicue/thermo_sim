@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod cluster;
 pub mod compile;
 pub mod dfa;
@@ -10,6 +11,7 @@ pub mod quantum;
 pub mod run;
 pub mod sidechannel;
 pub mod sim;
+pub mod soc;
 pub mod spectre;
 pub mod systolic;
 pub mod tree;

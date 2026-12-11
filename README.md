@@ -1,7 +1,7 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 > **Live Zero-Install Browser Playground (Rust → WebAssembly, 100% Zero Dependencies):**
-> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Run full 64-round FIPS 180-4 SHA-256, 20-round RFC 8439 ChaCha20, 8-Core Thermal-Aware Migration, **Hardware MESI Snooping Coherence SoC**, the **5nm AES-128 Side-Channel CPA Attack & WDDL Countermeasure Lab**, the **5nm $V_{dd}$/Clock-Glitch AES-128 Round-9 DFA & TMR/Dual-Rail Fault-Trap Lab**, the **NIST FIPS 203 ML-KEM (Kyber) Constant-Time NTT & KyberSlash Timing Side-Channel Lab**, the **5nm Weight-Stationary Systolic AI Tensor Core & FlashAttention-Style Tiled Attention Lab**, the **High-Level `.th` Compiler + Thermodynamic DAG Scheduler**, the **5nm Complete RTL-to-GDSII Sign-Off Explorer (M1–M4 + M5/M6 Clock H-Tree CTS + DRC/LVS)**, and the **Out-of-Order Spectre-v1 Flush+Reload & `LFENCE`/InvisiSpec Defense Lab** directly in your browser!
+> **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — **`v2.0.0` Flagship**: Explore the unified **Multi-Macro 5nm Heterogeneous AI+PQC SoC Tape-Out & Verification Matrix** (6 synthesized macros, C4 bump grid, 2D Poisson EMIR IR-drop, M3/M4 crosstalk, SPICE `.cir`, DEF 5.8 & Binary GDSII v6.0), plus 10 deep interactive labs: 8-Core Thermal Migration, Hardware MESI SoC, 5nm AES-128 CPA/WDDL, 5nm $V_{dd}$-Glitch DFA/TMR, NIST FIPS 203 ML-KEM NTT & KyberSlash, 5nm Systolic AI & Tiled Attention, Spectre-v1 OoO, High-Level `.th` Compiler, 5nm RTL-to-GDSII Sign-Off, and Single-Core ISA — all 100% zero-dependency Rust → WebAssembly!
 
 `thermo_sim` is a zero-dependency Rust Cargo workspace coupled with a Lean 4 formal proof package (`formal_lean/`). It models semiconductor physics, cycle-discrete single-core and 8-core thermal-migrating CPU/memory/interconnect execution, cryptographic proof certificates, Clifford+T circuit optimization, Curry-Howard-Landauer (CHL) proposition-to-circuit compilation, Verilog RTL synthesis, and machine-checked Lean 4 verification under strict **fail-closed / zero-mock** discipline (see [docs/VERIFICATION_PARADIGM.md](docs/VERIFICATION_PARADIGM.md)).
 
@@ -28,6 +28,8 @@ thermo_sim/
 │   │                           # & KyberSlash Timing Side-Channel A/B Lab: Leaky Branch-Div vs. CT 5nm Barrett Silicon),
 │   │                           # systolic_array (5nm Weight-Stationary NxN INT8xINT8->INT32 Systolic AI Tensor Core,
 │   │                           # FlashAttention-style Tiled Q*K^T*V Attention, SRAM vs. DRAM A/B Roofline, PDN Droop & 2D Thermal),
+│   │                           # soc_tapeout (v2.0.0 Multi-Macro 5nm Heterogeneous SoC Tape-Out: 6 macros, C4 bumps, 2D Poisson EMIR,
+│   │                           # M3/M4 Crosstalk, SPICE .cir, DEF 5.8, Binary GDSII v6.0 & HTML/JSON Verification Audit Dossier),
 │   │                           # speculative_ooo (2-wide OoO speculative core, 2-bit BTB, ROB, 256-slot Flush+Reload
 │   │                           # Spectre-v1 attack + LFENCE barrier & InvisiSpec shadow-buffer defenses),
 │   │                           # compiler (zero-dep high-level `.th` DSL compiler, linear-scan regalloc w/ L1 spill,
@@ -48,14 +50,14 @@ thermo_sim/
 │   │                           # thermo_cluster_soc_rtl (Dual-Core Coherent SoC + Hardware MESI Snooping
 │   │                           # Coherence Controller + Shared L2 SRAM + inductive SAT SWMR miter),
 │   │                           # rtl_cosim (self-checking *_tb.v + Yosys cell/DFF cross-check),
-│   │                           # yosys_sat (15 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR + WDDL HW=8 + Speculative Non-Interference + TMR/Dual-Rail + Glitch-Free ICG + FIPS 203 Kyber NTT/Barrett + 2^48 Systolic Saturating MAC),
-│   │                           # wddl_rtl, spec_barrier_rtl, tmr_fault_rtl, clock_gate_rtl, kyber_ntt_rtl & systolic_mac_rtl (synthesizable WDDL, LFENCE/InvisiSpec, AES TMR Voter, Glitch-Free ICG, Kyber NTT Butterfly & 5nm Systolic MAC PE + TBs),
+│   │                           # yosys_sat (16 exhaustive SAT proofs: Foundry + 2^1536 Toffoli + CPU ALU + MESI SWMR + WDDL HW=8 + Speculative Non-Interference + TMR/Dual-Rail + Glitch-Free ICG + FIPS 203 Kyber NTT/Barrett + 2^48 Systolic Saturating MAC + 2^136 SoC Power-Domain Isolation Arbiter),
+│   │                           # wddl_rtl, spec_barrier_rtl, tmr_fault_rtl, clock_gate_rtl, kyber_ntt_rtl, systolic_mac_rtl & soc_arbiter_rtl (synthesizable 5nm macros + self-checking TBs),
 │   │                           # Independent verifiers (JIT, Verilog RTL, Memory, Benchmark),
 │   │                           # LeanKernelVerifier (sc_lean_bridge), TheoremTree, Foundry
-│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`compile`, `layout`, `spectre`, `dfa`, `pqc`, `systolic`, `run`, `cluster`,
-│   │                           # `sidechannel`, `sim`, `host`, `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
-│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~880 KB `.wasm`, incl. M1-M6 GDSII, PQC & Systolic AI)
-├── web/                        # Zero-install 10-tab browser WASM playground (`index.html` + `examples.js`)
+│   ├── thermo-cli/             # Unified `thermo <subcommand>` CLI (`soc`, `audit`, `systolic`, `pqc`, `dfa`, `spectre`, `layout`, `compile`,
+│   │                           # `run`, `cluster`, `sidechannel`, `sim`, `host`, `calibrate`, `vcd-power`, `library`, `tree`, `foundry`, `quantum`)
+│   └── thermo-wasm/            # 100% zero-dep raw `wasm32-unknown-unknown` bindings (~920 KB `.wasm`, 11 live labs + Binary GDSII v6.0)
+├── web/                        # Zero-install 11-tab v2.0.0 browser WASM playground (`index.html` + `examples.js`)
 ├── examples/                   # 7 `.thermo` workloads + 3 high-level `.th` compiler examples in `examples/lang/`
 │                               # (ChaCha20 QR, ARX Stream Checksum loop, Parallel ARX Energy Schedule)
 ├── formal_lean/                # Lean 4.33.0 Lake package (`FormalLean.lean` single source of truth)

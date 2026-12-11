@@ -65,6 +65,12 @@ fn print_help() {
     println!(
         "  systolic   Run 5nm Weight-Stationary Systolic AI Tensor Core, Tiled Attention & Roofline A/B"
     );
+    println!(
+        "  soc        Run Multi-Macro 5nm Heterogeneous SoC EMIR/Crosstalk Sign-Off & SPICE/DEF/GDS Export"
+    );
+    println!(
+        "  audit      Generate unified v2.0.0 Verification & 5nm Tape-Out Audit Dossier (--html / --json)"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -118,6 +124,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "dfa" => thermo_cli::commands::dfa::run(&forwarded),
         "pqc" => thermo_cli::commands::pqc::run(&forwarded),
         "systolic" => thermo_cli::commands::systolic::run(&forwarded),
+        "soc" => thermo_cli::commands::soc::run(&forwarded),
+        "audit" => thermo_cli::commands::audit::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

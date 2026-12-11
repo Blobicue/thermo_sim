@@ -1558,7 +1558,112 @@ theorem tiled_sram_reduces_dram_traffic (tiles tileDim : Nat) (ht : 1 ≤ tileDi
   exact Nat.le_mul_of_pos_right _ ht
 
 
-/-! ## 18. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 18. 5nm Heterogeneous SoC Power-Domain Isolation, Priority Arbitration, EMIR & Crosstalk -/
+
+/-- 4-domain SoC request / power-gate / grant bundle `(d0, d1, d2, d3)` matching `soc_power_arbiter.v` -/
+structure SocVec4 where
+  d0 : Bool
+  d1 : Bool
+  d2 : Bool
+  d3 : Bool
+deriving DecidableEq, Repr
+
+/-- Eligible requests after masking out power-gated domains (`req_i && !pg_i`) -/
+def socEligible (req pg : SocVec4) : SocVec4 :=
+  { d0 := req.d0 && !pg.d0
+    d1 := req.d1 && !pg.d1
+    d2 := req.d2 && !pg.d2
+    d3 := req.d3 && !pg.d3 }
+
+/-- Fixed-priority one-hot bus arbiter over eligible (un-gated) SoC domains -/
+def socArbGrant (req pg : SocVec4) : SocVec4 :=
+  let e := socEligible req pg
+  if e.d0 then { d0 := true,  d1 := false, d2 := false, d3 := false }
+  else if e.d1 then { d0 := false, d1 := true,  d2 := false, d3 := false }
+  else if e.d2 then { d0 := false, d1 := false, d2 := true,  d3 := false }
+  else if e.d3 then { d0 := false, d1 := false, d2 := false, d3 := true }
+  else { d0 := false, d1 := false, d2 := false, d3 := false }
+
+/-- Popcount of active grant bits in a `SocVec4` -/
+def socPopcount (v : SocVec4) : Nat :=
+  (if v.d0 then 1 else 0) + (if v.d1 then 1 else 0) +
+  (if v.d2 then 1 else 0) + (if v.d3 then 1 else 0)
+
+/-- Power-domain isolation clamp: forces data bus to `0` whenever `pwrGate = true` -/
+def socIsoClamp (pwrGate : Bool) (busVal : Nat) : Nat :=
+  if pwrGate then 0 else busVal
+
+/-- Machine-checked Mutual Exclusion Theorem: at most ONE macro domain ever wins bus grant -/
+theorem socArbGrant_onehot (req pg : SocVec4) :
+  socPopcount (socArbGrant req pg) ≤ 1 := by
+  rcases req with ⟨r0, r1, r2, r3⟩
+  rcases pg with ⟨p0, p1, p2, p3⟩
+  cases r0 <;> cases r1 <;> cases r2 <;> cases r3 <;>
+    cases p0 <;> cases p1 <;> cases p2 <;> cases p3 <;> decide
+
+/-- Machine-checked Power-Gate Grant Safety Theorem: a power-gated domain NEVER receives bus grant -/
+theorem socArbGrant_respects_power_gate (req pg : SocVec4) :
+  (pg.d0 = true -> (socArbGrant req pg).d0 = false) ∧
+  (pg.d1 = true -> (socArbGrant req pg).d1 = false) ∧
+  (pg.d2 = true -> (socArbGrant req pg).d2 = false) ∧
+  (pg.d3 = true -> (socArbGrant req pg).d3 = false) := by
+  rcases req with ⟨r0, r1, r2, r3⟩
+  rcases pg with ⟨p0, p1, p2, p3⟩
+  cases r0 <;> cases r1 <;> cases r2 <;> cases r3 <;>
+    cases p0 <;> cases p1 <;> cases p2 <;> cases p3 <;> decide
+
+/-- Machine-checked Work-Conserving Liveness Theorem:
+    if any un-gated domain requests the SoC bus, strictly ONE domain receives grant -/
+theorem socArbGrant_work_conserving (req pg : SocVec4)
+    (h : socPopcount (socEligible req pg) ≥ 1) :
+  socPopcount (socArbGrant req pg) = 1 := by
+  rcases req with ⟨r0, r1, r2, r3⟩
+  rcases pg with ⟨p0, p1, p2, p3⟩
+  cases r0 <;> cases r1 <;> cases r2 <;> cases r3 <;>
+    cases p0 <;> cases p1 <;> cases p2 <;> cases p3 <;> simp_all [socPopcount, socEligible, socArbGrant]
+
+/-- Machine-checked Isolation Clamp Theorem: power-gated domain outputs are strictly `0` -/
+theorem socIsoClamp_zero_when_gated (busVal : Nat) :
+  socIsoClamp true busVal = 0 := rfl
+
+/-- Scaled EMIR IR-drop model `ΔV_scaled = I * R` (monotonic in both current `I` and grid resistance `R`) -/
+def emirDropScaled (currentMa resMOhm : Nat) : Nat := currentMa * resMOhm
+
+/-- Machine-checked EMIR Current Monotonicity: reducing load current monotonically lowers IR drop -/
+theorem emirDrop_monotone_current (i1 i2 r : Nat) (hle : i1 ≤ i2) :
+  emirDropScaled i1 r ≤ emirDropScaled i2 r :=
+  Nat.mul_le_mul_right r hle
+
+/-- Machine-checked EMIR Resistance Monotonicity: denser C4 bump grid (`r1 ≤ r2`) lowers IR drop -/
+theorem emirDrop_monotone_resistance (i r1 r2 : Nat) (hle : r1 ≤ r2) :
+  emirDropScaled i r1 ≤ emirDropScaled i r2 :=
+  Nat.mul_le_mul_left i hle
+
+/-- Capacitive crosstalk victim peak coupling noise `(Cc * Vdd) / (Cc + Cg)` (in mV) -/
+def crosstalkNoiseMv (cc cg vddMv : Nat) : Nat :=
+  (cc * vddMv) / (cc + cg)
+
+/-- Machine-checked Capacitive Crosstalk Passive Upper-Bound Theorem:
+    capacitive victim glitch can NEVER exceed the aggressor supply swing `Vdd` -/
+theorem crosstalk_bounded_by_vdd (cc cg vddMv : Nat) (_hpos : 0 < cc + cg) :
+  crosstalkNoiseMv cc cg vddMv ≤ vddMv := by
+  unfold crosstalkNoiseMv
+  apply Nat.div_le_of_le_mul
+  have hle : cc ≤ cc + cg := Nat.le_add_right cc cg
+  have hmul : cc * vddMv ≤ (cc + cg) * vddMv := Nat.mul_le_mul_right vddMv hle
+  simpa [Nat.mul_comm] using hmul
+
+/-- Machine-checked Ground-Shielding Effectiveness Theorem:
+    increasing victim-to-ground capacitance `cg1 ≤ cg2` (via coplanar ground shielding)
+    monotonically reduces crosstalk coupling noise! -/
+theorem crosstalk_decreases_with_shield (cc cg1 cg2 vddMv : Nat)
+    (hpos : 0 < cc + cg1) (hle : cg1 ≤ cg2) :
+  crosstalkNoiseMv cc cg2 vddMv ≤ crosstalkNoiseMv cc cg1 vddMv := by
+  unfold crosstalkNoiseMv
+  exact Nat.div_le_div_left (Nat.add_le_add_left hle cc) hpos
+
+
+/-! ## 19. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -1592,5 +1697,9 @@ theorem tiled_sram_reduces_dram_traffic (tiles tileDim : Nat) (ht : 1 ≤ tileDi
 #guard systolicMacStep (-128) 127 (-2147483640) == INT32_MIN
 #guard systolicColumnAccum 0 [(3, -4), (7, 5), (-2, 6)] == 11
 #guard tiledDramInputBytes 4 8 * 8 == naiveDramInputBytes 4 8
+#guard socPopcount (socArbGrant ⟨true, true, true, true⟩ ⟨true, false, false, false⟩) == 1
+#guard (socArbGrant ⟨true, true, false, false⟩ ⟨true, false, false, false⟩).d1 == true
+#guard socIsoClamp true 0xDEADBEEF == 0
+#guard crosstalkNoiseMv 18 180 750 ≤ 750
 
 end FormalLean

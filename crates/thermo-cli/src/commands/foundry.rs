@@ -298,6 +298,13 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             println!(
                 "[+] Exported 5nm Systolic AI Saturating MAC PE RTL/TB/SAT artifacts to artifacts/foundry/"
             );
+
+            thermo_formal::formal::soc_arbiter_rtl::export_soc_power_arbiter_artifacts(
+                std::path::Path::new("artifacts/foundry"),
+            )?;
+            println!(
+                "[+] Exported 5nm SoC Power-Domain Isolation Arbiter RTL/TB/SAT artifacts to artifacts/foundry/"
+            );
         }
         _ => {
             println!("Usage: thermo_foundry [build <preset> | inspect <cert_file> | export-sat]");
