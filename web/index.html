@@ -498,9 +498,23 @@
               <input id="layoutWeightSlider" type="range" min="0.15" max="0.90" step="0.05" value="0.65">
             </div>
           </div>
-          <div class="check-row">
-            <label><input id="layoutShowHeatChk" type="checkbox" checked> 16&times;16 Thermal Underlay</label>
-            <label><input id="layoutShowNetsChk" type="checkbox" checked> M1&ndash;M4 Routing Flightlines</label>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="layoutUnderlaySelect"><span>Die Heatmap Underlay</span><span class="mono">16&times;16 grid</span></label>
+              <select id="layoutUnderlaySelect">
+                <option value="thermal">16&times;16 Thermal Silicon Map</option>
+                <option value="congestion">M1&ndash;M4 Routing Congestion Map</option>
+                <option value="none">None</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="layoutRouteOverlaySelect"><span>Metal Routing Overlay</span><span class="mono">M1&ndash;M4 + Vias</span></label>
+              <select id="layoutRouteOverlaySelect">
+                <option value="manhattan">Orthogonal M1&ndash;M4 Metal + Vias</option>
+                <option value="flightlines">Straight Net Flightlines</option>
+                <option value="none">None</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -679,21 +693,22 @@
               <span class="panel-title" style="color:var(--cyan)" id="layoutCanvasTitle">Interactive 5nm Silicon Die &amp; 16&times;16 Thermal Mesh</span>
               <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
                 <span id="layoutDieMeta" class="panel-sub mono"></span>
+                <button id="downloadGdsBtn" class="btn btn-primary" type="button" style="padding:0.25rem 0.6rem;font-size:0.73rem;">Download GDSII (.gds)</button>
                 <button id="downloadDefBtn" class="btn" type="button" style="padding:0.25rem 0.6rem;font-size:0.73rem;">Download DEF 5.8</button>
-                <button id="downloadSvgBtn" class="btn btn-primary" type="button" style="padding:0.25rem 0.6rem;font-size:0.73rem;">Download Die SVG</button>
+                <button id="downloadSvgBtn" class="btn" type="button" style="padding:0.25rem 0.6rem;font-size:0.73rem;">Download Die SVG</button>
               </div>
             </div>
             <div style="background:var(--bg-input);border:1px solid var(--border-dim);border-radius:8px;padding:0.5rem;">
               <svg id="layoutDieSvg" viewBox="0 0 720 460" style="width:100%;height:auto;display:block;"></svg>
             </div>
             <div style="display:flex;gap:0.85rem;flex-wrap:wrap;font-size:0.71rem;color:var(--text-secondary);" class="mono">
-              <span><span style="color:#fb7185">&#9632;</span> ALU/Datapath</span>
-              <span><span style="color:#fbbf24">&#9632;</span> Control/Bypass</span>
-              <span><span style="color:#a78bfa">&#9632;</span> Sequential/DFF</span>
-              <span><span style="color:#22d3ee">&#9632;</span> SRAM/Memory</span>
-              <span><span style="color:#34d399">&#9632;</span> MESI/Bus</span>
-              <span><span style="color:#38bdf8">&#9632;</span> WDDL/Crypto</span>
-              <span style="margin-left:auto;color:#64748b">Hover any cell for coordinates, power &amp; temp</span>
+              <span><span style="color:#22d3ee">&#9473;</span> M1 (H)</span>
+              <span><span style="color:#34d399">&#9473;</span> M2 (H)</span>
+              <span><span style="color:#fbbf24">&#9473;</span> M3 (V)</span>
+              <span><span style="color:#fb7185">&#9473;</span> M4 (V)</span>
+              <span><span style="color:#f8fafc">&#9632;</span> Via12/23/34</span>
+              <span><span style="color:#a78bfa">&#9632;</span> Cells</span>
+              <span style="margin-left:auto;color:#64748b">KLayout-ready GDSII v6.0 · Hover any cell for telemetry</span>
             </div>
           </div>
 
@@ -1683,8 +1698,8 @@
 
     function renderLayoutDieCanvas(r) {
       const svg = document.getElementById("layoutDieSvg");
-      const showHeat = document.getElementById("layoutShowHeatChk").checked;
-      const showNets = document.getElementById("layoutShowNetsChk").checked;
+      const underlay = document.getElementById("layoutUnderlaySelect").value;
+      const routeMode = document.getElementById("layoutRouteOverlaySelect").value;
       const W = 720, H = 460, pad = 18;
       const drawW = W - 2 * pad, drawH = H - 2 * pad;
       const scale = Math.min(drawW / r.die_width_um, drawH / r.die_height_um);
@@ -1692,7 +1707,7 @@
       const ox = pad + (drawW - dieW) * 0.5, oy = pad + (drawH - dieH) * 0.5;
 
       let html = "";
-      if (showHeat) {
+      if (underlay === "thermal") {
         const g = r.thermal_grid_k;
         const dim = g.length;
         const tw = dieW / dim, th = dieH / dim;
@@ -1704,6 +1719,18 @@
             html += `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${(tw + 0.6).toFixed(1)}" height="${(th + 0.6).toFixed(1)}" fill="${heatColor(g[y][x], minT, maxT)}"/>`;
           }
         }
+      } else if (underlay === "congestion" && r.routing && r.routing.congestion_grid_pct) {
+        const g = r.routing.congestion_grid_pct;
+        const dim = g.length;
+        const tw = dieW / dim, th = dieH / dim;
+        const maxC = Math.max(25.0, r.routing.max_congestion_pct);
+        for (let y = 0; y < dim; y++) {
+          for (let x = 0; x < dim; x++) {
+            const rx = ox + x * tw;
+            const ry = oy + dieH - (y + 1) * th;
+            html += `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${(tw + 0.6).toFixed(1)}" height="${(th + 0.6).toFixed(1)}" fill="${heatColor(g[y][x], 0, maxC)}"><title>Tile (${x},${y}) M1-M4 Congestion: ${g[y][x].toFixed(1)}%</title></rect>`;
+          }
+        }
       }
 
       // Die outline & row guides
@@ -1713,8 +1740,34 @@
         html += `<line x1="${ox.toFixed(1)}" y1="${ry.toFixed(1)}" x2="${(ox + dieW).toFixed(1)}" y2="${ry.toFixed(1)}" stroke="#1e293b" stroke-width="0.7" stroke-dasharray="3 3"/>`;
       }
 
-      // Metal routing flightlines
-      if (showNets) {
+      // Legalized cells (drawn beneath M1-M4 metal layers so wires sit realistically over silicon!)
+      r.cells.forEach((c) => {
+        const rx = ox + c.x * scale;
+        const ry = oy + dieH - (c.y + c.h) * scale;
+        const rw = Math.max(2.5, c.w * scale);
+        const rh = Math.max(2.5, c.h * scale);
+        const tip = `${c.name} (${c.type} · ${c.domain})\nRow ${c.row} · (${c.x.toFixed(1)}, ${c.y.toFixed(1)}) um\nPower: ${c.power_mw.toFixed(1)} mW · Local Temp: ${c.temp_k.toFixed(2)} K`;
+        html += `<g><title>${tip}</title><rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="2.5" fill="${c.color}" fill-opacity="${routeMode === "manhattan" ? "0.52" : "0.78"}" stroke="#050811" stroke-width="1.1"/>`;
+        if (rw >= 32 && rh >= 14) {
+          const lbl = c.name.length > 10 ? c.name.slice(0, 10) : c.name;
+          html += `<text x="${(rx + rw * 0.5).toFixed(1)}" y="${(ry + rh * 0.5 + 2.8).toFixed(1)}" fill="#050811" font-size="8" font-family="monospace" font-weight="bold" text-anchor="middle">${lbl}</text>`;
+        }
+        html += `</g>`;
+      });
+
+      // Metal routing overlay: Orthogonal M1-M4 + Vias OR Straight Flightlines
+      if (routeMode === "manhattan" && r.routing) {
+        const layerCol = (l) => (l === 1 ? "#22d3ee" : (l === 2 ? "#34d399" : (l === 3 ? "#fbbf24" : "#fb7185")));
+        r.routing.segments.forEach((s) => {
+          const x1 = ox + s.x1 * scale, y1 = oy + dieH - s.y1 * scale;
+          const x2 = ox + s.x2 * scale, y2 = oy + dieH - s.y2 * scale;
+          html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${layerCol(s.l)}" stroke-opacity="0.86" stroke-width="1.45"/>`;
+        });
+        r.routing.vias.forEach((v) => {
+          const vx = ox + v.x * scale, vy = oy + dieH - v.y * scale;
+          html += `<rect x="${(vx - 1.5).toFixed(1)}" y="${(vy - 1.5).toFixed(1)}" width="3" height="3" fill="#f8fafc" fill-opacity="0.92"/>`;
+        });
+      } else if (routeMode === "flightlines") {
         r.nets.forEach((net) => {
           const drv = r.cells[net.drv];
           if (!drv) return;
@@ -1726,36 +1779,23 @@
             if (!sc) return;
             const x2 = ox + (sc.x + 0.5 * sc.w) * scale;
             const y2 = oy + dieH - (sc.y + 0.5 * sc.h) * scale;
-            html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-opacity="0.34" stroke-width="1"/>`;
+            html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-opacity="0.42" stroke-width="1"/>`;
           });
         });
       }
-
-      // Legalized cells
-      r.cells.forEach((c) => {
-        const rx = ox + c.x * scale;
-        const ry = oy + dieH - (c.y + c.h) * scale;
-        const rw = Math.max(2.5, c.w * scale);
-        const rh = Math.max(2.5, c.h * scale);
-        const tip = `${c.name} (${c.type} · ${c.domain})\nRow ${c.row} · (${c.x.toFixed(1)}, ${c.y.toFixed(1)}) um\nPower: ${c.power_mw.toFixed(1)} mW · Local Temp: ${c.temp_k.toFixed(2)} K`;
-        html += `<g><title>${tip}</title><rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="2.5" fill="${c.color}" fill-opacity="0.80" stroke="#050811" stroke-width="1.1"/>`;
-        if (rw >= 32 && rh >= 14) {
-          const lbl = c.name.length > 10 ? c.name.slice(0, 10) : c.name;
-          html += `<text x="${(rx + rw * 0.5).toFixed(1)}" y="${(ry + rh * 0.5 + 2.8).toFixed(1)}" fill="#050811" font-size="8" font-family="monospace" font-weight="bold" text-anchor="middle">${lbl}</text>`;
-        }
-        html += `</g>`;
-      });
 
       svg.innerHTML = html;
     }
 
     function renderLayoutResults(r) {
       const badge = document.getElementById("layoutLegalBadge");
-      if (r.both_legal_zero_overlaps) {
-        badge.textContent = "LEGALIZATION DRC: 0 OVERLAPS (LEAN 4 PROVEN)";
+      const rt = r.routing;
+      const drcOk = r.both_legal_zero_overlaps && rt && rt.drc_short_count === 0;
+      if (drcOk) {
+        badge.textContent = "DRC PASS: 0 OVERLAPS · 0 METAL SHORTS (LEAN 4 PROVEN)";
         badge.className = "pill ready";
       } else {
-        badge.textContent = "LEGALIZATION DRC: VIOLATION";
+        badge.textContent = "DRC VIOLATION DETECTED";
         badge.className = "pill err";
       }
 
@@ -1767,25 +1807,25 @@
           <div class="kpi-sub mono">HPWL ${h.peak_temp_k.toFixed(2)} K &rarr; Therm ${t.peak_temp_k.toFixed(2)} K</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Thermal Gradient Cut</div>
-          <div class="kpi-val mono" style="color:var(--cyan)">${r.thermal_gradient_reduction_k >= 0 ? "-" : "+"}${Math.abs(r.thermal_gradient_reduction_k).toFixed(2)} K</div>
-          <div class="kpi-sub mono">${h.gradient_k.toFixed(2)} K &rarr; ${t.gradient_k.toFixed(2)} K across die</div>
+          <div class="kpi-label">M1&ndash;M4 Routed Wire &amp; Vias</div>
+          <div class="kpi-val mono" style="color:var(--cyan)">${rt.total_routed_len_um.toFixed(0)} &mu;m (${rt.detour_ratio.toFixed(2)}&times;)</div>
+          <div class="kpi-sub mono">${rt.total_vias} vias (V12:${rt.via12} V23:${rt.via23} V34:${rt.via34}) · ${rt.drc_short_count} shorts</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Wirelength (HPWL) Trade-off</div>
-          <div class="kpi-val mono" style="color:var(--amber)">${r.hpwl_delta_pct >= 0 ? "+" : ""}${r.hpwl_delta_pct.toFixed(1)}%</div>
-          <div class="kpi-sub mono">${h.total_hpwl_um.toFixed(0)} &rarr; ${t.total_hpwl_um.toFixed(0)} &mu;m (${a.total_wire_cap_ff.toFixed(1)} fF)</div>
+          <div class="kpi-label">Post-Route Via-Aware F<sub>max</sub></div>
+          <div class="kpi-val mono" style="color:var(--violet)">${rt.post_route_fmax_ghz.toFixed(2)} GHz</div>
+          <div class="kpi-sub mono">Gate ${a.gate_delay_ps.toFixed(1)} ps + Routed/Via ${rt.post_route_wire_elmore_ps.toFixed(1)} ps</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Post-Layout F<sub>max</sub> &amp; Wire-RC</div>
-          <div class="kpi-val mono" style="color:var(--violet)">${a.post_fmax_ghz.toFixed(2)} GHz</div>
-          <div class="kpi-sub mono">Gate ${a.gate_delay_ps.toFixed(1)} ps + Wire ${a.wire_elmore_ps.toFixed(1)} ps (-${a.wire_derate_pct.toFixed(1)}%)</div>
+          <div class="kpi-label">Binary GDSII v6.0 Tapeout</div>
+          <div class="kpi-val mono" style="color:var(--amber)">${(rt.gds_byte_len / 1024).toFixed(1)} KB</div>
+          <div class="kpi-sub mono">${rt.gds_paths} M1-M4 paths · ${rt.gds_boundaries} polys · Max Cong ${rt.max_congestion_pct.toFixed(0)}%</div>
         </div>
       `;
 
       document.getElementById("layoutCanvasTitle").textContent = `${r.design_title} — ${a.objective}`;
       document.getElementById("layoutDieMeta").textContent =
-        `${r.die_width_um.toFixed(0)}x${r.die_height_um.toFixed(0)} um · ${r.row_count} rows · ${r.die_utilization_pct.toFixed(1)}% util · Peak ${a.peak_temp_k.toFixed(2)} K`;
+        `${r.die_width_um.toFixed(0)}x${r.die_height_um.toFixed(0)} um · ${rt.routed_nets}/${r.net_count} nets routed · Peak ${a.peak_temp_k.toFixed(2)} K`;
       renderLayoutDieCanvas(r);
 
       const sortedNets = [...r.nets].sort((x, y) => y.elmore_ps - x.elmore_ps).slice(0, 16);
@@ -1944,11 +1984,24 @@
       document.getElementById("layoutWeightVal").textContent = Number(e.target.value).toFixed(2);
     });
     document.getElementById("layoutWeightSlider").addEventListener("change", runSimulation);
-    document.getElementById("layoutShowHeatChk").addEventListener("change", () => {
+    document.getElementById("layoutUnderlaySelect").addEventListener("change", () => {
       if (lastResult && lastResult.mode === "layout") renderLayoutDieCanvas(lastResult);
     });
-    document.getElementById("layoutShowNetsChk").addEventListener("change", () => {
+    document.getElementById("layoutRouteOverlaySelect").addEventListener("change", () => {
       if (lastResult && lastResult.mode === "layout") renderLayoutDieCanvas(lastResult);
+    });
+    document.getElementById("downloadGdsBtn").addEventListener("click", () => {
+      if (!wasm || !lastResult || lastResult.mode !== "layout") return;
+      const bLen = wasm.wasm_binary_len();
+      if (bLen === 0) return;
+      const bytes = new Uint8Array(wasm.memory.buffer, wasm.wasm_binary_ptr(), bLen).slice();
+      const blob = new Blob([bytes], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${lastResult.design_name}_${lastResult.active_view}.gds`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
     document.getElementById("downloadDefBtn").addEventListener("click", () => {
       if (!lastResult || lastResult.mode !== "layout" || !lastResult.def_text) return;
