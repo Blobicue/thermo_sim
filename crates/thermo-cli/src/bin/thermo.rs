@@ -59,6 +59,9 @@ fn print_help() {
     println!(
         "  dfa        Run 5nm Vdd-glitch AES-128 Round-9 DFA attack & TMR/Dual-Rail fault defense lab"
     );
+    println!(
+        "  pqc        Run FIPS 203 ML-KEM (Kyber) NTT accelerator & KyberSlash timing side-channel lab"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -110,6 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "sidechannel" => thermo_cli::commands::sidechannel::run(&forwarded),
         "spectre" => thermo_cli::commands::spectre::run(&forwarded),
         "dfa" => thermo_cli::commands::dfa::run(&forwarded),
+        "pqc" => thermo_cli::commands::pqc::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

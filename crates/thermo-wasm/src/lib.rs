@@ -24,6 +24,7 @@ use thermo_sim::fault_injection::{DfaModeReport, run_dfa_three_way};
 use thermo_sim::gdsii::{export_layout_gdsii_with_cts, verify_gdsii_drc_lvs, verify_gdsii_stream};
 use thermo_sim::json_util::escape_json_string;
 use thermo_sim::manhattan_router::route_manhattan_m1_m4;
+use thermo_sim::ml_kem_ntt::{KyberSlashModeReport, run_ml_kem_pqc_campaign};
 use thermo_sim::physical_layout::{
     BuiltinLayoutDesign, LayoutReport, build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware,
     export_layout_def, export_routed_layout_svg,
@@ -1107,6 +1108,98 @@ pub fn execute_fault_dfa_json(
     ))
 }
 
+/// Execute the NIST FIPS 203 ML-KEM (Kyber, q=3329) Constant-Time NTT, Module-LWE Round-Trip
+/// & KyberSlash Timing Side-Channel A/B Lab and store JSON in `LAST_RESULT`.
+/// Returns `0` on success, `1` on UTF-8 error.
+///
+/// # Safety
+/// `msg_ptr` must point to `msg_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_ml_kem_pqc_json(
+    msg_ptr: *const u8,
+    msg_len: usize,
+    samples: usize,
+) -> i32 {
+    let bytes = if msg_ptr.is_null() || msg_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller passes valid linear memory slice allocated via `wasm_alloc`.
+        unsafe { std::slice::from_raw_parts(msg_ptr, msg_len) }
+    };
+
+    let Ok(msg) = std::str::from_utf8(bytes) else {
+        store_result("{\"ok\":false,\"error\":\"Message bytes are not valid UTF-8\"}".to_string());
+        return 1;
+    };
+
+    store_result(execute_ml_kem_pqc_json(msg, samples));
+    0
+}
+
+/// Pure-Rust FIPS 203 ML-KEM-512 PQC & KyberSlash A/B JSON serializer.
+pub fn execute_ml_kem_pqc_json(msg: &str, samples: usize) -> String {
+    let rep = run_ml_kem_pqc_campaign(msg, samples);
+    let ser_ks = |m: &KyberSlashModeReport| -> String {
+        let cyc: Vec<String> = m.cycle_samples.iter().map(|v| v.to_string()).collect();
+        let nrm: Vec<String> = m.secret_norms.iter().map(|v| v.to_string()).collect();
+        format!(
+            "{{\"mode\":\"{}\",\"label\":\"{}\",\"samples\":{},\"min_cyc\":{},\"max_cyc\":{},\"mean_cyc\":{:.1},\"stddev_cyc\":{:.2},\"pearson_r\":{:.3},\"welch_t\":{:.2},\"leak_detected\":{},\"energy_nj\":{:.2},\"cycles\":[{}],\"norms\":[{}]}}",
+            m.mode_slug,
+            escape_json_string(&m.label),
+            m.sample_count,
+            m.min_cycles,
+            m.max_cycles,
+            m.mean_cycles,
+            m.stddev_cycles,
+            m.pearson_r_secret,
+            m.welch_t_statistic,
+            m.timing_leak_detected,
+            m.energy_nj_per_op,
+            cyc.join(","),
+            nrm.join(",")
+        )
+    };
+    let spec_arr: Vec<String> = rep
+        .ntt_parity
+        .ntt_spectrum_preview
+        .iter()
+        .map(|v| v.to_string())
+        .collect();
+    let prod_arr: Vec<String> = rep
+        .ntt_parity
+        .poly_product_preview
+        .iter()
+        .map(|v| v.to_string())
+        .collect();
+
+    format!(
+        "{{\"ok\":true,\"mode\":\"pqc\",\"q\":{},\"n\":{},\"k\":{},\"timing_variance_eliminated\":{},\"ntt\":{{\"matching\":{},\"total\":{},\"bit_exact\":{},\"schoolbook_muls\":{},\"ntt_muls\":{},\"speedup_x\":{:.2},\"spectrum\":[{}],\"product\":[{}]}},\"kem\":{{\"input_hex\":\"{}\",\"recovered_hex\":\"{}\",\"recovered_ascii\":\"{}\",\"bytes_matched\":{},\"exact\":{},\"max_noise\":{},\"noise_margin\":{},\"pk_hex\":\"{}\",\"ct_hex\":\"{}\"}},\"leaky\":{},\"ct_barrett\":{}}}",
+        rep.q,
+        rep.n,
+        rep.k,
+        rep.timing_variance_eliminated,
+        rep.ntt_parity.matching_coeffs,
+        rep.ntt_parity.total_coeffs,
+        rep.ntt_parity.bit_exact_parity,
+        rep.ntt_parity.schoolbook_muls,
+        rep.ntt_parity.ntt_pipeline_muls,
+        rep.ntt_parity.mul_speedup_x,
+        spec_arr.join(","),
+        prod_arr.join(","),
+        rep.kem_roundtrip.input_message_hex,
+        rep.kem_roundtrip.recovered_message_hex,
+        escape_json_string(&rep.kem_roundtrip.recovered_ascii),
+        rep.kem_roundtrip.bytes_matched,
+        rep.kem_roundtrip.exact_recovery,
+        rep.kem_roundtrip.max_lwe_noise_coeff,
+        rep.kem_roundtrip.noise_safety_margin,
+        rep.kem_roundtrip.pk_preview_hex,
+        rep.kem_roundtrip.ct_preview_hex,
+        ser_ks(&rep.leaky_branch_div),
+        ser_ks(&rep.ct_barrett_silicon)
+    )
+}
+
 /// Pure-Rust single-core execution returning structured JSON (shared by WASM ABI and native tests).
 pub fn execute_single_core_json(
     src: &str,
@@ -1744,5 +1837,31 @@ mod tests {
         assert!(json.contains("\"mode\":\"dfa\""));
         assert!(json.contains("\"bytes_recovered\":16"));
         assert!(json.contains("\"bytes_recovered\":0"));
+    }
+
+    #[test]
+    fn test_wasm_ml_kem_pqc_abi() {
+        let msg = "THERMO_FIPS203_MLKEM512!";
+        let bytes = msg.as_bytes();
+        let ptr = wasm_alloc(bytes.len());
+        // SAFETY: `ptr` was allocated with `wasm_alloc(bytes.len())`.
+        let status = unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
+            let code = run_ml_kem_pqc_json(ptr, bytes.len(), 128);
+            wasm_free(ptr, bytes.len());
+            code
+        };
+        assert_eq!(status, 0);
+
+        // SAFETY: `wasm_result_ptr` / `wasm_result_len` point to `LAST_RESULT` valid bytes.
+        let json = unsafe {
+            let slice = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(slice).unwrap().to_string()
+        };
+        assert!(json.contains("\"ok\":true"));
+        assert!(json.contains("\"mode\":\"pqc\""));
+        assert!(json.contains("\"bit_exact\":true"));
+        assert!(json.contains("\"bytes_matched\":32"));
+        assert!(json.contains("\"timing_variance_eliminated\":true"));
     }
 }
