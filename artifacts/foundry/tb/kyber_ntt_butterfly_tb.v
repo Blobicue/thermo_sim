@@ -36,9 +36,9 @@ module kyber_ntt_butterfly_tb;
             b_val = (i * 997 + 3328) % 3329;
             z_val = zetas[i & 7];
             a_in = a_val[11:0]; b_in = b_val[11:0]; zeta_in = z_val[11:0]; valid_in = 1'b1;
-            @(posedge clk); // Stage 1
+            @(posedge clk); #1; // Stage 1 latched
             valid_in = 1'b0;
-            @(posedge clk); // Stage 2
+            @(posedge clk); #1; // Stage 2 latched
             @(posedge clk); #1; // Stage 3 output
             t_exp = (b_val * z_val) % 3329;
             u_exp = (a_val + t_exp) % 3329;

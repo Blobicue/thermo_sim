@@ -143,9 +143,9 @@ pub fn emit_kyber_ntt_butterfly_testbench() -> String {
     s.push_str("            b_val = (i * 997 + 3328) % 3329;\n");
     s.push_str("            z_val = zetas[i & 7];\n");
     s.push_str("            a_in = a_val[11:0]; b_in = b_val[11:0]; zeta_in = z_val[11:0]; valid_in = 1'b1;\n");
-    s.push_str("            @(posedge clk); // Stage 1\n");
+    s.push_str("            @(posedge clk); #1; // Stage 1 latched\n");
     s.push_str("            valid_in = 1'b0;\n");
-    s.push_str("            @(posedge clk); // Stage 2\n");
+    s.push_str("            @(posedge clk); #1; // Stage 2 latched\n");
     s.push_str("            @(posedge clk); #1; // Stage 3 output\n");
     s.push_str("            t_exp = (b_val * z_val) % 3329;\n");
     s.push_str("            u_exp = (a_val + t_exp) % 3329;\n");
