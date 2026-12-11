@@ -4,6 +4,7 @@
 
 pub mod compiler;
 pub mod engine;
+pub mod fault_injection;
 pub mod gdsii;
 pub mod json_util;
 pub mod manhattan_router;

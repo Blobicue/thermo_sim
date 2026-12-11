@@ -29,6 +29,7 @@ pub mod t_gate_optimizer;
 pub mod tactic_morphogenesis;
 pub mod thermo_cluster_soc_rtl;
 pub mod thermo_core_rtl;
+pub mod tmr_fault_rtl;
 pub mod topoladder_lang;
 pub mod topological_benchmark;
 pub mod topological_quantum;
