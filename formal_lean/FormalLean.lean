@@ -1229,7 +1229,78 @@ theorem unprotected_ooo_leaks_witness :
   simp [runMispredictedSpectre, execTransientLoad, robSquashRollback]
 
 
-/-! ## 13. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 13. Multi-Layer M1-M4 Manhattan Routing, Non-Shorting DRC & Via-Aware Elmore Bounds -/
+
+/-- Orthogonal wire segment on metal layer `layer ∈ {1,2,3,4}` from `(x1, y1)` to `(x2, y2)` -/
+structure MetalSeg where
+  layer : Nat
+  x1    : Nat
+  y1    : Nat
+  x2    : Nat
+  y2    : Nat
+deriving DecidableEq, Repr
+
+/-- Exact non-shorting DRC predicate between two routed metal segments:
+    either on distinct metal layers, or spatially separated in X or Y -/
+def NoMetalShort (a b : MetalSeg) : Prop :=
+  a.layer ≠ b.layer ∨
+  (a.x2 < b.x1) ∨ (b.x2 < a.x1) ∨
+  (a.y2 < b.y1) ∨ (b.y2 < a.y1)
+
+/-- Two orthogonal metal wires crossing at the same `(x, y)` on DISTINCT metal layers (e.g. M1 vs M3) NEVER short! -/
+theorem distinct_metal_layers_no_short (a b : MetalSeg) (hlayer : a.layer ≠ b.layer) :
+  NoMetalShort a b := Or.inl hlayer
+
+/-- Two horizontal metal segments on the SAME layer placed on distinct Y tracks (`y1 ≠ y2`) NEVER short! -/
+theorem parallel_tracks_no_short (layer ax1 ax2 ay bx1 bx2 by_ : Nat) (htrack : ay ≠ by_) :
+  NoMetalShort
+    { layer := layer, x1 := ax1, y1 := ay, x2 := ax2, y2 := ay }
+    { layer := layer, x1 := bx1, y1 := by_, x2 := bx2, y2 := by_ } := by
+  unfold NoMetalShort
+  rcases Nat.lt_or_gt_of_ne htrack with hlt | hgt
+  · right; right; right; left; exact hlt
+  · right; right; right; right; exact hgt
+
+/-- Total Manhattan routed wirelength of a multi-hop polyline `[(x0,y0), (x1,y1), ...]` -/
+def manhattanPathLen : List (Nat × Nat) -> Nat
+  | [] => 0
+  | [_] => 0
+  | p :: q :: rest => hpwl2 p.1 p.2 q.1 q.2 + manhattanPathLen (q :: rest)
+
+/-- Machine-checked Routed Wirelength Lower Bound Theorem:
+    For ANY multi-hop routed Manhattan path from `start` through intermediate waypoints `mids` to `dst`,
+    the actual routed wirelength is ALWAYS `>= hpwl2 start dst` (detour ratio `>= 1.0x`)! -/
+theorem manhattan_path_ge_hpwl (start dst : Nat × Nat) (mids : List (Nat × Nat)) :
+  hpwl2 start.1 start.2 dst.1 dst.2 ≤ manhattanPathLen (start :: (mids ++ [dst])) := by
+  induction mids generalizing start with
+  | nil =>
+    simp [manhattanPathLen]
+  | cons mid rest ih =>
+    simp only [List.cons_append, manhattanPathLen]
+    have htri := hpwl2_triangle_ineq start.1 start.2 mid.1 mid.2 dst.1 dst.2
+    have hrest := ih mid
+    omega
+
+/-- Integer-scaled via-aware Elmore RC delay:
+    `2 * (R_wire * (0.5 * C_wire + C_load) + nVias * R_via * C_load)` -/
+def elmoreViaScaled (rPerUm cPerUm rVia cLoad len nVias : Nat) : Nat :=
+  elmoreDelayScaled rPerUm cPerUm cLoad len + 2 * nVias * rVia * cLoad
+
+/-- Machine-checked Via-Aware Elmore Monotonicity Theorem:
+    Longer routed paths (`len1 ≤ len2`) and more inter-layer vias (`v1 ≤ v2`) monotonically increase RC delay! -/
+theorem via_rc_monotone (rPerUm cPerUm rVia cLoad len1 len2 v1 v2 : Nat)
+    (hlen : len1 ≤ len2) (hvia : v1 ≤ v2) :
+  elmoreViaScaled rPerUm cPerUm rVia cLoad len1 v1 ≤
+  elmoreViaScaled rPerUm cPerUm rVia cLoad len2 v2 := by
+  unfold elmoreViaScaled
+  have h1 := elmore_delay_monotone_wire_len rPerUm cPerUm cLoad len1 len2 hlen
+  have h2 : 2 * v1 ≤ 2 * v2 := Nat.mul_le_mul_left 2 hvia
+  have h3 : 2 * v1 * rVia ≤ 2 * v2 * rVia := Nat.mul_le_mul_right rVia h2
+  have h4 : 2 * v1 * rVia * cLoad ≤ 2 * v2 * rVia * cLoad := Nat.mul_le_mul_right cLoad h3
+  exact Nat.add_le_add h1 h4
+
+
+/-! ## 14. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -1251,5 +1322,6 @@ theorem unprotected_ooo_leaks_witness :
 #guard (runMispredictedSpectre .Lfence { l1Tags := fun _ => false, shadow := fun _ => false } 65).l1Tags 65 == false
 #guard (runMispredictedSpectre .InvisiSpec { l1Tags := fun _ => false, shadow := fun _ => false } 65).l1Tags 65 == false
 #guard (runMispredictedSpectre .Unprotected { l1Tags := fun _ => false, shadow := fun _ => false } 65).l1Tags 65 == true
+#guard hpwl2 2 3 10 9 ≤ manhattanPathLen [(2, 3), (10, 3), (10, 9)]
 
 end FormalLean
