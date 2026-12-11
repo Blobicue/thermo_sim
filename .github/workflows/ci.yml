@@ -115,7 +115,14 @@ jobs:
               const st8 = w.run_spectre_v1_json(p8, secBytes.length, 6, 0, 0);
               w.wasm_free(p8, secBytes.length);
               const r8 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked);
+              // 8. 5nm Vdd/Clock-Glitch AES-128 Round-9 DFA 3-Way Lab (Unprotected vs TMR vs Dual-Rail Trap)
+              const dfaKeyBytes = enc.encode("2b7e151628aed2a6abf7158809cf4f3c");
+              const p9 = w.wasm_alloc(dfaKeyBytes.length);
+              new Uint8Array(w.memory.buffer, p9, dfaKeyBytes.length).set(dfaKeyBytes);
+              const st9 = w.run_fault_dfa_json(p9, dfaKeyBytes.length, 155.0, 0);
+              w.wasm_free(p9, dfaKeyBytes.length);
+              const r9 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered);
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -136,6 +143,9 @@ jobs:
               }
               if (st8 !== 0 || !r8.ok || r8.unprotected.bytes_leaked !== 18 || r8.lfence.bytes_leaked !== 0 || r8.invisispec.bytes_leaked !== 0) {
                 throw new Error("WASM Spectre-v1 3-way check failed");
+              }
+              if (st9 !== 0 || !r9.ok || r9.unprotected.bytes_recovered !== 16 || r9.unprotected.recovered_key_hex !== "2b7e151628aed2a6abf7158809cf4f3c" || r9.tmr.bytes_recovered !== 0 || r9.dual_rail.bytes_recovered !== 0) {
+                throw new Error("WASM 5nm Fault-Injection DFA 3-way check failed");
               }
             });
           '
@@ -158,6 +168,7 @@ jobs:
           cargo run --bin thermo -- layout --design mesi_soc --compare
           cargo run --bin thermo -- layout --design wddl_aes --compare
           cargo run --bin thermo -- spectre --mode compare
+          cargo run --bin thermo -- dfa --mode compare
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
           cargo run --bin thermo -- calibrate --save target/ci_cal_profile.json
           cargo run --bin thermo -- run examples/chacha20_quarter_round.thermo --calibration target/ci_cal_profile.json --ambient-k 358.2 --thermal-stress 120
@@ -205,7 +216,7 @@ jobs:
       - name: Lint all Verilog-2001 RTL artifacts (Foundry + ThermoCore + Dual-Core MESI SoC + SAT specs + 5nm sim library)
         run: |
           set -e
-          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/*_golden.v; do
+          for f in artifacts/foundry/MANUF_ART_*.v artifacts/foundry/thermo_core.v artifacts/foundry/mesi_coherence_ctrl.v artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/spec_barrier_guard.v artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/*_golden.v; do
             echo "Linting $f with iverilog (-g2001 -Wall)..."
             iverilog -t null -g2001 -Wall "$f"
             echo "Linting $f with verilator (--lint-only -Wall)..."
@@ -220,6 +231,8 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_wddl_constant_weight artifacts/foundry/wddl_aes_sbox_shield.v artifacts/foundry/sat/thermo_wddl_sidechannel_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/thermo_spec_barrier_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_speculative_noninterference artifacts/foundry/spec_barrier_guard.v artifacts/foundry/sat/thermo_spec_barrier_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/thermo_tmr_fault_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_tmr_single_fault_masking artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/thermo_tmr_fault_sat.v
           echo "Linting 5nm behavioral standard-cell sim library & ThermoCore CPU SAT specs..."
           iverilog -t null -g2001 -Wall artifacts/pdk/thermo_cmos5_sim.v
           for spec in \
@@ -269,6 +282,17 @@ jobs:
           echo "$spec_out" | grep -q "SPEC_GUARD_COSIM_PASS:"
           if echo "$spec_out" | grep -q "SPEC_GUARD_COSIM_FAIL"; then
             echo "FAIL: Speculative Execution Barrier Guard co-simulation failed"
+            exit 1
+          fi
+          echo "Co-simulating AES TMR Majority Voter & Dual-Rail Fault Trap across 1024 fault vectors..."
+          iverilog -g2001 -Wall -o /tmp/thermo_cosim/aes_tmr_fault_voter.vvp \
+            artifacts/foundry/aes_tmr_fault_voter.v \
+            artifacts/foundry/tb/aes_tmr_fault_voter_tb.v
+          tmr_out="$(vvp /tmp/thermo_cosim/aes_tmr_fault_voter.vvp)"
+          echo "$tmr_out"
+          echo "$tmr_out" | grep -q "TMR_COSIM_PASS:"
+          if echo "$tmr_out" | grep -q "TMR_COSIM_FAIL"; then
+            echo "FAIL: AES TMR Fault Voter co-simulation failed"
             exit 1
           fi
       - name: Run multi-cycle ThermoCore RTL A/B forwarding co-sim, Dual-Core MESI SoC co-sim & VCD toggle-power
@@ -385,6 +409,14 @@ jobs:
             sat -prove all_invariants_hold 1 -prove inv_lfence_noninterference 1 -prove inv_invisispec_noninterference 1 -prove inv_invisispec_shadow_active 1 -prove inv_nonspec_liveness 1 -verify
           "
           echo "  [PASS] Proven LFENCE & InvisiSpec zero speculative L1 leakage + non-speculative liveness across ALL 2^18 inputs!"
+          echo "=== 12th Exhaustive Yosys 2^18 SAT Proof: AES TMR Fault Masking & Dual-Rail Fault Trap ==="
+          yosys -q -p "
+            read_verilog artifacts/foundry/aes_tmr_fault_voter.v artifacts/foundry/sat/thermo_tmr_fault_sat.v;
+            prep -top miter_tmr_single_fault_masking;
+            flatten;
+            sat -prove all_invariants_hold 1 -prove inv_tmr_masks_single_fault 1 -prove inv_tmr_flags_single_fault 1 -prove inv_dual_rail_traps_single_fault 1 -prove inv_fault_free_liveness 1 -verify
+          "
+          echo "  [PASS] Proven TMR 100% single-lane fault masking & Dual-Rail zeroization across ALL 2^18 inputs!"
       - name: Yosys + ABC 5nm Liberty synthesis, strict static timing closure & A/B area/delay report
         run: |
           set -e
@@ -506,6 +538,17 @@ jobs:
             tee -q -o /tmp/yosys_spec_stat.txt stat -liberty $LIB
           " > /tmp/yosys_spec.log 2>&1 || { tail -n 60 /tmp/yosys_spec.log; exit 1; }
           check_timing "spec_barrier_guard(LFENCE+InvisiSpec)" /tmp/yosys_spec.log /tmp/yosys_spec_stat.txt 238.1
+
+          echo "=== 5nm Static Timing Closure: AES TMR Majority Voter & Dual-Rail Fault Trap (4.20 GHz / 238.1 ps) ==="
+          yosys -p "
+            read_verilog artifacts/foundry/aes_tmr_fault_voter.v;
+            synth -top aes_tmr_fault_voter;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            tee -q -o /tmp/yosys_tmr_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_tmr.log 2>&1 || { tail -n 60 /tmp/yosys_tmr.log; exit 1; }
+          check_timing "aes_tmr_fault_voter(TMR+DualRail)" /tmp/yosys_tmr.log /tmp/yosys_tmr_stat.txt 238.1
 
           echo "=== Real Yosys 5nm Gate Netlists -> 2D Placement, M1-M4 Routing & Binary GDSII v6.0 Tapeout ==="
           cargo run --bin thermo -- layout --netlist /tmp/wddl_5nm_synth.v --compare --export-def /tmp/wddl_5nm.def --export-svg /tmp/wddl_5nm.svg --export-gds /tmp/wddl_5nm.gds
