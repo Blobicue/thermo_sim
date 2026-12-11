@@ -8,6 +8,7 @@ pub mod chl_isomorphism;
 pub mod clock_gate_rtl;
 pub mod compcert_thermo;
 pub mod dom_gadget_rtl;
+pub mod dom_tmr_rtl;
 #[cfg(feature = "experimental")]
 pub mod hybrid_mesh;
 pub mod kyber_ntt_rtl;

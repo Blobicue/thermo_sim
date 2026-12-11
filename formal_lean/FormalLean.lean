@@ -2030,7 +2030,65 @@ theorem cmos_no_static_contention (a b : Bool) :
   cases a <;> cases b <;> decide
 
 
-/-! ## 24. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 24. Combined SCA+FI Silicon (DOM+TMR) & Higher-Order 3-Share (d=2) Masking Uniformity -/
+
+/-- Combined 1-bit DOM+TMR majority voter + hardware fault alarm matching `dom_tmr_sec_and.v` -/
+def domTmrVote (a b c : Bool) : Bool :=
+  (a && b) || (a && c) || (b && c)
+
+def domTmrAlarm (c0a c0b c0c c1a c1b c1c : Bool) : Bool :=
+  (c0a != c0b) || (c0a != c0c) || (c1a != c1b) || (c1a != c1c)
+
+/-- Machine-checked Combined DOM+TMR Single-Copy Fault Masking Theorem (`0% SDC`):
+    corrupting copy A, B, or C with arbitrary faults `(f0, f1)` preserves exact masked
+    recombination `c0_voted ^ c1_voted = (a0 ^ a1) && (b0 ^ b1)`! -/
+theorem domTmr_single_fault_masked (a0 a1 b0 b1 z f0 f1 : Bool) :
+  let (c0, c1) := domAndShares a0 a1 b0 b1 z
+  let exp := (xor a0 a1) && (xor b0 b1)
+  (xor (domTmrVote (xor c0 f0) c0 c0) (domTmrVote (xor c1 f1) c1 c1) = exp) ∧
+  (xor (domTmrVote c0 (xor c0 f0) c0) (domTmrVote c1 (xor c1 f1) c1) = exp) ∧
+  (xor (domTmrVote c0 c0 (xor c0 f0)) (domTmrVote c1 c1 (xor c1 f1)) = exp) := by
+  cases a0 <;> cases a1 <;> cases b0 <;> cases b1 <;> cases z <;> cases f0 <;> cases f1 <;> decide
+
+/-- Machine-checked Combined DOM+TMR Fault-Alarm Completeness Theorem (`100% FDR`, `0% False Alarms`):
+    `fault_alarm` is true if and only if a non-zero single-copy fault `(f0 || f1)` occurred! -/
+theorem domTmr_fault_alarm_complete (c0 c1 f0 f1 : Bool) :
+  (domTmrAlarm (xor c0 f0) c0 c0 (xor c1 f1) c1 c1 = (f0 || f1)) ∧
+  (domTmrAlarm c0 (xor c0 f0) c0 c1 (xor c1 f1) c1 = (f0 || f1)) ∧
+  (domTmrAlarm c0 c0 (xor c0 f0) c1 c1 (xor c1 f1) = (f0 || f1)) := by
+  cases c0 <;> cases c1 <;> cases f0 <;> cases f1 <;> decide
+
+/-- 3-Share Higher-Order DOM-indep (`d=2`) 1-bit AND with independent fresh masks `z01, z02, z12` -/
+def dom3ShareAnd (a0 a1 a2 b0 b1 b2 z01 z02 z12 : Bool) : Bool × Bool × Bool :=
+  let c0 := xor (a0 && b0) (xor (xor (a0 && b1) z01) (xor (a0 && b2) z02))
+  let c1 := xor (a1 && b1) (xor (xor (a1 && b0) z01) (xor (a1 && b2) z12))
+  let c2 := xor (a2 && b2) (xor (xor (a2 && b0) z02) (xor (a2 && b1) z12))
+  (c0, c1, c2)
+
+/-- Machine-checked 3-Share (`d=2`) DOM Correctness Theorem:
+    recombining all 3 shares yields exact `(a0 ^ a1 ^ a2) && (b0 ^ b1 ^ b2)`! -/
+theorem dom3ShareAnd_correct (a0 a1 a2 b0 b1 b2 z01 z02 z12 : Bool) :
+  let (c0, c1, c2) := dom3ShareAnd a0 a1 a2 b0 b1 b2 z01 z02 z12
+  xor c0 (xor c1 c2) = ((xor a0 (xor a1 a2)) && (xor b0 (xor b1 b2))) := by
+  cases a0 <;> cases a1 <;> cases a2 <;> cases b0 <;> cases b1 <;> cases b2 <;>
+    cases z01 <;> cases z02 <;> cases z12 <;> decide
+
+/-- Machine-checked 3-Share (`d=2`) 2nd-Order Pairwise Uniformity Theorem:
+    for ANY fixed secret shares `(a0..b2)` and ANY target output pair `(v0, v1)`,
+    there exist fresh masks `(z01, z02)` realizing `(c0, c1) = (v0, v1)` independently
+    of the secret product `a && b` (zero 2nd-order bivariate leakage!) -/
+theorem dom3Share_pair_uniform (a0 a1 a2 b0 b1 b2 z12 v0 v1 : Bool) :
+  ∃ z01 z02 : Bool,
+    let (c0, c1, _) := dom3ShareAnd a0 a1 a2 b0 b1 b2 z01 z02 z12
+    c0 = v0 ∧ c1 = v1 := by
+  refine ⟨xor v1 (xor (a1 && b1) (xor (a1 && b0) (xor (a1 && b2) z12))),
+          xor v0 (xor (a0 && b0) (xor (a0 && b1) (xor (a0 && b2)
+            (xor v1 (xor (a1 && b1) (xor (a1 && b0) (xor (a1 && b2) z12))))))), ?_⟩
+  cases a0 <;> cases a1 <;> cases a2 <;> cases b0 <;> cases b1 <;> cases b2 <;>
+    cases z12 <;> cases v0 <;> cases v1 <;> decide
+
+
+/-! ## 25. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -2081,5 +2139,9 @@ theorem cmos_no_static_contention (a b : Bool) :
 #guard shuttleMuxOut false 0 0xAA 0xBB 0xCC 0xDD == 0
 #guard shuttleMuxOut true 2 0xAA 0xBB 0xCC 0xDD == 0xCC
 #guard cmosDelayPs 8 3 1 ≤ cmosDelayPs 8 3 16
+#guard domTmrVote false true true == true
+#guard domTmrAlarm true false false false false false == true
+#guard domTmrAlarm true true true false false false == false
+#guard (let (c0, c1, c2) := dom3ShareAnd true false true false true true true false true; xor c0 (xor c1 c2) == false)
 
 end FormalLean

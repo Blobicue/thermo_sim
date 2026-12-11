@@ -1,0 +1,170 @@
+name: 'thermo_sim Hardware Security Verification SDK'
+description: 'Zero-dependency 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection campaign & FIPS 140-3 SARIF/HTML/JSON audit gate.'
+author: 'Owen Cruise (Blobicue)'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  vcd:
+    description: 'Path to IEEE 1364 .vcd trace file (omit to run built-in 3-tier SCA+FI verification benchmark)'
+    required: false
+    default: ''
+  labels:
+    description: 'Path to per-cycle Fixed (0) / Random (1) TVLA label file (required when vcd is set)'
+    required: false
+    default: ''
+  scope:
+    description: 'Optional hierarchical VCD scope prefix filter (e.g. u_dom or dut)'
+    required: false
+    default: ''
+  rtl:
+    description: 'RTL Verilog source path annotated in SARIF/HTML certificate findings'
+    required: false
+    default: 'artifacts/foundry/dom_tmr_sec_and.v'
+  target:
+    description: 'Human-readable DUT target name'
+    required: false
+    default: 'dom_tmr_sec_and'
+  tvla-order:
+    description: 'TVLA statistical order to enforce: 1 (1st-order Welch) or 2 (1st + 2nd-order bivariate)'
+    required: false
+    default: '2'
+  period-ps:
+    description: 'Clock period in VCD time units (default 10000 = 10ns for 1ns/1ps timescale)'
+    required: false
+    default: '10000'
+  offset-ps:
+    description: 'Start offset in VCD time units to skip reset cycles'
+    required: false
+    default: '0'
+  bins:
+    description: 'Sub-cycle time bins per clock period (default 8)'
+    required: false
+    default: '8'
+  fi-log:
+    description: 'Optional path to post-synthesis iverilog GATE_FI_RESULT log'
+    required: false
+    default: ''
+  sarif-path:
+    description: 'Output path for SARIF v2.1.0 security report'
+    required: false
+    default: 'thermo_sec_audit.sarif'
+  html-path:
+    description: 'Output path for standalone HMAC-sealed HTML FIPS 140-3 Certificate'
+    required: false
+    default: 'thermo_sec_audit.html'
+  json-path:
+    description: 'Output path for structured JSON audit certificate'
+    required: false
+    default: 'thermo_sec_audit.json'
+  fips-gate:
+    description: 'Fail the workflow step if the security audit does not pass (true/false)'
+    required: false
+    default: 'true'
+  upload-sarif:
+    description: 'Upload generated SARIF v2.1.0 report to GitHub Code Scanning (true/false)'
+    required: false
+    default: 'false'
+  version:
+    description: 'thermo_sim release tag for prebuilt Linux x86_64 binary download (falls back to local/source build)'
+    required: false
+    default: 'v3.1.0'
+
+outputs:
+  pass:
+    description: 'Overall FIPS 140-3 / ISO 17825 pass status (true/false)'
+    value: ${{ steps.audit.outputs.pass }}
+  max-t1:
+    description: 'Maximum 1st-order Welch |t1| across sub-cycle bins'
+    value: ${{ steps.audit.outputs.max-t1 }}
+  max-t2:
+    description: 'Maximum 2nd-order bivariate centered-product |t2|'
+    value: ${{ steps.audit.outputs.max-t2 }}
+  fi-sdc-rate:
+    description: 'Hardened design Silent Data Corruption percentage'
+    value: ${{ steps.audit.outputs.fi-sdc-rate }}
+  fi-fdr-rate:
+    description: 'Hardened design Fault Detection Rate percentage'
+    value: ${{ steps.audit.outputs.fi-fdr-rate }}
+  sarif-path:
+    description: 'Generated SARIF v2.1.0 report path'
+    value: ${{ steps.audit.outputs.sarif-path }}
+  html-path:
+    description: 'Generated standalone HTML compliance certificate path'
+    value: ${{ steps.audit.outputs.html-path }}
+  json-path:
+    description: 'Generated JSON compliance certificate path'
+    value: ${{ steps.audit.outputs.json-path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Resolve or build thermo CLI binary
+      id: resolve_bin
+      shell: bash
+      run: |
+        set -e
+        ACTION_DIR="${{ github.action_path }}"
+        if [ -x "${ACTION_DIR}/target/release/thermo" ]; then
+          echo "bin=${ACTION_DIR}/target/release/thermo" >> "$GITHUB_OUTPUT"
+        elif [ -x "${ACTION_DIR}/target/debug/thermo" ]; then
+          echo "bin=${ACTION_DIR}/target/debug/thermo" >> "$GITHUB_OUTPUT"
+        elif [ -x "./target/release/thermo" ]; then
+          echo "bin=./target/release/thermo" >> "$GITHUB_OUTPUT"
+        elif [ -x "./target/debug/thermo" ]; then
+          echo "bin=./target/debug/thermo" >> "$GITHUB_OUTPUT"
+        else
+          VER="${{ inputs.version }}"
+          URL="https://github.com/Blobicue/thermo_sim/releases/download/${VER}/thermo-${VER}-linux-x86_64.tar.gz"
+          mkdir -p /tmp/thermo_action_bin
+          if curl -fsSL "$URL" -o /tmp/thermo_action_bin/thermo.tar.gz 2>/dev/null; then
+            tar -xzf /tmp/thermo_action_bin/thermo.tar.gz -C /tmp/thermo_action_bin
+            chmod +x /tmp/thermo_action_bin/thermo
+            echo "bin=/tmp/thermo_action_bin/thermo" >> "$GITHUB_OUTPUT"
+          else
+            echo "Prebuilt binary not yet available for ${VER}; building thermo CLI from source..."
+            (cd "${ACTION_DIR}" && cargo build --release --bin thermo)
+            echo "bin=${ACTION_DIR}/target/release/thermo" >> "$GITHUB_OUTPUT"
+          fi
+        fi
+
+    - name: Run thermo sec-audit (1st/2nd-Order TVLA + Gate-FI + SARIF/HTML/JSON)
+      id: audit
+      shell: bash
+      run: |
+        set -e
+        BIN="${{ steps.resolve_bin.outputs.bin }}"
+        ARGS=(sec-audit
+          --order "${{ inputs.tvla-order }}"
+          --rtl "${{ inputs.rtl }}"
+          --target "${{ inputs.target }}"
+          --period-ps "${{ inputs.period-ps }}"
+          --offset-ps "${{ inputs.offset-ps }}"
+          --bins "${{ inputs.bins }}"
+          --sarif "${{ inputs.sarif-path }}"
+          --html "${{ inputs.html-path }}"
+          --json "${{ inputs.json-path }}"
+          --github-output "$GITHUB_OUTPUT"
+        )
+        if [ -n "${{ inputs.vcd }}" ]; then
+          ARGS+=(--vcd "${{ inputs.vcd }}" --labels "${{ inputs.labels }}")
+        else
+          ARGS+=(--demo)
+        fi
+        if [ -n "${{ inputs.scope }}" ]; then
+          ARGS+=(--scope "${{ inputs.scope }}")
+        fi
+        if [ -n "${{ inputs.fi-log }}" ]; then
+          ARGS+=(--fi-log "${{ inputs.fi-log }}")
+        fi
+        if [ "${{ inputs.fips-gate }}" = "true" ]; then
+          ARGS+=(--fips-gate)
+        fi
+        "$BIN" "${ARGS[@]}"
+
+    - name: Upload SARIF v2.1.0 report to GitHub Code Scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-path }}

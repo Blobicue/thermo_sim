@@ -98,13 +98,55 @@ fn bit_diff(prev: &str, next: &str) -> u64 {
     diff
 }
 
-/// Analyze any real IEEE 1364 `.vcd` string against per-cycle Fixed (`0`) / Random (`1`) labels
-/// using Welch's two-sample t-test across sub-cycle glitch bins.
-pub fn analyze_vcd_tvla(
+/// 2nd-order univariate (`i == j`) and 2D bivariate centered-product (`i != j`) TVLA report.
+#[derive(Debug, Clone)]
+pub struct SecondOrderTvlaReport {
+    pub bins_per_cycle: usize,
+    pub max_abs_t2_uni: f64,
+    pub max_abs_t2_biv: f64,
+    pub peak_pair: (usize, usize),
+    pub fips_order2_pass: bool,
+    pub t2_uni_trace: Vec<f64>,
+    pub t2_biv_matrix: Vec<Vec<f64>>,
+}
+
+/// Masking security tiers for the 3-tier 1st/2nd-order VCD TVLA benchmark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaskingTier {
+    /// Unregistered 2-share masked AND: leaks in 1st-order AND 2nd-order via CMOS glitches.
+    NaiveUnreg2Share,
+    /// Stage-1 flip-flop DOM 2-share (`d=1`): PASSES 1st-order (`|t1| < 4.5`), caught by 2nd-order bivariate (`|t2| > 4.5`).
+    DomRegistered2Share,
+    /// Stage-1 flip-flop DOM 3-share (`d=2`): PASSES BOTH 1st-order AND 2nd-order (`|t1| < 4.5`, `|t2| < 4.5`).
+    DomRegistered3Share,
+}
+
+impl MaskingTier {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NaiveUnreg2Share => "Naive Unregistered 2-Share (d=1, Glitch-Prone)",
+            Self::DomRegistered2Share => "DOM-Registered 2-Share (d=1, 1st-Order Secure)",
+            Self::DomRegistered3Share => "DOM-Registered 3-Share (d=2, 2nd-Order Secure)",
+        }
+    }
+}
+
+struct ExtractedVcdBins {
+    bins: usize,
+    num_cycles: usize,
+    fixed_cycles: usize,
+    random_cycles: usize,
+    signals_tracked: usize,
+    total_toggles: u64,
+    glitch_toggles: u64,
+    cycle_bin_toggles: Vec<Vec<f64>>,
+}
+
+fn extract_vcd_cycle_bins(
     vcd_text: &str,
     labels: &[u8],
     cfg: &VcdTvlaConfig,
-) -> Result<VcdTvlaReport, String> {
+) -> Result<ExtractedVcdBins, String> {
     if labels.len() < 4 {
         return Err("need at least 4 Fixed/Random cycle labels for TVLA".into());
     }
@@ -130,7 +172,6 @@ pub fn analyze_vcd_tvla(
         } else if line.starts_with("$upscope") {
             scope_stack.pop();
         } else if line.starts_with("$var") {
-            // $var wire 1 ! sig_name $end
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 5 {
                 let id = parts[3];
@@ -156,7 +197,6 @@ pub fn analyze_vcd_tvla(
     }
 
     // Pass 2: Stream value changes & bucket toggle activity by (cycle, sub_bin)
-    // Also track per-(cycle, id) transitions so we can count physical multi-toggle glitches!
     let mut prev_val: HashMap<String, String> = HashMap::with_capacity(tracked_ids.len());
     let mut cycle_bin_toggles: Vec<Vec<f64>> = vec![vec![0.0; bins]; num_cycles];
     let mut per_cycle_id_hits: HashMap<(usize, String), u32> = HashMap::new();
@@ -227,7 +267,6 @@ pub fn analyze_vcd_tvla(
         .map(|&c| (c - 1) as u64)
         .sum();
 
-    // Pass 3: Exact Welch's t-test across Fixed (0) vs. Random (1) cycles per sub-cycle bin
     let mut fixed_cycles = 0usize;
     let mut random_cycles = 0usize;
     for &lbl in labels {
@@ -241,6 +280,31 @@ pub fn analyze_vcd_tvla(
         return Err("TVLA requires at least 2 Fixed and 2 Random cycles".into());
     }
 
+    Ok(ExtractedVcdBins {
+        bins,
+        num_cycles,
+        fixed_cycles,
+        random_cycles,
+        signals_tracked: tracked_ids.len(),
+        total_toggles,
+        glitch_toggles,
+        cycle_bin_toggles,
+    })
+}
+
+/// Analyze any real IEEE 1364 `.vcd` string against per-cycle Fixed (`0`) / Random (`1`) labels
+/// using 1st-order Welch's two-sample t-test across sub-cycle glitch bins.
+pub fn analyze_vcd_tvla(
+    vcd_text: &str,
+    labels: &[u8],
+    cfg: &VcdTvlaConfig,
+) -> Result<VcdTvlaReport, String> {
+    let ext = extract_vcd_cycle_bins(vcd_text, labels, cfg)?;
+    Ok(compute_first_order_report(&ext, labels))
+}
+
+fn compute_first_order_report(ext: &ExtractedVcdBins, labels: &[u8]) -> VcdTvlaReport {
+    let bins = ext.bins;
     let mut t_trace = vec![0.0f64; bins];
     let mut mean_fixed_trace = vec![0.0f64; bins];
     let mut mean_random_trace = vec![0.0f64; bins];
@@ -251,32 +315,32 @@ pub fn analyze_vcd_tvla(
         let mut sum_f = 0.0f64;
         let mut sum_r = 0.0f64;
         for (c, &lbl) in labels.iter().enumerate() {
-            let v = cycle_bin_toggles[c][b];
+            let v = ext.cycle_bin_toggles[c][b];
             if lbl == 0 {
                 sum_f += v;
             } else {
                 sum_r += v;
             }
         }
-        let mf = sum_f / (fixed_cycles as f64);
-        let mr = sum_r / (random_cycles as f64);
+        let mf = sum_f / (ext.fixed_cycles as f64);
+        let mr = sum_r / (ext.random_cycles as f64);
         mean_fixed_trace[b] = mf;
         mean_random_trace[b] = mr;
 
         let mut vf = 0.0f64;
         let mut vr = 0.0f64;
         for (c, &lbl) in labels.iter().enumerate() {
-            let v = cycle_bin_toggles[c][b];
+            let v = ext.cycle_bin_toggles[c][b];
             if lbl == 0 {
                 vf += (v - mf) * (v - mf);
             } else {
                 vr += (v - mr) * (v - mr);
             }
         }
-        vf /= (fixed_cycles - 1) as f64;
-        vr /= (random_cycles - 1) as f64;
+        vf /= (ext.fixed_cycles - 1) as f64;
+        vr /= (ext.random_cycles - 1) as f64;
 
-        let denom = (vf / (fixed_cycles as f64) + vr / (random_cycles as f64)).sqrt();
+        let denom = (vf / (ext.fixed_cycles as f64) + vr / (ext.random_cycles as f64)).sqrt();
         let t_val = if denom > 1e-12 {
             (mf - mr) / denom
         } else {
@@ -289,13 +353,13 @@ pub fn analyze_vcd_tvla(
         }
     }
 
-    Ok(VcdTvlaReport {
-        num_cycles,
-        fixed_cycles,
-        random_cycles,
-        signals_tracked: tracked_ids.len(),
-        total_toggles,
-        glitch_toggles,
+    VcdTvlaReport {
+        num_cycles: ext.num_cycles,
+        fixed_cycles: ext.fixed_cycles,
+        random_cycles: ext.random_cycles,
+        signals_tracked: ext.signals_tracked,
+        total_toggles: ext.total_toggles,
+        glitch_toggles: ext.glitch_toggles,
         bins_per_cycle: bins,
         max_abs_t,
         peak_bin,
@@ -303,7 +367,100 @@ pub fn analyze_vcd_tvla(
         t_trace,
         mean_fixed_trace,
         mean_random_trace,
-    })
+    }
+}
+
+/// Execute BOTH 1st-order (`t_1`) AND 2nd-order univariate + 2D bivariate centered-product (`t_2`)
+/// Welch's t-Test TVLA on any IEEE 1364 `.vcd` trace (Schneider-Moradi CHES 2015 methodology).
+pub fn analyze_vcd_tvla_order2(
+    vcd_text: &str,
+    labels: &[u8],
+    cfg: &VcdTvlaConfig,
+) -> Result<(VcdTvlaReport, SecondOrderTvlaReport), String> {
+    let ext = extract_vcd_cycle_bins(vcd_text, labels, cfg)?;
+    let r1 = compute_first_order_report(&ext, labels);
+    let bins = ext.bins;
+    let nf = ext.fixed_cycles as f64;
+    let nr = ext.random_cycles as f64;
+
+    // Precompute per-class centered residuals dx[c][b] = x[c][b] - mean_class[b]
+    let mut dx: Vec<Vec<f64>> = vec![vec![0.0; bins]; ext.num_cycles];
+    for (c, &lbl) in labels.iter().enumerate() {
+        let means = if lbl == 0 {
+            &r1.mean_fixed_trace
+        } else {
+            &r1.mean_random_trace
+        };
+        for b in 0..bins {
+            dx[c][b] = ext.cycle_bin_toggles[c][b] - means[b];
+        }
+    }
+
+    let mut t2_biv_matrix = vec![vec![0.0f64; bins]; bins];
+    let mut t2_uni_trace = vec![0.0f64; bins];
+    let mut max_abs_t2_uni = 0.0f64;
+    let mut max_abs_t2_biv = 0.0f64;
+    let mut peak_pair = (0usize, 0usize);
+
+    for i in 0..bins {
+        for j in i..bins {
+            let mut sum_f = 0.0f64;
+            let mut sum_r = 0.0f64;
+            for (c, &lbl) in labels.iter().enumerate() {
+                let prod = dx[c][i] * dx[c][j];
+                if lbl == 0 {
+                    sum_f += prod;
+                } else {
+                    sum_r += prod;
+                }
+            }
+            let mf = sum_f / nf;
+            let mr = sum_r / nr;
+
+            let mut vf = 0.0f64;
+            let mut vr = 0.0f64;
+            for (c, &lbl) in labels.iter().enumerate() {
+                let prod = dx[c][i] * dx[c][j];
+                if lbl == 0 {
+                    vf += (prod - mf) * (prod - mf);
+                } else {
+                    vr += (prod - mr) * (prod - mr);
+                }
+            }
+            vf /= (ext.fixed_cycles - 1) as f64;
+            vr /= (ext.random_cycles - 1) as f64;
+
+            let denom = (vf / nf + vr / nr).sqrt();
+            let t_val = if denom > 1e-12 {
+                (mf - mr) / denom
+            } else {
+                0.0
+            };
+            t2_biv_matrix[i][j] = t_val;
+            t2_biv_matrix[j][i] = t_val;
+            if i == j {
+                t2_uni_trace[i] = t_val;
+                if t_val.abs() > max_abs_t2_uni {
+                    max_abs_t2_uni = t_val.abs();
+                }
+            }
+            if t_val.abs() > max_abs_t2_biv {
+                max_abs_t2_biv = t_val.abs();
+                peak_pair = (i, j);
+            }
+        }
+    }
+
+    let r2 = SecondOrderTvlaReport {
+        bins_per_cycle: bins,
+        max_abs_t2_uni,
+        max_abs_t2_biv,
+        peak_pair,
+        fips_order2_pass: max_abs_t2_biv < TVLA_THRESHOLD,
+        t2_uni_trace,
+        t2_biv_matrix,
+    };
+    Ok((r1, r2))
 }
 
 /// Generate a compact, valid IEEE 1364 `.vcd` + labels trace simulating exact 5nm unequal-delay
@@ -395,6 +552,113 @@ pub fn synthesize_delay_glitch_vcd_sample(
     (vcd, labels)
 }
 
+/// Generate an IEEE 1364 `.vcd` + labels trace for the 3-tier CHES masking hierarchy:
+/// - `NaiveUnreg2Share`: leaks in 1st-order (`|t1| > 4.5`) AND 2nd-order (`|t2| > 4.5`) via CMOS glitches.
+/// - `DomRegistered2Share` (`d=1`): PASSES 1st-order (`|t1| < 4.5`), caught by 2nd-order bivariate (`|t2| > 4.5`)
+///   because `c0 ^ c1 = a & b` correlates `HW(c0)` in bin 3 with `HW(c1)` in bin 5!
+/// - `DomRegistered3Share` (`d=2`): 3-share DOM with independent fresh masks `z01, z02, z12` behind Stage-1 FFs;
+///   every pair `(c_p, c_q)` is uniform & independent of `(a & b)` so BOTH `|t1| < 4.5` AND `|t2| < 4.5` PASS!
+pub fn synthesize_3tier_vcd_sample(
+    tier: MaskingTier,
+    num_cycles: usize,
+    seed: u64,
+) -> (String, Vec<u8>) {
+    let n = num_cycles.clamp(32, 4000);
+    let mut vcd = String::with_capacity(n * 96);
+    vcd.push_str("$timescale 1ps $end\n$scope module dut $end\n");
+    vcd.push_str("$var wire 8 ! s0 $end\n$var wire 8 \" s1 $end\n$var wire 8 # s2 $end\n");
+    vcd.push_str("$var wire 8 $ g0 $end\n$upscope $end\n$enddefinitions $end\n");
+    vcd.push_str("#0\nb00000000 !\nb00000000 \"\nb00000000 #\nb00000000 $\n");
+
+    let mut labels = Vec::with_capacity(n);
+    let mut rng = seed ^ 0x5E20_3100_0001;
+    let mut next_byte = || -> u8 {
+        rng = rng.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = rng;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) & 0xFF) as u8
+    };
+
+    for cyc in 0..n {
+        let is_rand = (cyc & 1) as u8;
+        labels.push(is_rand);
+        // Fixed class = (0xFF, 0xFF) -> a & b = 0xFF (maximizes 2-share anti-correlation c1 = ~c0!)
+        // Random class = uniform (a, b) -> P((a & b)_k = 1) = 1/4
+        let (a_sec, b_sec) = if is_rand == 0 {
+            (0xFFu8, 0xFFu8)
+        } else {
+            (next_byte(), next_byte())
+        };
+        let base = (cyc as u64) * 1000;
+
+        // Precharge wires to 0 in bin 0 (+10ps) so each evaluation bin reflects clean HW toggles
+        let _ = write!(
+            vcd,
+            "#{}\nb00000000 !\nb00000000 \"\nb00000000 #\nb00000000 $\n",
+            base + 10
+        );
+
+        match tier {
+            MaskingTier::NaiveUnreg2Share => {
+                let a0 = next_byte();
+                let b0 = next_byte();
+                let a1 = a_sec ^ a0;
+                let b1 = b_sec ^ b0;
+                let z = next_byte();
+                let cross0 = (a0 & b0) ^ (a0 & b1); // = a0 & b_sec (1st-order glitch!)
+                let c0 = cross0 ^ z;
+                let c1 = ((a1 & b1) ^ (a1 & b0)) ^ z;
+                // Glitch fires in bin 2 (+260ps) before z settles in bin 3 (+380ps) & bin 5 (+640ps)
+                let _ = write!(
+                    vcd,
+                    "#{}\nb{:08b} $\nb{:08b} !\n",
+                    base + 260,
+                    cross0,
+                    cross0
+                );
+                let _ = write!(vcd, "#{}\nb{:08b} !\n", base + 380, c0);
+                let _ = write!(vcd, "#{}\nb{:08b} \"\n", base + 640, c1);
+            }
+            MaskingTier::DomRegistered2Share => {
+                let a0 = next_byte();
+                let b0 = next_byte();
+                let a1 = a_sec ^ a0;
+                let b1 = b_sec ^ b0;
+                let z = next_byte();
+                let c0 = (a0 & b0) ^ ((a0 & b1) ^ z);
+                let c1 = (a1 & b1) ^ ((a1 & b0) ^ z);
+                // Stage-2 domain 0 in bin 3 (+380ps), domain 1 in bin 5 (+640ps):
+                // Each share is individually uniform (1st-order PASS), but c0 ^ c1 = a & b (2nd-order BIVARIATE LEAK!)
+                let _ = write!(vcd, "#{}\nb{:08b} !\n", base + 380, c0);
+                let _ = write!(vcd, "#{}\nb{:08b} \"\n", base + 640, c1);
+            }
+            MaskingTier::DomRegistered3Share => {
+                // 3-share DOM-indep (d=2): a = a0^a1^a2, b = b0^b1^b2, independent masks z01, z02, z12
+                let a0 = next_byte();
+                let a1 = next_byte();
+                let a2 = a_sec ^ a0 ^ a1;
+                let b0 = next_byte();
+                let b1 = next_byte();
+                let b2 = b_sec ^ b0 ^ b1;
+                let z01 = next_byte();
+                let z02 = next_byte();
+                let z12 = next_byte();
+                let c0 = (a0 & b0) ^ ((a0 & b1) ^ z01) ^ ((a0 & b2) ^ z02);
+                let c1 = (a1 & b1) ^ ((a1 & b0) ^ z01) ^ ((a1 & b2) ^ z12);
+                let c2 = (a2 & b2) ^ ((a2 & b0) ^ z02) ^ ((a2 & b1) ^ z12);
+                debug_assert_eq!(c0 ^ c1 ^ c2, a_sec & b_sec);
+                // Emit 3 domain-isolated shares in bins 3 (+380ps), 5 (+640ps), 6 (+760ps):
+                // Every single share AND every pair (c_p, c_q) is statistically independent of (a & b)!
+                let _ = write!(vcd, "#{}\nb{:08b} !\n", base + 380, c0);
+                let _ = write!(vcd, "#{}\nb{:08b} \"\n", base + 640, c1);
+                let _ = write!(vcd, "#{}\nb{:08b} #\n", base + 760, c2);
+            }
+        }
+    }
+    (vcd, labels)
+}
+
 pub fn vcd_tvla_report_to_json(r: &VcdTvlaReport, label: &str) -> String {
     let mut s = String::with_capacity(1024);
     let _ = write!(
@@ -452,5 +716,49 @@ mod tests {
             r_dom.max_abs_t
         );
         assert!(r_naive.glitch_toggles > r_dom.glitch_toggles);
+    }
+
+    #[test]
+    fn test_vcd_tvla_order2_proves_three_tier_masking_hierarchy() {
+        let cfg = VcdTvlaConfig {
+            period_units: 1000,
+            start_offset_units: 0,
+            bins_per_cycle: 8,
+            scope_filter: Some("dut".into()),
+        };
+
+        // Tier 1: Naive unregistered 2-share fails BOTH 1st-order and 2nd-order
+        let (v1, l1) = synthesize_3tier_vcd_sample(MaskingTier::NaiveUnreg2Share, 1200, 101);
+        let (t1_naive, t2_naive) = analyze_vcd_tvla_order2(&v1, &l1, &cfg).unwrap();
+        assert!(
+            !t1_naive.fips_pass && !t2_naive.fips_order2_pass,
+            "Naive 2-share should fail 1st & 2nd order: |t1|={:.2}, |t2|={:.2}",
+            t1_naive.max_abs_t,
+            t2_naive.max_abs_t2_biv
+        );
+
+        // Tier 2: 2-share DOM (d=1) PASSES 1st-order (<4.5) but is CAUGHT by 2nd-order bivariate (>8.0)!
+        let (v2, l2) = synthesize_3tier_vcd_sample(MaskingTier::DomRegistered2Share, 1200, 102);
+        let (t1_d1, t2_d1) = analyze_vcd_tvla_order2(&v2, &l2, &cfg).unwrap();
+        assert!(
+            t1_d1.fips_pass,
+            "2-share DOM should PASS 1st-order TVLA: |t1|={:.2}",
+            t1_d1.max_abs_t
+        );
+        assert!(
+            !t2_d1.fips_order2_pass && t2_d1.max_abs_t2_biv > 8.0,
+            "2-share DOM (d=1) should be caught by 2nd-order bivariate TVLA: |t2|={:.2}",
+            t2_d1.max_abs_t2_biv
+        );
+
+        // Tier 3: 3-share DOM (d=2) PASSES BOTH 1st-order AND 2nd-order (<4.5)!
+        let (v3, l3) = synthesize_3tier_vcd_sample(MaskingTier::DomRegistered3Share, 1200, 103);
+        let (t1_d2, t2_d2) = analyze_vcd_tvla_order2(&v3, &l3, &cfg).unwrap();
+        assert!(
+            t1_d2.fips_pass && t2_d2.fips_order2_pass,
+            "3-share DOM (d=2) should PASS both 1st & 2nd order TVLA: |t1|={:.2}, |t2|={:.2}",
+            t1_d2.max_abs_t,
+            t2_d2.max_abs_t2_biv
+        );
     }
 }

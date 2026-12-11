@@ -26,7 +26,8 @@ import {
   runWasmDomMasking,
   runWasmLlmInference,
   runWasmShuttleSpice,
-  runWasmCustomVcdTvla
+  runWasmCustomVcdTvla,
+  runWasmSecAuditSdk
 } from "./wasm_bridge.js";
 import {
   renderSocTapeoutResults,
@@ -65,6 +66,12 @@ import {
   renderCustomVcdTvlaOutcome,
   downloadShuttleSpiceDeck
 } from "./render_shuttle.js";
+import {
+  renderSecAuditResults,
+  downloadSecAuditSarif,
+  downloadSecAuditHtml,
+  GITHUB_ACTION_YAML_SNIPPET
+} from "./render_sec_audit.js";
 import {
   parseAndApplyHash,
   syncHashFromUi,
@@ -119,6 +126,7 @@ function stopPlayback() {
 
 const MODE_MAP = [
   ["soc_tapeout", "modeSocBtn", "socControls", "socView"],
+  ["sec_audit", "modeSecAuditBtn", "secAuditControls", "secAuditView"],
   ["shuttle", "modeShuttleBtn", "shuttleControls", "shuttleView"],
   ["llm_inference", "modeLlmBtn", "llmControls", "llmView"],
   ["noc", "modeNocBtn", "nocControls", "nocView"],
@@ -240,6 +248,13 @@ export function runSimulation() {
       );
     } else if (m === "shuttle") {
       res = runWasmShuttleSpice(Number(document.getElementById("shuttleCyclesSlider").value));
+    } else if (m === "sec_audit") {
+      res = runWasmSecAuditSdk(
+        Number(document.getElementById("secAuditTierSelect").value),
+        Number(document.getElementById("secAuditOrderSelect").value),
+        Number(document.getElementById("secAuditCyclesSlider").value),
+        256
+      );
     } else {
       const payload = state.clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
       res = runWasmCluster(
@@ -263,6 +278,7 @@ export function runSimulation() {
     const labels = {
       soc_tapeout: () => `Signed off ${r.pdk_label} 6-macro SoC (${r.total_std_cells.toLocaleString()} cells, EMIR ${r.peak_ir_drop_mv.toFixed(1)} mV, GDSII ${r.gds_byte_len} B)`,
       shuttle: () => `Verified 4-mode TinyTapeout Shuttle (${r.shuttle.top_module}) + 36-pt MOSFET SPICE + VCD Glitch TVLA (|t|=${r.glitch_naive.max_abs_t.toFixed(1)} -> ${r.glitch_dom.max_abs_t.toFixed(2)})`,
+      sec_audit: () => `Security Audit SDK (${r.target}): |t1|=${r.tvla1.max_abs_t.toFixed(2)}, |t2|=${r.tvla2.max_abs_t2_biv.toFixed(2)}, FI SDC=${r.fi_hardened.sdc_pct.toFixed(1)}% (${r.overall_pass ? "PASS" : "FAIL"})`,
       llm_inference: () => `Simulated ${r.model_label} (${r.precision.toUpperCase()}, ${r.pdk_label}): ${r.benchmarks[r.active_index].decode_tok_s.toFixed(0)} tok/s decode (${r.w4a8_vs_fp16_speedup.toFixed(2)}x W4A8 vs FP16)`,
       noc: () => `Simulated 4x4 2D Mesh NoC + UCIe (${r.xy.delivered}/${r.xy.injected} flits XY deadlock-free, ${r.xy.ucie_hops} UCIe hops)`,
       dom: () => `Ran ${r.num_traces.toLocaleString()}-trace 3-way DOM TVLA (Unmasked |t|=${r.unmasked.max_abs_t.toFixed(1)}, Glitch |t|=${r.naive_glitch.max_abs_t.toFixed(1)}, DOM |t|=${r.dom_registered.max_abs_t.toFixed(2)})`,
@@ -286,6 +302,7 @@ export function runSimulation() {
     });
 
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
+    if (r.mode === "sec_audit") { showOnlyView("secAuditView"); renderSecAuditResults(r); return; }
     if (r.mode === "shuttle") { showOnlyView("shuttleView"); renderShuttleResults(r); return; }
     if (r.mode === "llm_inference") { showOnlyView("llmView"); renderLlmResults(r); return; }
     if (r.mode === "noc") { showOnlyView("nocView"); renderNocResults(r); return; }
@@ -415,6 +432,30 @@ document.getElementById("runCustomVcdBtn").addEventListener("click", () => {
   const txt = document.getElementById("shuttleVcdPaste").value;
   const res = runWasmCustomVcdTvla(txt, 1000, 16);
   renderCustomVcdTvlaOutcome(res.json);
+});
+
+// v3.1.0 Hardware Security Verification SDK controls & downloads
+document.getElementById("secAuditTierSelect").addEventListener("change", runSimulation);
+document.getElementById("secAuditOrderSelect").addEventListener("change", runSimulation);
+document.getElementById("secAuditCyclesSlider").addEventListener("input", (e) => {
+  document.getElementById("secAuditCyclesVal").textContent = `${e.target.value} cyc`;
+});
+document.getElementById("secAuditCyclesSlider").addEventListener("change", runSimulation);
+document.getElementById("downloadSecSarifBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "sec_audit") downloadSecAuditSarif(state.lastResult);
+});
+document.getElementById("downloadSecHtmlBtn").addEventListener("click", () => {
+  if (state.lastResult?.mode === "sec_audit") downloadSecAuditHtml(state.lastResult);
+});
+document.getElementById("copyGhActionBtn").addEventListener("click", async () => {
+  const btn = document.getElementById("copyGhActionBtn");
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(GITHUB_ACTION_YAML_SNIPPET);
+    }
+  } catch (_) {}
+  btn.textContent = "Copied YAML!";
+  setTimeout(() => { btn.textContent = "Copy GitHub Action YAML"; }, 1600);
 });
 
 // Multi-Chiplet LLM Inference controls & playback

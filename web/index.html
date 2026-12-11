@@ -434,6 +434,7 @@
           <span class="panel-title">Simulation Mode &amp; Workload</span>
           <div class="mode-bar">
             <button id="modeSocBtn" class="btn btn-tab active" type="button">Multi-Node SoC Tape-Out</button>
+            <button id="modeSecAuditBtn" class="btn btn-tab" type="button">Security Audit SDK</button>
             <button id="modeShuttleBtn" class="btn btn-tab" type="button">Silicon Shuttle &amp; SPICE</button>
             <button id="modeLlmBtn" class="btn btn-tab" type="button">Chiplet LLM Inference Lab</button>
             <button id="modeNocBtn" class="btn btn-tab" type="button">2D Mesh NoC Lab</button>
@@ -454,7 +455,7 @@
         <!-- v2.2.0 Multi-Node Heterogeneous SoC Tape-Out Controls (Default Landing Tab) -->
         <div id="socControls" style="display:flex;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
-            <strong>thermo_sim v3.0.0</strong> — Integrates all <strong>6 CI-verified macros</strong> across <strong>5nm FinFET</strong>, <strong>7nm ASAP7</strong> &amp; <strong>130nm SkyWater</strong> with 1-to-1 <strong>ngspice -b</strong> verified EMIR/Crosstalk + 36-pt MOSFET SPICE, DEF 5.8, Binary GDSII v6.0, <strong>22 Yosys SAT</strong> proofs &amp; <strong>23 Lean 4</strong> sections. Click any macro on the die!
+            <strong>thermo_sim v3.1.0</strong> — Integrates all <strong>6 CI-verified macros</strong> across <strong>5nm FinFET</strong>, <strong>7nm ASAP7</strong> &amp; <strong>130nm SkyWater</strong> with 1-to-1 <strong>ngspice -b</strong> verified EMIR/Crosstalk + 36-pt MOSFET SPICE, DEF 5.8, Binary GDSII v6.0, <strong>23 Yosys SAT</strong> proofs, <strong>24 Lean 4</strong> sections &amp; drop-in Security Audit GitHub Action. Click any macro on the die!
           </div>
           <div class="control-row">
             <div>
@@ -501,6 +502,39 @@
             <button id="downloadSocDefBtn" class="btn" type="button" style="flex:1;justify-content:center;">DEF 5.8</button>
             <button id="downloadSocGdsBtn" class="btn" type="button" style="flex:1;justify-content:center;">GDSII .gds</button>
           </div>
+        </div>
+
+        <!-- v3.1.0 Hardware Security Verification SDK Controls -->
+        <div id="secAuditControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            <strong>thermo_sim v3.1.0 Hardware Security SDK</strong> — 1st &amp; 2nd-order multivariate (bivariate centered-product) VCD TVLA, combined SCA+FI <code class="mono">dom_tmr_sec_and.v</code> (<strong>SAT-23</strong> + <strong>Lean 4 Sec 24</strong>), real post-synthesis gate-level Fault Injection campaign &amp; one-click <strong>SARIF v2.1.0 / HTML Certificate</strong> export.
+          </div>
+          <div class="control-row">
+            <div>
+              <label class="field-label" for="secAuditTierSelect"><span>Masking Architecture Tier</span><span class="mono">3-Tier CHES</span></label>
+              <select id="secAuditTierSelect">
+                <option value="0">Tier 1: Naive Unreg 2-Share (Glitch Leak)</option>
+                <option value="1">Tier 2: 2-Share DOM d=1 (1st PASS / 2nd LEAK)</option>
+                <option value="2" selected>Tier 3: 3-Share DOM d=2 + TMR (Full PASS)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="secAuditOrderSelect"><span>TVLA Gate Order</span><span class="mono">FIPS 140-3</span></label>
+              <select id="secAuditOrderSelect">
+                <option value="1">1st-Order Only (|t1| &lt; 4.5)</option>
+                <option value="2" selected>1st + 2nd-Order Bivariate (&lt; 4.5)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="secAuditCyclesSlider"><span>VCD Trace Length</span><span id="secAuditCyclesVal" class="mono">800 cyc</span></label>
+            <input id="secAuditCyclesSlider" type="range" min="200" max="1600" step="200" value="800">
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.45rem;">
+            <button id="downloadSecSarifBtn" class="btn btn-primary" type="button" style="flex:1;justify-content:center;">Download SARIF v2.1.0</button>
+            <button id="downloadSecHtmlBtn" class="btn" type="button" style="flex:1;justify-content:center;">Download HTML Cert</button>
+          </div>
+          <button id="copyGhActionBtn" class="btn" type="button" style="justify-content:center;">Copy GitHub Action YAML</button>
         </div>
 
         <!-- v3.0.0 Real Silicon Shuttle, MOSFET SPICE & Gate-Level Glitch VCD TVLA Controls -->
@@ -910,6 +944,58 @@
 
       <!-- RIGHT COLUMN: Live 2x4 CCD Heatmap, A/B Comparison, Waveforms & Architectural State -->
       <div style="display:flex;flex-direction:column;gap:1rem;">
+        <!-- v3.1.0 Hardware Security Verification SDK View -->
+        <section id="secAuditView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Hardware Security Verification SDK: 1st+2nd-Order VCD TVLA &amp; Combined DOM+TMR Fault Injection</span>
+              <span id="secAuditBadge" class="pill ready">FIPS 140-3 / ISO 17825: PASS</span>
+            </div>
+            <div id="secAuditKpiGrid" class="kpi-grid"></div>
+          </div>
+
+          <section class="charts-grid">
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--cyan)">1st-Order Sub-Cycle Glitch TVLA Waveform (t<sub>1</sub>)</span>
+                <span id="secAuditT1Meta" class="chart-meta mono"></span>
+              </div>
+              <svg id="plotSecAuditT1" class="plot" viewBox="0 0 460 165"></svg>
+            </div>
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--rose)">2nd-Order Bivariate Centered-Product Matrix |t<sub>2</sub>(i, j)|</span>
+                <span id="secAuditT2Meta" class="chart-meta mono"></span>
+              </div>
+              <svg id="plotSecAuditHeatmap" class="plot" viewBox="0 0 240 175" style="height:175px;"></svg>
+            </div>
+          </section>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--amber)">3-Tier CHES Masking Hierarchy (Unmasked Glitch vs. 2-Share DOM d=1 vs. 3-Share DOM d=2)</span>
+              <span class="panel-sub mono">Lean 4 Sec 24: dom3Share_pair_uniform</span>
+            </div>
+            <div id="secAuditTierTable" class="scroll-box mono" style="max-height:135px;font-size:0.72rem;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Gate-Level Fault Injection Campaign (Unshielded dom_and_gadget vs. Combined DOM+TMR dom_tmr_sec_and)</span>
+              <span class="panel-sub mono">SAT-23 (2^58) &middot; 0% SDC / 100% FDR</span>
+            </div>
+            <div id="secAuditFiTable" class="scroll-box mono" style="max-height:110px;font-size:0.72rem;"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--violet)">Live SARIF v2.1.0 Code-Scanning Payload (GitHub Security Tab Ready)</span>
+              <span class="panel-sub mono">uses: Blobicue/thermo_sim@v3.1.0</span>
+            </div>
+            <pre id="secAuditSarifBox" class="scroll-box mono" style="max-height:190px;margin:0;white-space:pre-wrap;font-size:0.69rem;color:#cbd5e1;"></pre>
+          </div>
+        </section>
+
         <!-- Hardware MESI Coherence SoC View (visible in MESI mode) -->
         <section id="mesiView" style="display:none;flex-direction:column;gap:1rem;">
           <div class="ab-banner" style="display:flex;">

@@ -3,6 +3,7 @@ import { state } from "./state.js";
 
 const MODE_TO_SLUG = {
   soc_tapeout: "soc",
+  sec_audit: "sec_audit",
   shuttle: "shuttle",
   llm_inference: "llm",
   noc: "noc",
@@ -77,6 +78,10 @@ export function buildHashFromUi() {
   } else if (m === "shuttle") {
     p.set("pdk", document.getElementById("shuttlePdkSelect").value);
     p.set("cycles", document.getElementById("shuttleCyclesSlider").value);
+  } else if (m === "sec_audit") {
+    p.set("tier", document.getElementById("secAuditTierSelect").value);
+    p.set("order", document.getElementById("secAuditOrderSelect").value);
+    p.set("cycles", document.getElementById("secAuditCyclesSlider").value);
   }
   return "#" + p.toString();
 }
@@ -187,6 +192,18 @@ export function parseAndApplyHash(hashStr) {
       const c = Math.max(200, Math.min(1200, Number(p.get("cycles")) || 600));
       document.getElementById("shuttleCyclesSlider").value = String(c);
       document.getElementById("shuttleCyclesVal").textContent = `${c} cyc`;
+    }
+  } else if (mode === "sec_audit") {
+    if (p.has("tier") && ["0", "1", "2"].includes(p.get("tier"))) {
+      document.getElementById("secAuditTierSelect").value = p.get("tier");
+    }
+    if (p.has("order") && ["1", "2"].includes(p.get("order"))) {
+      document.getElementById("secAuditOrderSelect").value = p.get("order");
+    }
+    if (p.has("cycles")) {
+      const c = Math.max(200, Math.min(1600, Number(p.get("cycles")) || 800));
+      document.getElementById("secAuditCyclesSlider").value = String(c);
+      document.getElementById("secAuditCyclesVal").textContent = `${c} cyc`;
     }
   }
 

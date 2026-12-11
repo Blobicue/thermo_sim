@@ -129,3 +129,8 @@ export const runWasmShuttleSpice = (glitchCycles) =>
 
 export const runWasmCustomVcdTvla = (vcdText, periodUnits, bins) =>
   withUtf8Buf(vcdText, (p, n) => state.wasm.run_vcd_tvla_custom_json(p, n, periodUnits, bins));
+
+export const runWasmSecAuditSdk = (tierIdx, tvlaOrder, numCycles, fiInjections) =>
+  callWasmJson(() =>
+    state.wasm.run_sec_audit_sdk_json(tierIdx, tvlaOrder, numCycles, fiInjections)
+  );

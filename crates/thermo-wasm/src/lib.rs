@@ -35,6 +35,9 @@ use thermo_sim::physical_layout::{
     BuiltinLayoutDesign, LayoutReport, build_builtin_layout_netlist, compare_hpwl_vs_thermal_aware,
     export_layout_def, export_routed_layout_svg,
 };
+use thermo_sim::sec_audit::{
+    export_sec_audit_html, export_sec_audit_json, export_sec_audit_sarif, run_security_audit_sdk,
+};
 use thermo_sim::sidechannel::{
     CountermeasureMode, SideChannelConfig, SideChannelCpaReport, parse_aes128_key_hex,
     run_three_way_cpa_comparison,
@@ -1395,6 +1398,50 @@ pub unsafe extern "C" fn run_vcd_tvla_custom_json(
     }
 }
 
+/// Run the v3.1.0 Hardware Security Verification SDK (1st & 2nd-Order Multivariate VCD TVLA,
+/// Combined DOM+TMR Fault Injection Campaign, and live SARIF v2.1.0 + HTML + JSON Certificate export)
+/// and store structured JSON in `LAST_RESULT`.
+/// `tier_idx`: `0` = Naive 2-share, `1` = 2-share DOM (`d=1`), `2` = 3-share DOM (`d=2`).
+#[unsafe(no_mangle)]
+pub extern "C" fn run_sec_audit_sdk_json(
+    tier_idx: usize,
+    tvla_order: u32,
+    num_cycles: usize,
+    fi_injections: usize,
+) -> i32 {
+    match run_security_audit_sdk(
+        tier_idx.min(2),
+        (tvla_order as u8).clamp(1, 2),
+        num_cycles.clamp(128, 2000),
+        fi_injections.clamp(64, 1024),
+    ) {
+        Ok(cert) => {
+            let inner = export_sec_audit_json(&cert);
+            let sarif = export_sec_audit_sarif(&cert);
+            let html = export_sec_audit_html(&cert);
+            let trimmed = inner
+                .strip_prefix('{')
+                .and_then(|s| s.strip_suffix('}'))
+                .unwrap_or(&inner);
+            let out = format!(
+                "{{\"mode\":\"sec_audit\",{},\"sarif_text\":\"{}\",\"html_text\":\"{}\"}}",
+                trimmed,
+                escape_json_string(&sarif),
+                escape_json_string(&html)
+            );
+            store_result(out);
+            0
+        }
+        Err(msg) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&msg)
+            ));
+            1
+        }
+    }
+}
+
 /// Run the v2.2.0 Verified High-Level Synthesis (`.th` -> Custom 5nm Pipelined Verilog + Auto-SAT).
 ///
 /// # Safety
@@ -2293,5 +2340,27 @@ mod tests {
         };
         assert!(j2.contains("\"ok\":true"));
         assert!(j2.contains("\"Custom Pasted VCD\""));
+    }
+
+    #[test]
+    fn test_wasm_sec_audit_sdk_abi() {
+        assert_eq!(run_sec_audit_sdk_json(2, 2, 600, 128), 0);
+        let j = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j.contains("\"mode\":\"sec_audit\""));
+        assert!(j.contains("\"overall_pass\":true"));
+        assert!(j.contains("\"sarif_text\":"));
+        assert!(j.contains("\"html_text\":"));
+        assert!(j.contains("THERMO-CERT-PASS"));
+
+        assert_eq!(run_sec_audit_sdk_json(1, 2, 600, 128), 0);
+        let j_d1 = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_d1.contains("\"overall_pass\":false"));
+        assert!(j_d1.contains("THERMO-TVLA-2"));
     }
 }
