@@ -1504,7 +1504,7 @@ jobs:
               await svcPage.waitForFunction(() => {
                 const b = document.getElementById("utmBadge");
                 const pre = document.getElementById("scopingBriefPreview");
-                return b && b.innerText.includes("utm_source=ci_e2e") && pre && pre.innerText.includes("utm_campaign=funnel");
+                return b && b.textContent.includes("utm_source=ci_e2e") && pre && pre.textContent.includes("utm_campaign=funnel");
               }, null, { timeout: 10000 });
               await svcPage.selectOption("#estDepth", "full_formal");
               await svcPage.waitForFunction(() => document.getElementById("estTierOut").innerText.includes("Tier 3"), null, { timeout: 5000 });
