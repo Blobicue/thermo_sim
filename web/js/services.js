@@ -7,6 +7,8 @@ export const FUNNEL_CONFIG = {
   contactEmail: "owencruise1@gmail.com",
   // Live Cal.com booking URL (wires all [data-booking-cta] buttons on services.html)
   bookingUrl: "https://cal.com/blobicue",
+  // Post-NDA Client Vault URL (swap to your live Fly.io / custom HTTPS URL once deployed, e.g. "https://thermo-vault.fly.dev")
+  vaultUrl: "https://github.com/Blobicue/thermo_vault",
   // Optional: paste your live Formspree / Web3Forms / Loops endpoint URL for one-click server submission
   formEndpoint: "",
   // Toggle true to display explicit starting prices on Tier 2 / Tier 3 cards
@@ -179,6 +181,14 @@ function wireFunnelPage() {
   bookingBtns.forEach((btn) => {
     if (FUNNEL_CONFIG.bookingUrl) {
       btn.setAttribute("href", FUNNEL_CONFIG.bookingUrl);
+      btn.setAttribute("target", "_blank");
+      btn.setAttribute("rel", "noopener");
+    }
+  });
+  const vaultBtns = document.querySelectorAll("[data-vault-cta]");
+  vaultBtns.forEach((btn) => {
+    if (FUNNEL_CONFIG.vaultUrl) {
+      btn.setAttribute("href", FUNNEL_CONFIG.vaultUrl);
       btn.setAttribute("target", "_blank");
       btn.setAttribute("rel", "noopener");
     }

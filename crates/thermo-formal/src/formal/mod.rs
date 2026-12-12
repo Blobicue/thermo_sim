@@ -4,6 +4,7 @@
 //! Speculative/conceptual horizon modules (`hybrid_mesh`, `photonic_crossbar`, `pqc_ledger`,
 //! `quantum_vqe`) are gated behind the opt-in `experimental` Cargo feature.
 
+pub mod ascon_dom_chi_rtl;
 pub mod chl_isomorphism;
 pub mod clock_gate_rtl;
 pub mod compcert_thermo;
@@ -33,6 +34,7 @@ pub mod sc_memory_verifier;
 pub mod sc_verilog_verifier;
 pub mod scp_attestation;
 pub mod shuttle_asic_rtl;
+pub mod silicon_benchmark;
 pub mod soc_arbiter_rtl;
 pub mod spec_barrier_rtl;
 pub mod stream_quantization;

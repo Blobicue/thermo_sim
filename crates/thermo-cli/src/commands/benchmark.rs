@@ -1,0 +1,126 @@
+//! `thermo benchmark` CLI subcommand (`v3.5.0`)
+//!
+//! Runs the live Public Open-Source Silicon Leakage Benchmark (6 masked/unmasked cores:
+//! OpenTitan AES S-Box, NIST SP 800-232 Ascon-128a S-Box, NIST FIPS 202 Keccak-f[1600] Chi)
+//! through static glitch-extended probing + 5nm glitch VCD TVLA, exports Markdown/JSON/HTML
+//! leaderboards, and optionally emits `ascon_dom_chi.v` + `SAT-28` RTL artifacts.
+
+use std::fs;
+use std::path::Path;
+
+use thermo_formal::formal::ascon_dom_chi_rtl::{
+    emit_ascon_dom_chi_tb_verilog, emit_ascon_dom_chi_verilog,
+    emit_ascon_dom_glitch_vcd_tb_verilog, emit_ascon_dom_sat_verilog,
+    emit_ascon_unmasked_chi_verilog,
+};
+use thermo_formal::formal::silicon_benchmark::{
+    benchmark_report_to_html, benchmark_report_to_json, benchmark_report_to_markdown,
+    run_open_source_silicon_benchmark,
+};
+
+pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut traces: usize = 600;
+    let mut fmt = "table";
+    let mut out_path: Option<String> = None;
+    let mut emit_rtl_dir: Option<String> = None;
+
+    let mut i = 1usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--traces" if i + 1 < args.len() => {
+                traces = args[i + 1].parse().unwrap_or(600);
+                i += 2;
+            }
+            "--markdown" => {
+                fmt = "markdown";
+                i += 1;
+            }
+            "--json" => {
+                fmt = "json";
+                i += 1;
+            }
+            "--html" => {
+                fmt = "html";
+                i += 1;
+            }
+            "--out" if i + 1 < args.len() => {
+                out_path = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--emit-rtl" if i + 1 < args.len() => {
+                emit_rtl_dir = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--help" | "-h" => {
+                println!(
+                    "Usage: thermo benchmark [--traces N] [--markdown|--json|--html] [--out <file>] [--emit-rtl <dir>]"
+                );
+                return Ok(());
+            }
+            _ => {
+                i += 1;
+            }
+        }
+    }
+
+    if let Some(dir) = emit_rtl_dir {
+        let p = Path::new(&dir);
+        fs::create_dir_all(p.join("tb"))?;
+        fs::create_dir_all(p.join("sat"))?;
+        fs::write(
+            p.join("ascon_unmasked_chi.v"),
+            emit_ascon_unmasked_chi_verilog(),
+        )?;
+        fs::write(p.join("ascon_dom_chi.v"), emit_ascon_dom_chi_verilog())?;
+        fs::write(
+            p.join("tb").join("ascon_dom_chi_tb.v"),
+            emit_ascon_dom_chi_tb_verilog(),
+        )?;
+        fs::write(
+            p.join("tb").join("ascon_dom_glitch_vcd_tb.v"),
+            emit_ascon_dom_glitch_vcd_tb_verilog(),
+        )?;
+        fs::write(
+            p.join("sat").join("thermo_ascon_dom_sat.v"),
+            emit_ascon_dom_sat_verilog(),
+        )?;
+        println!(
+            "[+] Emitted 5 NIST SP 800-232 Ascon-128a DOM RTL / TB / SAT-28 artifacts into {}",
+            dir
+        );
+    }
+
+    let report = run_open_source_silicon_benchmark(traces);
+    let rendered = match fmt {
+        "json" => benchmark_report_to_json(&report),
+        "html" => benchmark_report_to_html(&report),
+        _ => benchmark_report_to_markdown(&report),
+    };
+
+    if let Some(path) = out_path {
+        if let Some(parent) = Path::new(&path).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&path, &rendered)?;
+        println!(
+            "[+] Wrote Open-Source Silicon Leakage Benchmark ({}) to {} ({}/{} vulnerable caught, {}/{} DOM verified)",
+            fmt,
+            path,
+            report.vulnerable_caught,
+            report.cores.iter().filter(|c| !c.expected_secure).count(),
+            report.hardened_verified,
+            report.cores.iter().filter(|c| c.expected_secure).count()
+        );
+    } else {
+        println!("{}", rendered);
+    }
+
+    if !report.all_expectations_met {
+        return Err(
+            "FAIL-CLOSED: Open-Source Silicon Leakage Benchmark expectation mismatch!".into(),
+        );
+    }
+    Ok(())
+}

@@ -110,6 +110,9 @@ fn print_help() {
     println!(
         "  probe-verify Run static glitch-extended robust probing verification on 5nm/RTL Verilog netlists"
     );
+    println!(
+        "  benchmark  Run Public Open-Source Silicon Leakage Benchmark (OpenTitan AES / Ascon / Keccak)"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -178,6 +181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "mldsa" => thermo_cli::commands::hash_foundry::run_mldsa(&forwarded),
         "trace-audit" => thermo_cli::commands::trace_audit::run_trace_audit(&forwarded),
         "probe-verify" => thermo_cli::commands::trace_audit::run_probe_verify(&forwarded),
+        "benchmark" => thermo_cli::commands::benchmark::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

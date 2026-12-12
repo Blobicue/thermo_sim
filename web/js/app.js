@@ -32,7 +32,8 @@ import {
   runWasmTernaryZvs,
   runWasmProbeTraceLab,
   runWasmCustomProbeVerify,
-  runWasmCustomTraceUpload
+  runWasmCustomTraceUpload,
+  runWasmSiliconBenchmark
 } from "./wasm_bridge.js";
 import {
   renderSocTapeoutResults,
@@ -94,6 +95,10 @@ import {
   downloadProbeNetlistSarif
 } from "./render_probe_lab.js";
 import {
+  renderBenchmarkResults,
+  downloadBenchmarkMarkdown
+} from "./render_benchmark.js";
+import {
   parseAndApplyHash,
   syncHashFromUi,
   wireShareButton
@@ -147,6 +152,7 @@ function stopPlayback() {
 
 const MODE_MAP = [
   ["soc_tapeout", "modeSocBtn", "socControls", "socView"],
+  ["benchmark", "modeBenchmarkBtn", "benchmarkControls", "benchmarkView"],
   ["probe_lab", "modeProbeLabBtn", "probeLabControls", "probeLabView"],
   ["sec_audit", "modeSecAuditBtn", "secAuditControls", "secAuditView"],
   ["hash_foundry", "modeHashFoundryBtn", "hashFoundryControls", "hashFoundryView"],
@@ -305,6 +311,10 @@ export function runSimulation() {
         Number(document.getElementById("probeLabPresetSelect").value),
         Number(document.getElementById("probeLabOrderSelect").value)
       );
+    } else if (m === "benchmark") {
+      res = runWasmSiliconBenchmark(
+        Number(document.getElementById("benchmarkTracesSlider").value)
+      );
     } else {
       const payload = state.clusterSlots.map((k) => window.THERMO_EXAMPLES[k]).join(TASK_DELIMITER);
       res = runWasmCluster(
@@ -332,6 +342,7 @@ export function runSimulation() {
       hash_foundry: () => `PQC & Hash Foundry (${r.algo} R=${r.rounds}): SAC ${r.sac_mean_pct.toFixed(1)}%, Keccak Chi TVLA ${r.keccak_tvla.unmasked_t.toFixed(1)}->${r.keccak_tvla.dom_t.toFixed(2)}, ML-DSA ${r.mldsa.matching}/256`,
       ternary_zvs: () => `Evaluated 3-way 1.58b Ternary CNTFET/ZVS TVLA: Sparse ${r.sparse_vs_int8_win_x.toFixed(1)}x (FAIL) vs AD_BAL-Full ${r.adbal_vs_int8_win_x.toFixed(1)}x (|t|=${r.tiers[2].max_abs_t.toFixed(2)} ${r.tiers[2].fips_tvla_pass ? "PASS" : "FAIL"})`,
       probe_lab: () => `Audited ${r.trace.format.toUpperCase()} (${r.trace.num_traces}x${r.trace.num_samples}): |t1|=${r.trace.max_abs_t1.toFixed(2)}, SNR=${r.trace.max_snr.toFixed(2)}, Probing d=${r.probe.order_checked} ${r.probe.probing_secure ? "PASS" : "LEAK (TVD=" + r.probe.max_tvd.toFixed(2) + ")"}`,
+      silicon_benchmark: () => `Benchmarked ${r.total_cores} Open-Source Cores (${r.traces_per_core} traces/core): ${r.vulnerable_caught}/3 Glitch Leaks Caught, ${r.hardened_verified}/3 DOM Verified`,
       llm_inference: () => `Simulated ${r.model_label} (${r.precision.toUpperCase()}, ${r.pdk_label}): ${r.benchmarks[r.active_index].decode_tok_s.toFixed(0)} tok/s decode (${r.w4a8_vs_fp16_speedup.toFixed(2)}x W4A8 vs FP16)`,
       noc: () => `Simulated 4x4 2D Mesh NoC + UCIe (${r.xy.delivered}/${r.xy.injected} flits XY deadlock-free, ${r.xy.ucie_hops} UCIe hops)`,
       dom: () => `Ran ${r.num_traces.toLocaleString()}-trace 3-way DOM TVLA (Unmasked |t|=${r.unmasked.max_abs_t.toFixed(1)}, Glitch |t|=${r.naive_glitch.max_abs_t.toFixed(1)}, DOM |t|=${r.dom_registered.max_abs_t.toFixed(2)})`,
@@ -355,6 +366,7 @@ export function runSimulation() {
     });
 
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
+    if (r.mode === "silicon_benchmark") { showOnlyView("benchmarkView"); renderBenchmarkResults(r); return; }
     if (r.mode === "probe_lab") { showOnlyView("probeLabView"); renderProbeLabResults(r); return; }
     if (r.mode === "sec_audit") { showOnlyView("secAuditView"); renderSecAuditResults(r); return; }
     if (r.mode === "hash_foundry") { showOnlyView("hashFoundryView"); renderHashFoundryResults(r); return; }
@@ -608,6 +620,22 @@ document.getElementById("downloadProbeFixtureBinBtn").addEventListener("click", 
   if (state.lastResult?.mode === "probe_lab") {
     downloadWasmBinary(state.lastResult.fixture_file || "thermo_trace_fixture.bin");
   }
+});
+
+// v3.5.0 Public Open-Source Silicon Leakage Benchmark controls
+document.getElementById("benchmarkTracesSlider")?.addEventListener("input", (e) => {
+  document.getElementById("benchmarkTracesVal").textContent = `${e.target.value} traces`;
+});
+document.getElementById("benchmarkTracesSlider")?.addEventListener("change", runSimulation);
+document.getElementById("benchmarkCoreInspectSelect")?.addEventListener("change", (e) => {
+  if (state.lastResult?.mode === "silicon_benchmark") {
+    const idx = Number(e.target.value);
+    const core = state.lastResult.cores?.[idx];
+    if (core) document.getElementById("benchmarkNetlistPreview").textContent = core.verilog_netlist;
+  }
+});
+document.getElementById("downloadBenchmarkMdBtn")?.addEventListener("click", () => {
+  if (state.lastResult?.mode === "silicon_benchmark") downloadBenchmarkMarkdown(state.lastResult);
 });
 
 // Multi-Chiplet LLM Inference controls & playback

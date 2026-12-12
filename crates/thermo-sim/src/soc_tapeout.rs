@@ -624,6 +624,15 @@ pub fn build_v2_verification_matrix() -> Vec<VerificationMatrixRow> {
             status: "VERIFIED",
         },
         VerificationMatrixRow {
+            id: "SAT-28".into(),
+            domain: "NIST Ascon-128a DOM S-Box".into(),
+            artifact: "ascon_dom_chi.v (979 cells)".into(),
+            sat_proof: "2^15 Exhaustive + 512-Vec Co-Sim".into(),
+            lean_theorem: "Sec 28: Ascon S-Box Bij + DOM".into(),
+            fmax_5nm: "4.20+ GHz".into(),
+            status: "VERIFIED",
+        },
+        VerificationMatrixRow {
             id: "PROBE-VERIFY".into(),
             domain: "Static Glitch Probing".into(),
             artifact: "probe_verifier.rs (5nm Liberty)".into(),

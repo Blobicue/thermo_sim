@@ -1,23 +1,23 @@
 # `thermo_sim` Hardware Security Verification IP & Pre-Tapeout Audit — Launch & Acquisition Kit
 
-This kit operationalizes the customer acquisition funnel backed by **`https://blobicue.github.io/thermo_sim/services.html`**, the zero-upload WASM verifier (`#tab=probe_lab`), and the reusable GitHub Action (`uses: Blobicue/thermo_sim@v3.4.0`).
+This kit operationalizes the customer acquisition funnel backed by **`https://blobicue.github.io/thermo_sim/services.html`**, the live Open-Source Silicon Leakage Leaderboard (`https://blobicue.github.io/thermo_sim/silicon_benchmark.html` & `#tab=benchmark`), the zero-upload WASM verifier (`#tab=probe_lab`), the post-NDA Hybrid-PQ Client Vault (**[`Blobicue/thermo_vault`](https://github.com/Blobicue/thermo_vault)** `v0.2.0`), and the reusable GitHub Action (`uses: Blobicue/thermo_sim@v3.5.0`).
 
 ---
 
-## 1. One-Time Funnel Configuration (5 Minutes)
+## 1. Funnel Configuration Status (Live)
 
-Edit `FUNNEL_CONFIG` at the top of `web/js/services.js`:
-1. **`contactEmail`**: Set your real business email (e.g., `owen@yourdomain.com`).
-2. **`bookingUrl`**: Create a free **Cal.com** 20-minute event (*"Pre-Tapeout RTL / Trace Diagnostic"*) with 3 booking questions (*Platform*, *Crypto/AI Block*, *Target Tape-Out Window*) and paste the URL into `FUNNEL_CONFIG.bookingUrl`.
-3. **`formEndpoint`**: Create a free **Formspree** or **Web3Forms** endpoint so the on-page scoping form submits directly to your inbox with automatic UTM attribution (`utm_source`, `utm_medium`, `utm_campaign`).
-4. **`showPublicPricing`**: Keep `false` for scope-first enterprise calls, or flip to `true` to display transparent fixed-fee pilot pricing.
+`FUNNEL_CONFIG` in `web/js/services.js` is wired live:
+1. **`contactEmail`**: `owencruise1@gmail.com` (live on GitHub Pages)
+2. **`bookingUrl`**: `https://cal.com/blobicue` (live on GitHub Pages — wires every booking CTA)
+3. **`vaultUrl`**: `https://github.com/Blobicue/thermo_vault` (1-line swap to your live Fly.io HTTPS URL `https://thermo-vault.fly.dev` once deployed via `thermo_vault/docs/DEPLOY.md`)
+4. **`formEndpoint`** *(optional)*: Paste a Formspree/Web3Forms URL if you prefer direct webhook capture over `mailto:` + clipboard copy.
 
 ---
 
 ## 2. GitHub Marketplace Publishing Checklist (`action.yml`)
 
 Your root `action.yml` already has Marketplace-ready `name`, `description`, `author`, and `branding` (`icon: shield`, `color: blue`). To list it publicly:
-1. Open [Releases → `v3.4.0`](https://github.com/Blobicue/thermo_sim/releases/tag/v3.4.0) → click **Edit release**.
+1. Open [Releases → `v3.5.0`](https://github.com/Blobicue/thermo_sim/releases/tag/v3.5.0) → click **Edit release**.
 2. Check **"Publish this Action to the GitHub Marketplace"**.
 3. Select Primary Category: **`Security`**, Secondary Category: **`Code quality`**.
 4. Confirm `action.yml` validation is green and click **Update release**.
@@ -28,18 +28,18 @@ Your root `action.yml` already has Marketplace-ready `name`, `description`, `aut
 ## 3. Ready-to-Post Technical Teardowns (Top-of-Funnel Traffic)
 
 ### A. Hacker News (`Show HN`)
-- **Title**: `Show HN: Zero-dep Rust/WASM static glitch-probing verifier and .npy/.trs TVLA lab`
-- **URL**: `https://blobicue.github.io/thermo_sim/#tab=probe_lab`
+- **Title**: `Show HN: Open-source silicon leakage benchmark & glitch-probing verifier in Rust/WASM`
+- **URL**: `https://blobicue.github.io/thermo_sim/#tab=benchmark`
 - **First Comment**:
-  > Hi HN — I built `thermo_sim`, a zero-dependency Rust + Lean 4 hardware security verification suite compiled to raw `wasm32-unknown-unknown` (zero `crates.io` deps, zero npm bundler).
+  > Hi HN — I built `thermo_sim v3.5.0`, a zero-dependency Rust + Lean 4 hardware security verification suite compiled to raw `wasm32-unknown-unknown` (zero `crates.io` deps, zero npm bundler).
   >
-  > The `#tab=probe_lab` tab lets you do two things 100% locally in your browser (nothing is uploaded):
-  > 1. **Drag-and-drop real ChipWhisperer `.npy`, Riscure `.trs`, or `.csv` power/EM traces** (or click the built-in fixtures) to run 1st & 2nd-order Welch TVLA, Mangard SNR/NICV localization, and 256-key AES/XOR Pearson CPA.
-  > 2. **Run static glitch-extended robust probing verification** on Yosys-synthesized 5nm Liberty netlists or behavioral Verilog (`naive_5nm_synth.v` fails at `TVD = 1.0` because combinational glitches expose both shares of `b`, while `dom_5nm_synth.v` and 481 cones of `keccak_dom_chi` pass at `TVD = 0.0` behind `DFFR_X1` barriers).
+  > The live `#tab=benchmark` leaderboard runs **static $d=1$ glitch-extended robust probing** (exact Total Variation Distance over every combinational cone) + **5nm gate-level glitch VCD TVLA** across 6 open-source masked/unmasked cores: OpenTitan-style Canright AES S-Box, NIST SP 800-232 Ascon-128a (with our 3-stage DOM S-Box `ascon_dom_chi.v`, `SAT-28`, and Lean 4 Sec 28 — where our own verifier literally caught a real pre-mix/chi glitch collision in Stage 0 before we added the pre-mix register barrier!), and FIPS 202 Keccak-f[1600].
   >
-  > It also ships a multi-cycle 2-share DOM-Keccak-f[1600] core (`keccak_dom_core.v`, 2/2 FIPS 202 `SHA3-256` vectors bit-exact in `iverilog`, exhaustive $2^{608}$ Yosys SAT proof, `max |t| = 1.19` post-synth VCD TVLA), 193 Lean 4 theorems (`0 sorry`), and a drop-in GitHub Action (`uses: Blobicue/thermo_sim@v3.4.0`) that emits GitHub Code Scanning SARIF v2.1.0.
+  > On `#tab=probe_lab` you can also drag-and-drop real ChipWhisperer `.npy`, Riscure `.trs`, or `.csv` captures for 1st+2nd-order TVLA, SNR/NICV, and 256-key CPA—100% locally in browser WASM (zero uploads).
   >
-  > Happy to answer questions on glitch-extended probing, Yosys synthesis traps, or running raw Rust→WASM with zero dependencies.
+  > And for teams needing confidential post-NDA artifact exchange, we also open-sourced a companion 100% Rust **ML-KEM-768 + ECDH P-256 + 2FA time-gated audit channel** (`https://github.com/Blobicue/thermo_vault`) that embeds `thermo_wasm.wasm` for zero-upload in-browser RTL inspection and auto-shreds after the scheduled window.
+  >
+  > Happy to answer questions on glitch-extended probing, Yosys synthesis traps, Ascon pre-mix register barriers, or raw Rust→WASM!
 
 ### B. Reddit (`r/FPGA`, `r/ASIC`, `r/chipdesign`, `r/cryptography`)
 - **Title**: `Why 2-share masked Verilog passes 1st-order TVLA yet leaks under Yosys glitches — built a zero-upload WASM probing + .npy/.trs TVLA verifier`

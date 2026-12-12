@@ -2188,6 +2188,18 @@ pub unsafe extern "C" fn run_custom_probe_verify_json(
     }
 }
 
+/// Run the live Public Open-Source Silicon Leakage Benchmark (`v3.5.0`) across 6 masked/unmasked
+/// open-source cores (OpenTitan AES S-Box, NIST SP 800-232 Ascon-128a, NIST FIPS 202 Keccak Chi)
+/// combining static `d=1` glitch-extended probing + 5nm glitch VCD TVLA.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_silicon_benchmark_json(traces_per_core: usize) -> i32 {
+    let rep = thermo_formal::formal::silicon_benchmark::run_open_source_silicon_benchmark(
+        traces_per_core,
+    );
+    store_result(thermo_formal::formal::silicon_benchmark::benchmark_report_to_json(&rep));
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2729,5 +2741,16 @@ mod tests {
         };
         assert!(j_up.contains("\"format\":\"trs\""));
         assert!(j_up.contains("\"overall_pass\":true"));
+
+        // Verify v3.5.0 Public Open-Source Silicon Leakage Benchmark ABI
+        assert_eq!(run_silicon_benchmark_json(400), 0);
+        let j_bench = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_bench.contains("\"mode\":\"silicon_benchmark\""));
+        assert!(j_bench.contains("\"vulnerable_caught\":3"));
+        assert!(j_bench.contains("\"hardened_verified\":3"));
+        assert!(j_bench.contains("\"all_expectations_met\":true"));
     }
 }
