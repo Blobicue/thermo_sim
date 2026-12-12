@@ -2238,6 +2238,134 @@ pub unsafe extern "C" fn run_custom_probe_verify_v2_json(
     }
 }
 
+/// Run Post-Synthesis Optimizer-Sabotage Audit (`thermo synthesis-audit`, `v4.2.0`) on a built-in
+/// preset (`0` = Real Yosys+ABC 5nm `retime -M 1` sabotage, `1` = Hardened keep-hierarchy PASS,
+/// `2` = Sky130 HD ABC re-factoring sabotage), returning RTL, Post-Synth Verilog, SARIF, `.patch`,
+/// and multi-vendor Tcl constraints strictly inside WASM linear memory.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_synthesis_audit_preset_json(
+    preset: u32,
+    check_transitions: u8,
+    vendor_code: u8,
+) -> i32 {
+    let (label, rtl, synth) =
+        thermo_formal::formal::synth_audit::sample_synthesis_audit_pair(preset);
+    let vendor = match vendor_code {
+        1 => thermo_formal::formal::synth_audit::SynthVendor::Yosys,
+        2 => thermo_formal::formal::synth_audit::SynthVendor::Vivado,
+        3 => thermo_formal::formal::synth_audit::SynthVendor::Quartus,
+        4 => thermo_formal::formal::synth_audit::SynthVendor::All,
+        _ => thermo_formal::formal::synth_audit::SynthVendor::YosysVivado,
+    };
+    let opts = thermo_formal::formal::synth_audit::SynthesisAuditOptions {
+        order: 1,
+        check_transitions: check_transitions != 0,
+        vendor,
+        generate_fix_keep: true,
+        top_module: None,
+    };
+    match thermo_formal::formal::synth_audit::run_synthesis_sabotage_audit(rtl, synth, &opts) {
+        Ok(rep) => {
+            let sarif = thermo_formal::formal::synth_audit::synthesis_audit_to_sarif(
+                &rep,
+                "rtl_input.v",
+                "post_synth.v",
+            );
+            let json = format!(
+                "{{\"ok\":true,\"preset_label\":\"{}\",\"rtl_verilog\":\"{}\",\"synth_verilog\":\"{}\",\"audit\":{},\"sarif\":\"{}\"}}",
+                escape_json_string(label),
+                escape_json_string(rtl),
+                escape_json_string(synth),
+                thermo_formal::formal::synth_audit::synthesis_audit_to_json(&rep),
+                escape_json_string(&sarif),
+            );
+            store_result(json);
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
+}
+
+/// Run Post-Synthesis Optimizer-Sabotage Audit (`thermo synthesis-audit`, `v4.2.0`) on arbitrary
+/// user-pasted RTL + Post-Synthesis Verilog strictly inside WASM linear memory.
+///
+/// # Safety
+/// `rtl_ptr`/`synth_ptr` must point to readable UTF-8 slices of lengths `rtl_len`/`synth_len`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_synthesis_audit_json(
+    rtl_ptr: *const u8,
+    rtl_len: usize,
+    synth_ptr: *const u8,
+    synth_len: usize,
+    check_transitions: u8,
+    vendor_code: u8,
+) -> i32 {
+    let rtl_bytes = if rtl_ptr.is_null() || rtl_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller allocated `rtl_ptr` via `wasm_alloc(rtl_len)`.
+        unsafe { std::slice::from_raw_parts(rtl_ptr, rtl_len) }
+    };
+    let synth_bytes = if synth_ptr.is_null() || synth_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller allocated `synth_ptr` via `wasm_alloc(synth_len)`.
+        unsafe { std::slice::from_raw_parts(synth_ptr, synth_len) }
+    };
+    let (Ok(rtl), Ok(synth)) = (
+        std::str::from_utf8(rtl_bytes),
+        std::str::from_utf8(synth_bytes),
+    ) else {
+        store_result(
+            "{\"ok\":false,\"error\":\"RTL or Post-Synth input is not valid UTF-8\"}".to_string(),
+        );
+        return 1;
+    };
+    let vendor = match vendor_code {
+        1 => thermo_formal::formal::synth_audit::SynthVendor::Yosys,
+        2 => thermo_formal::formal::synth_audit::SynthVendor::Vivado,
+        3 => thermo_formal::formal::synth_audit::SynthVendor::Quartus,
+        4 => thermo_formal::formal::synth_audit::SynthVendor::All,
+        _ => thermo_formal::formal::synth_audit::SynthVendor::YosysVivado,
+    };
+    let opts = thermo_formal::formal::synth_audit::SynthesisAuditOptions {
+        order: 1,
+        check_transitions: check_transitions != 0,
+        vendor,
+        generate_fix_keep: true,
+        top_module: None,
+    };
+    match thermo_formal::formal::synth_audit::run_synthesis_sabotage_audit(rtl, synth, &opts) {
+        Ok(rep) => {
+            let sarif = thermo_formal::formal::synth_audit::synthesis_audit_to_sarif(
+                &rep,
+                "custom_rtl.v",
+                "custom_post_synth.v",
+            );
+            let json = format!(
+                "{{\"ok\":true,\"audit\":{},\"sarif\":\"{}\"}}",
+                thermo_formal::formal::synth_audit::synthesis_audit_to_json(&rep),
+                escape_json_string(&sarif),
+            );
+            store_result(json);
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
+}
+
 /// Run verified multi-PDK automatic glitch-barrier + optional 2-cycle transition repair
 /// (`thermo probe-fix --transitions --trans-mode split|remask`) strictly inside WASM memory,
 /// returning repaired Verilog + Yosys SAT equivalence miter + unified `.patch` diff (`v4.1.0`).
@@ -3098,5 +3226,37 @@ mod tests {
         assert!(j_trfix.contains("\"transition_mode\":\"split\""));
         assert!(j_trfix.contains("r_shared__dom0"));
         assert!(j_trfix.contains("@@ -"));
+
+        // Verify v4.2.0 Post-Synthesis Optimizer-Sabotage Auditor WASM ABIs (preset + custom)
+        assert_eq!(run_synthesis_audit_preset_json(0, 0, 0), 0);
+        let j_sab = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_sab.contains("\"sabotage_detected\":true"));
+        assert!(j_sab.contains("DFF_BARRIER_REMOVED"));
+        assert!(j_sab.contains("MASK_OPT_RECOMB"));
+        assert!(j_sab.contains("thermo_keep_dff"));
+        assert!(j_sab.contains("THERMO-SYNTH-DFF-RETIME"));
+
+        let (_, rtl_p, synth_p) =
+            thermo_formal::formal::synth_audit::sample_synthesis_audit_pair(1);
+        let rp2 = wasm_alloc(rtl_p.len());
+        let sp2 = wasm_alloc(synth_p.len());
+        let st_ok = unsafe {
+            std::ptr::copy_nonoverlapping(rtl_p.as_ptr(), rp2, rtl_p.len());
+            std::ptr::copy_nonoverlapping(synth_p.as_ptr(), sp2, synth_p.len());
+            let c = run_synthesis_audit_json(rp2, rtl_p.len(), sp2, synth_p.len(), 0, 0);
+            wasm_free(rp2, rtl_p.len());
+            wasm_free(sp2, synth_p.len());
+            c
+        };
+        assert_eq!(st_ok, 0);
+        let j_ok = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_ok.contains("\"audit_pass\":true"));
+        assert!(j_ok.contains("\"sabotage_detected\":false"));
     }
 }

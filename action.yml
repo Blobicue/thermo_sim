@@ -78,6 +78,26 @@ inputs:
     description: 'Output path for unified .patch diff when probe-autofix is true'
     required: false
     default: 'thermo_probe_fix.patch'
+  synth-rtl:
+    description: 'Optional pre-synthesis RTL (.v/.sv) to compare against synth-netlist for Post-Synthesis Optimizer Sabotage Audit'
+    required: false
+    default: ''
+  synth-netlist:
+    description: 'Optional post-synthesis/post-P&R gate netlist (.v) to audit against synth-rtl'
+    required: false
+    default: ''
+  synth-vendor:
+    description: 'Target synthesis vendor attributes & Tcl constraints for synthesis-audit --fix-keep (yosys|vivado|quartus|all)'
+    required: false
+    default: 'all'
+  synth-patch-path:
+    description: 'Output path for unified .patch diff emitted by synthesis-audit --fix-keep'
+    required: false
+    default: 'thermo_synth_keep.patch'
+  synth-tcl-path:
+    description: 'Output path for EDA Tcl constraints emitted by synthesis-audit --fix-keep'
+    required: false
+    default: 'thermo_synth_keep.tcl'
   sarif-path:
     description: 'Output path for SARIF v2.1.0 security report'
     required: false
@@ -101,7 +121,7 @@ inputs:
   version:
     description: 'thermo_sim release tag for prebuilt Linux x86_64 binary download (falls back to local/source build)'
     required: false
-    default: 'v4.1.0'
+    default: 'v4.2.0'
 
 outputs:
   pass:
@@ -236,6 +256,40 @@ runs:
                   } >> "$GITHUB_STEP_SUMMARY"
                 fi
               fi
+            fi
+            exit 1
+          fi
+        fi
+        if [ -n "${{ inputs.synth-rtl }}" ] && [ -n "${{ inputs.synth-netlist }}" ]; then
+          SYNTH_ARGS=(synthesis-audit "${{ inputs.synth-rtl }}" "${{ inputs.synth-netlist }}"
+            --order "${{ inputs.probe-order }}"
+            --fix-keep
+            --vendor "${{ inputs.synth-vendor }}"
+            --out "${{ inputs.synth-patch-path }}.kept.v"
+            --diff "${{ inputs.synth-patch-path }}"
+            --tcl "${{ inputs.synth-tcl-path }}"
+            --sarif "${{ inputs.sarif-path }}.synth.sarif"
+            --markdown "${{ inputs.synth-patch-path }}.md"
+          )
+          if [ "${{ inputs.probe-transitions }}" = "true" ]; then
+            SYNTH_ARGS+=(--transitions)
+          fi
+          if [ -n "${{ inputs.probe-top }}" ]; then
+            SYNTH_ARGS+=(--top "${{ inputs.probe-top }}")
+          fi
+          if [ "${{ inputs.fips-gate }}" = "true" ]; then
+            SYNTH_ARGS+=(--expect-pass)
+          fi
+          if ! "$BIN" "${SYNTH_ARGS[@]}"; then
+            if [ -n "$GITHUB_STEP_SUMMARY" ] && [ -f "${{ inputs.synth-patch-path }}.md" ]; then
+              {
+                cat "${{ inputs.synth-patch-path }}.md"
+                echo ""
+                echo "### Auto-Generated \`(* keep_hierarchy *)\` Unified Diff (\`${{ inputs.synth-vendor }}\`)"
+                echo '```diff'
+                head -n 80 "${{ inputs.synth-patch-path }}"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 1
           fi

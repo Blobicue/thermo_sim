@@ -1,6 +1,6 @@
 {
   "title": "thermo_sim: Physics-Grounded Hardware Simulator, Multi-Chiplet LLM Engine & Formal Verification Workspace",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "upload_type": "software",
   "license": "MIT",
   "creators": [

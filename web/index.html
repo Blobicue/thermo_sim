@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:,">
-  <title>THERMO_SIM v4.1.0 · SystemVerilog Glitch+Transition Probing, Auto-Fix &amp; Silicon WASM Playground</title>
-  <meta name="description" content="Zero-dependency Rust → WebAssembly hardware security &amp; silicon simulator: SystemVerilog &amp; Multi-PDK glitch+transition probing, verified auto-barrier/split-DFF repair (.patch + Yosys SAT), .npy/.trs TVLA+CPA, and 20 interactive labs.">
+  <title>THERMO_SIM v4.2.0 · Post-Synthesis Sabotage Auditor, SystemVerilog Probing, Auto-Fix &amp; Silicon WASM Playground</title>
+  <meta name="description" content="Zero-dependency Rust → WebAssembly hardware security &amp; silicon simulator: Post-Synthesis Optimizer-Sabotage auditing (RTL vs Post-Synth + (* keep_hierarchy *) auto-patching), SystemVerilog &amp; Multi-PDK glitch+transition probing, verified auto-fix (.patch + Yosys SAT), .npy/.trs TVLA+CPA, and 20 interactive labs.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="THERMO_SIM v4.1.0 · Interactive Hardware Security &amp; Silicon WASM Playground">
-  <meta property="og:description" content="20 zero-upload browser labs: SystemVerilog + Multi-PDK glitch &amp; 2-cycle transition probing, verified auto-fix (.patch + SAT miter), real .npy/.trs TVLA &amp; CPA, and 228 Lean 4 + 33 Yosys SAT proofs.">
+  <meta property="og:title" content="THERMO_SIM v4.2.0 · Interactive Hardware Security &amp; Silicon WASM Playground">
+  <meta property="og:description" content="20 zero-upload browser labs: Post-Synthesis Optimizer-Sabotage auditing, SystemVerilog + Multi-PDK glitch &amp; 2-cycle transition probing, verified auto-fix (.patch + SAT miter), real .npy/.trs TVLA &amp; CPA, and 233 Lean 4 + 34 Yosys SAT proofs.">
   <meta property="og:image" content="https://blobicue.github.io/thermo_sim/social_card.svg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://blobicue.github.io/thermo_sim/social_card.svg">
@@ -536,10 +536,10 @@
           <a class="btn btn-primary" href="https://cal.com/blobicue" target="_blank" rel="noopener" style="justify-content:center;">Benchmark Your Custom RTL (Cal.com) &nearr;</a>
         </div>
 
-        <!-- v4.1.0 SystemVerilog, Probing, Transition, Hierarchy & Auto-Fix Lab Controls -->
+        <!-- v4.2.0 Post-Synthesis Sabotage Audit, SystemVerilog, Probing, Transition & Auto-Fix Lab Controls -->
         <div id="probeLabControls" style="display:none;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
-            <strong>thermo_sim v4.1.0 SystemVerilog &amp; Transition Security Verification + Auto-Fix</strong> — Drag-and-drop real <code class="mono">.npy</code>/<code class="mono">.trs</code> traces, verify <strong>SystemVerilog (<code class="mono">generate for</code>/<code class="mono">always_ff</code>)</strong> &amp; <strong>2-Cycle Transition Probing</strong>, and run 1-click <strong>Auto-Fix (<code class="mono">split|remask</code>)</strong> with unified <code class="mono">.patch</code> diff &amp; Yosys SAT miter!
+            <strong>thermo_sim v4.2.0 Formal Security Verification, Auto-Fix &amp; Synthesis-Sabotage Audit</strong> — Drag-and-drop real <code class="mono">.npy</code>/<code class="mono">.trs</code> traces, verify <strong>SystemVerilog</strong> &amp; <strong>2-Cycle Transition Probing</strong>, run 1-click <strong>Auto-Fix (<code class="mono">split|remask</code>)</strong>, and catch <strong>Yosys/ABC Optimizer Sabotage</strong> (RTL vs. Post-Synth + <code class="mono">(* keep_hierarchy *)</code> <code class="mono">.patch</code> &amp; Tcl)!
           </div>
           <div class="control-row">
             <div>
@@ -1221,6 +1221,41 @@
             <div id="probeLabAutoFixBox" class="scroll-box mono" style="max-height:220px;font-size:0.71rem;line-height:1.45;white-space:pre-wrap;"></div>
           </div>
 
+          <div id="synthAuditPanel" class="panel">
+            <div class="panel-head" style="flex-wrap:wrap;gap:0.45rem;">
+              <span class="panel-title" style="color:var(--rose)">Post-Synthesis Optimizer-Sabotage Auditor (<code class="mono">thermo synthesis-audit</code> &middot; SAT-34 + Lean 4 Sec 33)</span>
+              <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+                <select id="synthAuditPresetSelect" style="background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-bright);border-radius:6px;padding:0.2rem 0.45rem;font-size:0.7rem;">
+                  <option value="0" selected>Real Yosys+ABC retime -M 1 5nm Sabotage (4 DFF &rarr; 2 DFF, b0^b1 Leak!)</option>
+                  <option value="1">Hardened (* keep_hierarchy *) 5nm Netlist (4 DFF Intact, PASS)</option>
+                  <option value="2">Sky130 HD ABC Re-Factoring Sabotage (b0^b1 Leak!)</option>
+                </select>
+                <select id="synthAuditVendorSelect" style="background:var(--bg-input);color:var(--cyan);border:1px solid var(--border-bright);border-radius:6px;padding:0.2rem 0.45rem;font-size:0.7rem;">
+                  <option value="0" selected>Yosys + Vivado</option>
+                  <option value="1">Yosys / OpenLane</option>
+                  <option value="2">Vivado / DC / Genus</option>
+                  <option value="3">Intel Quartus</option>
+                  <option value="4">All Vendors</option>
+                </select>
+                <button id="runSynthAuditBtn" class="btn btn-primary" type="button" style="padding:0.22rem 0.6rem;font-size:0.7rem;">Run Synthesis Audit + (* keep *) Patch</button>
+                <button id="downloadSynthPatchBtn" class="btn" type="button" style="padding:0.22rem 0.55rem;font-size:0.7rem;">Download .patch</button>
+                <button id="downloadSynthTclBtn" class="btn" type="button" style="padding:0.22rem 0.55rem;font-size:0.7rem;">Download .tcl</button>
+                <button id="downloadSynthKeptBtn" class="btn" type="button" style="padding:0.22rem 0.55rem;font-size:0.7rem;">Download Kept .v</button>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.55rem;margin-top:0.45rem;">
+              <div>
+                <div class="field-label" style="margin-bottom:0.2rem;"><span>RTL Source (Pre-Synthesis)</span><span class="mono">Expected TVD = 0.0000</span></div>
+                <textarea id="synthAuditRtlInput" spellcheck="false" style="width:100%;min-height:95px;resize:vertical;background:var(--bg-input);color:#a7f3d0;border:1px solid var(--border-bright);border-radius:6px;padding:0.4rem 0.55rem;font-size:0.68rem;line-height:1.35;"></textarea>
+              </div>
+              <div>
+                <div class="field-label" style="margin-bottom:0.2rem;"><span>Post-Synthesis / Post-P&amp;R Netlist</span><span class="mono">Yosys / Sky130 / 5nm</span></div>
+                <textarea id="synthAuditPostInput" spellcheck="false" style="width:100%;min-height:95px;resize:vertical;background:var(--bg-input);color:#fecdd3;border:1px solid var(--border-bright);border-radius:6px;padding:0.4rem 0.55rem;font-size:0.68rem;line-height:1.35;"></textarea>
+              </div>
+            </div>
+            <div id="synthAuditResultBox" class="scroll-box mono" style="margin-top:0.45rem;max-height:220px;font-size:0.71rem;line-height:1.45;white-space:pre-wrap;">Select a preset or edit RTL/Post-Synth above to audit for optimizer sabotage.</div>
+          </div>
+
           <div class="panel">
             <div class="panel-head">
               <span class="panel-title" style="color:var(--emerald)">Multi-Cycle 2-Share DOM-Keccak-f[1600] Hardware Core (keccak_dom_core.v)</span>
@@ -1232,7 +1267,7 @@
           <div class="panel">
             <div class="panel-head">
               <span class="panel-title" style="color:var(--violet)">Live Static Probing SARIF v2.1.0 Payload (GitHub Code Scanning Ready)</span>
-              <span class="panel-sub mono">uses: Blobicue/thermo_sim@v4.1.0</span>
+              <span class="panel-sub mono">uses: Blobicue/thermo_sim@v4.2.0</span>
             </div>
             <pre id="probeLabSarifBox" class="scroll-box mono" style="max-height:165px;margin:0;white-space:pre-wrap;font-size:0.69rem;color:#cbd5e1;"></pre>
           </div>

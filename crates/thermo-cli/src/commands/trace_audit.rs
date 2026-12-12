@@ -14,6 +14,10 @@ use thermo_formal::formal::probe_verifier::{
     ProbingOptions, probing_report_to_json, probing_report_to_sarif, sample_5nm_liberty_netlist,
     verify_verilog_probing_security_with_options,
 };
+use thermo_formal::formal::synth_audit::{
+    SynthVendor, SynthesisAuditOptions, run_synthesis_sabotage_audit, sample_synthesis_audit_pair,
+    synthesis_audit_to_json, synthesis_audit_to_markdown, synthesis_audit_to_sarif,
+};
 use thermo_sim::trace_ingest::{
     CpaModel, LabFixtureKind, analyze_trace_dataset, auto_parse_traces, generate_lab_trace_fixture,
     trace_audit_to_html, trace_audit_to_json, trace_audit_to_sarif,
@@ -590,6 +594,227 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
         return Err(format!(
             "probe-fix could not certify TVD=0 on {} (after_max_tvd={:.4})",
             label, rep.after_max_tvd
+        )
+        .into());
+    }
+    Ok(())
+}
+
+pub fn run_synthesis_audit(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut positional: Vec<String> = Vec::new();
+    let mut demo_preset: u32 = 0;
+    let mut order: u8 = 1;
+    let mut check_transitions = false;
+    let mut fix_keep = false;
+    let mut vendor = SynthVendor::YosysVivado;
+    let mut top_module: Option<String> = None;
+    let mut out_kept: Option<String> = None;
+    let mut out_diff: Option<String> = None;
+    let mut out_tcl: Option<String> = None;
+    let mut out_sarif: Option<String> = None;
+    let mut out_json: Option<String> = None;
+    let mut out_md: Option<String> = None;
+    let mut expect_pass = false;
+    let mut expect_sabotage = false;
+
+    let mut i = 1usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--demo" => {
+                let d = args.get(i + 1).map(|s| s.as_str()).unwrap_or("sabotage");
+                demo_preset = match d {
+                    "sabotage" | "0" => 0,
+                    "kept" | "pass" | "1" => 1,
+                    "sky130" | "2" => 2,
+                    _ => 0,
+                };
+                i += 2;
+            }
+            "--order" => {
+                if let Some(v) = args.get(i + 1) {
+                    order = v.parse::<u8>().unwrap_or(1).clamp(1, 2);
+                }
+                i += 2;
+            }
+            "--transitions" => {
+                check_transitions = true;
+                i += 1;
+            }
+            "--fix-keep" => {
+                fix_keep = true;
+                i += 1;
+            }
+            "--vendor" => {
+                if let Some(v) = args.get(i + 1) {
+                    vendor = SynthVendor::from_slug(v);
+                }
+                i += 2;
+            }
+            "--top" => {
+                top_module = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--out" | "-o" => {
+                out_kept = args.get(i + 1).cloned();
+                fix_keep = true;
+                i += 2;
+            }
+            "--diff" | "--patch" => {
+                out_diff = args.get(i + 1).cloned();
+                fix_keep = true;
+                i += 2;
+            }
+            "--tcl" => {
+                out_tcl = args.get(i + 1).cloned();
+                fix_keep = true;
+                i += 2;
+            }
+            "--sarif" => {
+                out_sarif = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--json" => {
+                out_json = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--markdown" | "--md" => {
+                out_md = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--expect-pass" => {
+                expect_pass = true;
+                i += 1;
+            }
+            "--expect-sabotage" => {
+                expect_sabotage = true;
+                i += 1;
+            }
+            "--help" | "-h" => {
+                println!(
+                    "Usage: thermo synthesis-audit <rtl.v|.sv> <post_synth.v> [--transitions] [--order 1|2] [--top <mod>] [--fix-keep] [--vendor yosys|vivado|quartus|all] [--out <kept.v>] [--diff <keep.patch>] [--tcl <keep.tcl>] [--sarif <out.sarif>] [--json <out.json>] [--markdown <out.md>] [--demo sabotage|kept|sky130] [--expect-pass|--expect-sabotage]"
+                );
+                return Ok(());
+            }
+            other if !other.starts_with('-') => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+
+    let (rtl_src, synth_src, rtl_label, synth_label) = if positional.len() >= 2 {
+        (
+            fs::read_to_string(&positional[0])?,
+            fs::read_to_string(&positional[1])?,
+            positional[0].clone(),
+            positional[1].clone(),
+        )
+    } else {
+        let (lbl, rtl, synth) = sample_synthesis_audit_pair(demo_preset);
+        (
+            rtl.to_string(),
+            synth.to_string(),
+            format!("demo_rtl ({lbl})"),
+            format!("demo_post_synth ({lbl})"),
+        )
+    };
+
+    let rep = run_synthesis_sabotage_audit(
+        &rtl_src,
+        &synth_src,
+        &SynthesisAuditOptions {
+            order,
+            check_transitions,
+            vendor,
+            generate_fix_keep: fix_keep,
+            top_module,
+        },
+    )?;
+
+    println!("================================================================================");
+    println!(
+        " thermo_sim v{} Post-Synthesis Optimizer-Sabotage Auditor (`synthesis-audit`)",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!("================================================================================");
+    println!(
+        "  RTL Input     : {} (module={}, {} gates, {} DFFs, max TVD={:.4} -> {})",
+        rtl_label,
+        rep.module_name,
+        rep.rtl_gates,
+        rep.rtl_registers,
+        rep.rtl_max_tvd,
+        if rep.rtl_secure { "PASS" } else { "FAIL" }
+    );
+    println!(
+        "  Post-Synth    : {} (parser={}, {} gates, {} DFFs, max TVD={:.4} -> {})",
+        synth_label,
+        rep.synth_parser_mode,
+        rep.synth_gates,
+        rep.synth_registers,
+        rep.synth_max_tvd,
+        if rep.synth_secure { "PASS" } else { "FAIL" }
+    );
+    println!("  Diagnosis     : {}", rep.root_cause_summary);
+    for c in &rep.sabotage_classes {
+        println!("    [SABOTAGE {}] {}", c.code(), c.description());
+    }
+    for f in rep.synth_findings.iter().take(6) {
+        println!("    [LEAK d={}] {}", f.order, f.reason);
+    }
+
+    let write_with_dir = |path: &str, content: &str| -> Result<(), Box<dyn std::error::Error>> {
+        if let Some(parent) = std::path::Path::new(path).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, content)?;
+        Ok(())
+    };
+
+    if let Some(p) = out_kept {
+        write_with_dir(&p, &rep.hardened_rtl)?;
+        println!(
+            "  [+] Wrote `(* keep_hierarchy *)` hardened RTL ({} protected barriers/wires, vendor={}) to {p}",
+            rep.protected_barriers_count, rep.vendor
+        );
+    }
+    if let Some(p) = out_diff {
+        write_with_dir(&p, &rep.unified_diff)?;
+        println!(
+            "  [+] Wrote unified diff patch ({} bytes) to {p}",
+            rep.unified_diff.len()
+        );
+    }
+    if let Some(p) = out_tcl {
+        write_with_dir(&p, &rep.tcl_constraints)?;
+        println!("  [+] Wrote EDA Tcl constraints ({}) to {p}", rep.vendor);
+    }
+    if let Some(p) = out_sarif {
+        write_with_dir(
+            &p,
+            &synthesis_audit_to_sarif(&rep, &rtl_label, &synth_label),
+        )?;
+        println!("  [+] Wrote SARIF v2.1.0 synthesis-audit report to {p}");
+    }
+    if let Some(p) = out_json {
+        write_with_dir(&p, &synthesis_audit_to_json(&rep))?;
+        println!("  [+] Wrote JSON synthesis-audit report to {p}");
+    }
+    if let Some(p) = out_md {
+        write_with_dir(&p, &synthesis_audit_to_markdown(&rep))?;
+        println!("  [+] Wrote Markdown synthesis-audit report to {p}");
+    }
+
+    if expect_pass && !rep.audit_pass {
+        return Err(format!("Synthesis audit FAILED: {}", rep.root_cause_summary).into());
+    }
+    if expect_sabotage && !rep.sabotage_detected {
+        return Err(format!(
+            "Expected post-synthesis sabotage on {}, but none was detected!",
+            synth_label
         )
         .into());
     }
