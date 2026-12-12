@@ -396,15 +396,15 @@
     <section id="client-vault">
       <div class="dossier-banner" style="background:linear-gradient(135deg, rgba(167, 139, 250, 0.12), rgba(56, 189, 248, 0.08)); border-color:rgba(167, 139, 250, 0.45);">
         <div style="display:flex;flex-direction:column;gap:0.55rem;">
-          <span class="pill" style="width:fit-content;border-color:rgba(167,139,250,0.5);color:#c4b5fd;">Post-NDA Client Portal · ML-KEM-768 + P-256 + 2FA</span>
+          <span class="pill" style="width:fit-content;border-color:rgba(167,139,250,0.5);color:#c4b5fd;">Post-NDA Client Portal · ML-KEM-768 + ML-DSA-65 + Passkeys</span>
           <h2 style="font-size:1.38rem;">Confidential Artifact Exchange via <code class="mono">thermo_vault</code></h2>
           <p style="font-size:0.88rem;color:#cbd5e1;">
-            After your 15-minute Cal.com scoping call and mutual NDA, we open a <strong>time-gated, zero-knowledge audit channel</strong> unlocked by Email OTP + an out-of-band Diceware Passphrase, protected end-to-end with <strong>FIPS 203 ML-KEM-768 + ECDH P-256 + AES-256-GCM</strong>, local zero-upload WASM RTL/trace inspection, and automatic cryptographic shredding with a zero-content SHA-256 receipt.
+            After your 15-minute Cal.com scoping call and mutual NDA, create your Host-approved account via <strong>1-Tap Passkey (Google / Windows Hello / Touch ID)</strong> or <strong>Hybrid PQ ThermoAuth (ML-DSA-65 + ML-KEM-768)</strong>. We open a <strong>time-gated, hardware-bound zero-knowledge audit channel</strong> protected end-to-end with <strong>FIPS 203 ML-KEM-768 + ECDH P-256 + AES-256-GCM</strong>, local zero-upload WASM RTL/trace inspection, and automatic cryptographic shredding with a zero-content SHA-256 receipt.
           </p>
         </div>
         <div style="display:flex;flex-direction:column;gap:0.6rem;">
-          <a class="btn btn-primary btn-lg" data-vault-cta href="https://thermo-vault.fly.dev" target="_blank" rel="noopener">Open Post-NDA Client Vault (thermo-vault.fly.dev) &rarr;</a>
-          <a class="btn" href="https://github.com/Blobicue/thermo_vault/blob/main/docs/DEPLOY.md" target="_blank" rel="noopener">Self-Host or Audit the 100% Rust Vault &nearr;</a>
+          <a class="btn btn-primary btn-lg" data-vault-cta href="https://owencruise.tail70b495.ts.net/account.html" target="_blank" rel="noopener">Open Post-NDA Client Vault &rarr;</a>
+          <a class="btn" href="https://github.com/Blobicue/thermo_vault" target="_blank" rel="noopener">Self-Host or Audit the 100% Rust Vault &nearr;</a>
         </div>
       </div>
     </section>

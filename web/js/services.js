@@ -7,8 +7,8 @@ export const FUNNEL_CONFIG = {
   contactEmail: "owencruise1@gmail.com",
   // Live Cal.com booking URL (wires all [data-booking-cta] buttons on services.html)
   bookingUrl: "https://cal.com/blobicue",
-  // Live HTTPS Post-NDA Client Vault URL (Fly.io production deployment)
-  vaultUrl: "https://thermo-vault.fly.dev",
+  // Live HTTPS Post-NDA Client Vault URL (Hardware-Bound Tailscale Funnel)
+  vaultUrl: "https://owencruise.tail70b495.ts.net/account.html",
   // Optional: paste your live Formspree / Web3Forms / Loops endpoint URL for one-click server submission
   formEndpoint: "",
   // Toggle true to display explicit starting prices on Tier 2 / Tier 3 cards

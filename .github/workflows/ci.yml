@@ -1563,7 +1563,7 @@ jobs:
                 errors.push("SILICON_BENCHMARK_HTML_CHECK_FAILED");
               }
               const vaultHref = await svcPage.locator("[data-vault-cta]").first().getAttribute("href");
-              if (!vaultHref || !vaultHref.includes("thermo-vault.fly.dev")) {
+              if (!vaultHref || !vaultHref.includes("owencruise.tail70b495.ts.net")) {
                 errors.push("CLIENT_VAULT_CTA_MISSING");
               }
               console.log("  [E2E PASS] Commercial funnel services.html, Client Vault CTA, Silicon Benchmark HTML & Sample Audit Dossier verified");
