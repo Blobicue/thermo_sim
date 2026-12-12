@@ -643,9 +643,9 @@ pub fn build_v2_verification_matrix() -> Vec<VerificationMatrixRow> {
         },
         VerificationMatrixRow {
             id: "PROBE-VERIFY".into(),
-            domain: "Static Glitch Probing".into(),
-            artifact: "probe_verifier.rs (5nm Liberty)".into(),
-            sat_proof: "Exact d=1/d=2 TVD on Yosys Gates".into(),
+            domain: "Multi-PDK Glitch Probing".into(),
+            artifact: "probe_verifier.rs (5nm/Sky130/IHP/ASAP7/$_*)".into(),
+            sat_proof: "Exact d=1/d=2 OTP + Fn Bit-Blast".into(),
             lean_theorem: "Sec 27: glitchCone_dom_reg_unif".into(),
             fmax_5nm: "TVD 1.0 -> 0.0".into(),
             status: "VERIFIED",
