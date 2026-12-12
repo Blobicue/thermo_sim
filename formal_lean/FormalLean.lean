@@ -3005,7 +3005,95 @@ theorem hierInstance_rename_equiv {W₁ W₂ : Type} (f : W₁ → W₂) (env₂
   | xor e1 e2 ih1 ih2 => simp [evalHierExpr, renameHierExpr, ih1, ih2]
 
 
-/-! ## 32. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 32. Transition Auto-Repair (Split/Remask), SystemVerilog `generate for` & Diff Patch Soundness (v4.1.0) -/
+
+/-- Domain-isolated split register output (`r__sel_q ? r__dom1 : r__dom0`) for `--trans-mode split` -/
+def splitRegOut (phase a0 a1 : Bool) : Bool :=
+  let r_dom0 := a0
+  let r_dom1 := a1
+  if phase then r_dom1 else r_dom0
+
+/-- Theorem (v4.1.0 — Split-Register Transition Repair Functional Equivalence):
+    splitting a muxed register `r_shared <= phase ? a1 : a0` into domain-isolated registers
+    `(r__dom0, r__dom1)` + delayed selector `r__sel_q` preserves exact output semantics for all inputs -/
+theorem splitReg_preserves_mux_output (phase a0 a1 : Bool) :
+    splitRegOut phase a0 a1 = (if phase then a1 else a0) := by
+  cases phase <;> cases a0 <;> cases a1 <;> decide
+
+/-- Exact marginal count over uniform share `r0 ∈ Bool` for split register `r__dom0` holding `(a0, a0)` -/
+def splitDom0Count (s o0 o1 : Bool) : Nat :=
+  let _ := s
+  (if (false == o0 && false == o1) then 1 else 0) +
+  (if (true  == o0 && true  == o1) then 1 else 0)
+
+/-- Exact marginal count over uniform share `r0 ∈ Bool` for split register `r__dom1` holding `(a1, a1)`
+    with `a1 = xor s r0` -/
+def splitDom1Count (s o0 o1 : Bool) : Nat :=
+  (if (xor s false == o0 && xor s false == o1) then 1 else 0) +
+  (if (xor s true  == o0 && xor s true  == o1) then 1 else 0)
+
+/-- Theorem (v4.1.0 — Split-Register Dom0 Zero Transition Contrast):
+    `r__dom0` has identical 2-cycle distribution for `s = false` and `s = true` (TVD = 0) -/
+theorem splitReg_dom0_transition_uniform (o0 o1 : Bool) :
+    splitDom0Count false o0 o1 = splitDom0Count true o0 o1 := by
+  cases o0 <;> cases o1 <;> decide
+
+/-- Theorem (v4.1.0 — Split-Register Dom1 Zero Transition Contrast):
+    `r__dom1` has identical 2-cycle distribution for `s = false` and `s = true` (TVD = 0) -/
+theorem splitReg_dom1_transition_uniform (o0 o1 : Bool) :
+    splitDom1Count false o0 o1 = splitDom1Count true o0 o1 := by
+  cases o0 <;> cases o1 <;> decide
+
+/-- Theorem (v4.1.0 — Fresh-Remask Transition Repair Unmasking Equivalence):
+    remasking `r_shared` with fresh per-cycle mask `z_trans_fix` preserves exact unmasked value
+    `((phase ? a1 : a0) ^ z_trans_fix) ^ z_trans_fix = (phase ? a1 : a0)` -/
+theorem remaskReg_preserves_unmasked_value (phase a0 a1 z : Bool) :
+    xor (xor (if phase then a1 else a0) z) z = (if phase then a1 else a0) := by
+  cases phase <;> cases a0 <;> cases a1 <;> cases z <;> decide
+
+/-- SystemVerilog `generate for (i = 0; i < n; i++)` lane-wise DOM AND evaluation -/
+def svGenForDomLanes (lanes : List (Bool × Bool × Bool × Bool × Bool)) : List Bool :=
+  lanes.map (fun (a0, a1, b0, b1, z0) =>
+    let (q0, q1) := barrierDomAnd a0 a1 b0 b1 z0
+    xor q0 q1)
+
+def svGenForRefLanes (lanes : List (Bool × Bool × Bool × Bool × Bool)) : List Bool :=
+  lanes.map (fun (a0, a1, b0, b1, _) => (xor a0 a1) && (xor b0 b1))
+
+/-- Theorem (v4.1.0 — SystemVerilog `generate for` Unrolling Equivalence):
+    for ANY vector width `n` (arbitrary list of lane tuples), unrolling `dom_vec_sv` lane-by-lane
+    computes exact masked Boolean AND across every lane simultaneously -/
+theorem svGenFor_unroll_equiv (lanes : List (Bool × Bool × Bool × Bool × Bool)) :
+    svGenForDomLanes lanes = svGenForRefLanes lanes := by
+  induction lanes with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨a0, a1, b0, b1, z0⟩
+    simp only [svGenForDomLanes, svGenForRefLanes, List.map_cons, List.cons.injEq]
+    exact ⟨barrierCut_preserves_dom_semantics a0 a1 b0 b1 z0, ih⟩
+
+/-- Minimal line-diff edit operation for verified unified `.patch` roundtrip reasoning -/
+inductive DiffOp (α : Type) where
+  | keep : α → DiffOp α
+  | del  : α → DiffOp α
+  | add  : α → DiffOp α
+
+def applyDiffOps {α : Type} : List (DiffOp α) → List α
+  | [] => []
+  | .keep x :: rest => x :: applyDiffOps rest
+  | .del _  :: rest => applyDiffOps rest
+  | .add x  :: rest => x :: applyDiffOps rest
+
+/-- Theorem (v4.1.0 — Unified Diff Identity Roundtrip):
+    an unchanged file emits only `keep` lines whose application is identically the original file -/
+theorem diffPatch_identity_roundtrip {α : Type} (xs : List α) :
+    applyDiffOps (xs.map DiffOp.keep) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons hd tl ih => simp [applyDiffOps, ih]
+
+
+/-! ## 33. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -3086,5 +3174,9 @@ theorem hierInstance_rename_equiv {W₁ W₂ : Type} (f : W₁ → W₂) (env₂
 #guard transOverwriteCount true false false == 0
 #guard transFreshRemaskCount true true false == 2
 #guard (let (q0, q1) := barrierDomAnd true false false true true; xor q0 q1 == true)
+#guard splitRegOut true false true == true
+#guard splitDom1Count false true true == 1
+#guard splitDom1Count true true true == 1
+#guard svGenForDomLanes [(true, false, false, true, true), (true, true, true, false, false)] == [true, false]
 
 end FormalLean

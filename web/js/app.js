@@ -34,6 +34,7 @@ import {
   runWasmCustomProbeVerify,
   runWasmCustomProbeVerifyV2,
   runWasmProbeFix,
+  runWasmProbeFixV2,
   runWasmCustomTraceUpload,
   runWasmSiliconBenchmark
 } from "./wasm_bridge.js";
@@ -97,7 +98,8 @@ import {
   downloadProbeTraceHtml,
   downloadProbeNetlistSarif,
   downloadFixedVerilog,
-  downloadFixMiter
+  downloadFixMiter,
+  downloadFixPatch
 } from "./render_probe_lab.js";
 import {
   renderBenchmarkResults,
@@ -620,14 +622,21 @@ document.getElementById("probeLabTransitionsCheck")?.addEventListener("change", 
 document.getElementById("runAutoFixProbeBtn")?.addEventListener("click", () => {
   if (!state.wasm) return;
   const src = document.getElementById("probeLabVerilogInput").value;
-  const res = runWasmProbeFix(src);
+  const fixTrans = Boolean(document.getElementById("probeLabTransitionsCheck")?.checked);
+  const transMode = Number(document.getElementById("probeLabTransModeSelect")?.value || 0);
+  const res = typeof state.wasm.run_probe_fix_v2_json === "function"
+    ? runWasmProbeFixV2(src, fixTrans, transMode)
+    : runWasmProbeFix(src);
   renderProbeFixResult(res.json);
   if (res.json.ok && res.json.fix) {
     state.lastProbeFix = res.json.fix;
     const f = res.json.fix;
     document.getElementById("perfMeta").textContent =
-      `Auto-fixed ${f.module_name} (${f.parser_mode}): TVD ${f.before_max_tvd.toFixed(4)} -> ${f.after_max_tvd.toFixed(4)} (+${f.inserted_barriers} barrier DFFs, certified=${f.certified_secure})`;
+      `Auto-fixed ${f.module_name} (${f.parser_mode}): TVD ${f.before_max_tvd.toFixed(4)} -> ${f.after_max_tvd.toFixed(4)} (+${f.inserted_barriers} barrier DFFs, +${f.transition_dffs_repaired || 0} transition DFFs [${f.transition_mode || "none"}], certified=${f.certified_secure})`;
   }
+});
+document.getElementById("downloadFixPatchBtn")?.addEventListener("click", () => {
+  if (state.lastProbeFix) downloadFixPatch(state.lastProbeFix);
 });
 document.getElementById("downloadFixedVerilogBtn")?.addEventListener("click", () => {
   if (state.lastProbeFix) downloadFixedVerilog(state.lastProbeFix);

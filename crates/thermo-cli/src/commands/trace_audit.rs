@@ -6,8 +6,9 @@
 //!     [--sarif <out>] [--json <out>] [--expect-pass|--expect-fail]`
 
 use std::fs;
+use std::process::Command;
 use thermo_formal::formal::probe_fixer::{
-    auto_fix_verilog_glitch_barriers, probe_fix_report_to_json,
+    ProbeFixOptions, TransitionFixMode, auto_fix_verilog_with_options, probe_fix_report_to_json,
 };
 use thermo_formal::formal::probe_verifier::{
     ProbingOptions, probing_report_to_json, probing_report_to_sarif, sample_5nm_liberty_netlist,
@@ -196,11 +197,51 @@ pub fn run_trace_audit(args: &[String]) -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
+fn elaborate_with_yosys(
+    paths: &[String],
+    top: Option<&str>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let tmp_out = std::env::temp_dir().join(format!("thermo_yosys_elab_{}.v", std::process::id()));
+    let mut script = String::new();
+    for p in paths {
+        let norm = p.replace('\\', "/");
+        script.push_str(&format!("read_verilog -sv {norm}; "));
+    }
+    if let Some(t) = top {
+        script.push_str(&format!("synth -top {t} -flatten; "));
+    } else {
+        script.push_str("hierarchy -auto-top; synth -flatten; ");
+    }
+    let out_norm = tmp_out.to_string_lossy().replace('\\', "/");
+    script.push_str(&format!(
+        "opt_clean -purge; write_verilog -noattr -noexpr {out_norm}"
+    ));
+    let output = Command::new("yosys").args(["-q", "-p", &script]).output();
+    let out = match output {
+        Ok(o) => o,
+        Err(e) => {
+            return Err(format!(
+                "--yosys requested, but failed to execute `yosys` in PATH ({e}). Install OSS CAD Suite / Yosys or omit --yosys to use the built-in zero-dep SV/Verilog parser."
+            )
+            .into());
+        }
+    };
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        return Err(format!("Yosys elaboration failed:\n{stdout}\n{stderr}").into());
+    }
+    let elab = fs::read_to_string(&tmp_out)?;
+    let _ = fs::remove_file(&tmp_out);
+    Ok(elab)
+}
+
 pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut netlist_paths: Vec<String> = Vec::new();
     let mut demo_preset: u32 = 1; // dom_5nm_synth.v
     let mut order: u8 = 1;
     let mut check_transitions = false;
+    let mut use_yosys = false;
     let mut top_module: Option<String> = None;
     let mut sarif_out: Option<String> = None;
     let mut json_out: Option<String> = None;
@@ -221,6 +262,8 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
                     "transition-safe" | "5" => 5,
                     "hier" | "opentitan-hier" | "6" => 6,
                     "sky130" | "sky130-unreg" | "7" => 7,
+                    "sv-dom" | "8" => 8,
+                    "sv-unreg" | "9" => 9,
                     _ => 3,
                 };
                 i += 2;
@@ -233,6 +276,10 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
             }
             "--transitions" => {
                 check_transitions = true;
+                i += 1;
+            }
+            "--yosys" => {
+                use_yosys = true;
                 i += 1;
             }
             "--top" => {
@@ -264,12 +311,19 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
     }
 
     let (src, label) = if !netlist_paths.is_empty() {
-        let mut combined = String::new();
-        for p in &netlist_paths {
-            combined.push_str(&fs::read_to_string(p)?);
-            combined.push('\n');
+        if use_yosys {
+            (
+                elaborate_with_yosys(&netlist_paths, top_module.as_deref())?,
+                format!("{} (yosys -sv elaborated)", netlist_paths.join(" + ")),
+            )
+        } else {
+            let mut combined = String::new();
+            for p in &netlist_paths {
+                combined.push_str(&fs::read_to_string(p)?);
+                combined.push('\n');
+            }
+            (combined, netlist_paths.join(" + "))
         }
-        (combined, netlist_paths.join(" + "))
     } else {
         let (fname, sample) = sample_5nm_liberty_netlist(demo_preset);
         (sample.to_string(), fname.to_string())
@@ -280,7 +334,7 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
         &ProbingOptions {
             order,
             check_transitions,
-            top_module,
+            top_module: if use_yosys { None } else { top_module },
         },
     )?;
     println!("================================================================================");
@@ -351,7 +405,11 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
     let mut top_module: Option<String> = None;
     let mut out_verilog: Option<String> = None;
     let mut out_miter: Option<String> = None;
+    let mut out_diff: Option<String> = None;
     let mut out_json: Option<String> = None;
+    let mut fix_transitions = false;
+    let mut use_yosys = false;
+    let mut trans_mode = TransitionFixMode::Split;
 
     let mut i = 1usize;
     while i < args.len() {
@@ -364,6 +422,23 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
                 top_module = args.get(i + 1).cloned();
                 i += 2;
             }
+            "--transitions" => {
+                fix_transitions = true;
+                i += 1;
+            }
+            "--trans-mode" => {
+                let m = args.get(i + 1).map(|s| s.as_str()).unwrap_or("split");
+                trans_mode = match m {
+                    "remask" | "prng" => TransitionFixMode::Remask,
+                    _ => TransitionFixMode::Split,
+                };
+                fix_transitions = true;
+                i += 2;
+            }
+            "--yosys" => {
+                use_yosys = true;
+                i += 1;
+            }
             "--out" | "-o" => {
                 out_verilog = args.get(i + 1).cloned();
                 i += 2;
@@ -372,13 +447,17 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
                 out_miter = args.get(i + 1).cloned();
                 i += 2;
             }
+            "--diff" | "--patch" => {
+                out_diff = args.get(i + 1).cloned();
+                i += 2;
+            }
             "--json" => {
                 out_json = args.get(i + 1).cloned();
                 i += 2;
             }
             "--help" | "-h" => {
                 println!(
-                    "Usage: thermo probe-fix <leaky.v> [sub.v ...] [--top <mod>] [--out <fixed.v>] [--emit-miter <sat.v>] [--json <rep.json>] [--demo naive|sky130|opentitan]"
+                    "Usage: thermo probe-fix <leaky.v|.sv> [sub.v ...] [--transitions] [--trans-mode split|remask] [--yosys] [--top <mod>] [--out <fixed.v>] [--emit-miter <sat.v>] [--diff <fix.patch>] [--json <rep.json>] [--demo naive|sky130|opentitan|transition-leak|sv-unreg]"
                 );
                 return Ok(());
             }
@@ -391,16 +470,32 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
     }
 
     let (src, label) = if !netlist_paths.is_empty() {
-        let mut combined = String::new();
-        for p in &netlist_paths {
-            combined.push_str(&fs::read_to_string(p)?);
-            combined.push('\n');
+        if use_yosys {
+            (
+                elaborate_with_yosys(&netlist_paths, top_module.as_deref())?,
+                format!("{} (yosys -sv elaborated)", netlist_paths.join(" + ")),
+            )
+        } else {
+            let mut combined = String::new();
+            for p in &netlist_paths {
+                combined.push_str(&fs::read_to_string(p)?);
+                combined.push('\n');
+            }
+            (combined, netlist_paths.join(" + "))
         }
-        (combined, netlist_paths.join(" + "))
     } else {
         match demo_kind {
             "sky130" => {
                 let (f, s) = sample_5nm_liberty_netlist(7);
+                (s.to_string(), f.to_string())
+            }
+            "transition-leak" => {
+                fix_transitions = true;
+                let (f, s) = sample_5nm_liberty_netlist(4);
+                (s.to_string(), f.to_string())
+            }
+            "sv-unreg" => {
+                let (f, s) = sample_5nm_liberty_netlist(9);
                 (s.to_string(), f.to_string())
             }
             "opentitan" => (
@@ -414,11 +509,16 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
         }
     };
 
-    let _ = top_module;
-    let rep = auto_fix_verilog_glitch_barriers(&src)?;
+    let rep = auto_fix_verilog_with_options(
+        &src,
+        &ProbeFixOptions {
+            fix_transitions,
+            trans_mode,
+        },
+    )?;
     println!("================================================================================");
     println!(
-        " thermo_sim v{} Verified Multi-PDK Auto-Barrier Insertion (`probe-fix`)",
+        " thermo_sim v{} Verified Multi-PDK Auto-Barrier & Transition Repair (`probe-fix`)",
         env!("CARGO_PKG_VERSION")
     );
     println!("================================================================================");
@@ -434,6 +534,12 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
         "  Barriers Added : {} glitch barrier(s) + {} balance DFF(s) ({} reassociated mask XORs)",
         rep.inserted_barriers, rep.balanced_delay_dffs, rep.reassociated_mask_xors
     );
+    if fix_transitions {
+        println!(
+            "  Transitions Fix: {} DFF(s) repaired (mode={})",
+            rep.transition_dffs_repaired, rep.transition_mode
+        );
+    }
     println!(
         "  After Repair   : max TVD = {:.4} ({} leaky wires) | Certified Secure = {}",
         rep.after_max_tvd,
@@ -458,6 +564,18 @@ pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> 
         }
         fs::write(&p, &rep.sat_miter_verilog)?;
         println!("  [+] Wrote Yosys SAT equivalence miter to {p}");
+    }
+    if let Some(p) = out_diff {
+        if let Some(parent) = std::path::Path::new(&p).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&p, &rep.unified_diff)?;
+        println!(
+            "  [+] Wrote unified diff patch ({} bytes) to {p}",
+            rep.unified_diff.len()
+        );
     }
     if let Some(p) = out_json {
         if let Some(parent) = std::path::Path::new(&p).parent()

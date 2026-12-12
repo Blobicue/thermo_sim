@@ -112,14 +112,31 @@ export function renderProbeFixResult(fix) {
   }
   const f = fix.fix;
   const col = f.certified_secure ? "var(--emerald)" : "var(--rose)";
-  const preview = (f.fixed_verilog || "").split("\n").slice(0, 26).join("\n");
+  const trNote = f.transition_dffs_repaired > 0
+    ? ` &middot; ${f.transition_dffs_repaired} transition DFF(s) repaired (mode=${escHtml(f.transition_mode)})`
+    : "";
+  const diffLines = (f.unified_diff || "").split("\n").slice(0, 32);
+  const diffHtml = diffLines.length > 1
+    ? `<div style="margin-top:0.35rem;border-top:1px solid rgba(52,211,153,0.22);padding-top:0.3rem;">` +
+      diffLines
+        .map((line) => {
+          let c = "#94a3b8";
+          if (line.startsWith("@@")) c = "#22d3ee";
+          else if (line.startsWith("+") && !line.startsWith("+++")) c = "#6ee7b7";
+          else if (line.startsWith("-") && !line.startsWith("---")) c = "#fda4af";
+          return `<div style="color:${c};white-space:pre;">${escHtml(line)}</div>`;
+        })
+        .join("") +
+      `</div>`
+    : `<pre style="margin:0;color:#a7f3d0;font-size:0.69rem;white-space:pre;">${escHtml((f.fixed_verilog || "").split("\n").slice(0, 24).join("\n"))}</pre>`;
+
   box.innerHTML =
-    `<div style="color:${col};font-weight:700;margin-bottom:0.35rem;">` +
+    `<div style="color:${col};font-weight:700;margin-bottom:0.25rem;">` +
     `[${f.certified_secure ? "CERTIFIED TVD = 0.0000" : "INCOMPLETE"}] ` +
     `${escHtml(f.module_name)} (${escHtml(f.parser_mode)}) &mdash; ` +
     `TVD ${f.before_max_tvd.toFixed(4)} &rarr; ${f.after_max_tvd.toFixed(4)} ` +
-    `(${f.inserted_barriers} barrier DFFs + ${f.balanced_delay_dffs} balance DFFs, ${f.reassociated_mask_xors} reassociated XORs)</div>` +
-    `<pre style="margin:0;color:#a7f3d0;font-size:0.69rem;white-space:pre;">${escHtml(preview)}</pre>`;
+    `(${f.inserted_barriers} barrier DFFs + ${f.balanced_delay_dffs} balance DFFs, ${f.reassociated_mask_xors} reassociated XORs${trNote})</div>` +
+    diffHtml;
 }
 
 export function renderTraceSectionOnly(tr) {
@@ -229,5 +246,11 @@ export function downloadFixedVerilog(fix) {
 export function downloadFixMiter(fix) {
   if (fix?.sat_miter_verilog) {
     downloadText(`miter_${fix.module_name || "probe_fix"}_sat.v`, fix.sat_miter_verilog, "text/plain;charset=utf-8");
+  }
+}
+
+export function downloadFixPatch(fix) {
+  if (fix?.unified_diff) {
+    downloadText(`${fix.module_name || "probe_fix"}.patch`, fix.unified_diff, "text/x-diff;charset=utf-8");
   }
 }

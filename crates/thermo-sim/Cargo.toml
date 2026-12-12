@@ -13,4 +13,4 @@ keywords = ["hardware-security", "tvla", "side-channel", "simulation", "eda"]
 categories = ["cryptography", "simulation", "hardware-support"]
 
 [dependencies]
-thermo-physics = { version = "4.0.0", path = "../thermo-physics" }
+thermo-physics = { version = "4.1.0", path = "../thermo-physics" }

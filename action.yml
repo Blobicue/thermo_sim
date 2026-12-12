@@ -66,6 +66,18 @@ inputs:
     description: 'Optional top module name when probe-netlist contains hierarchical submodules (--top)'
     required: false
     default: ''
+  probe-autofix:
+    description: 'On probing failure, auto-run thermo probe-fix and publish a verified unified .patch diff to GitHub Job Summary (true/false)'
+    required: false
+    default: 'false'
+  probe-trans-mode:
+    description: 'Transition repair mode when probe-autofix & probe-transitions are enabled (split or remask)'
+    required: false
+    default: 'split'
+  probe-patch-path:
+    description: 'Output path for unified .patch diff when probe-autofix is true'
+    required: false
+    default: 'thermo_probe_fix.patch'
   sarif-path:
     description: 'Output path for SARIF v2.1.0 security report'
     required: false
@@ -89,7 +101,7 @@ inputs:
   version:
     description: 'thermo_sim release tag for prebuilt Linux x86_64 binary download (falls back to local/source build)'
     required: false
-    default: 'v4.0.0'
+    default: 'v4.1.0'
 
 outputs:
   pass:
@@ -203,7 +215,30 @@ runs:
           if [ "${{ inputs.fips-gate }}" = "true" ]; then
             PROBE_ARGS+=(--expect-pass)
           fi
-          "$BIN" "${PROBE_ARGS[@]}"
+          if ! "$BIN" "${PROBE_ARGS[@]}"; then
+            if [ "${{ inputs.probe-autofix }}" = "true" ]; then
+              FIX_ARGS=(probe-fix "${{ inputs.probe-netlist }}" --diff "${{ inputs.probe-patch-path }}" --out "${{ inputs.probe-patch-path }}.fixed.v" --emit-miter "${{ inputs.probe-patch-path }}.sat.v")
+              if [ "${{ inputs.probe-transitions }}" = "true" ]; then
+                FIX_ARGS+=(--transitions --trans-mode "${{ inputs.probe-trans-mode }}")
+              fi
+              if "$BIN" "${FIX_ARGS[@]}"; then
+                if [ -n "$GITHUB_STEP_SUMMARY" ] && [ -f "${{ inputs.probe-patch-path }}" ]; then
+                  {
+                    echo "## thermo_sim Verified Auto-Fix Patch (\`probe-fix\`)"
+                    echo ""
+                    echo "| Target | Transition Mode | Patch File | SAT Miter |"
+                    echo "| --- | --- | --- | --- |"
+                    echo "| \`${{ inputs.probe-netlist }}\` | \`${{ inputs.probe-trans-mode }}\` | \`${{ inputs.probe-patch-path }}\` | \`${{ inputs.probe-patch-path }}.sat.v\` |"
+                    echo ""
+                    echo '```diff'
+                    head -n 80 "${{ inputs.probe-patch-path }}"
+                    echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+                fi
+              fi
+            fi
+            exit 1
+          fi
         fi
 
     - name: Upload SARIF v2.1.0 report to GitHub Code Scanning

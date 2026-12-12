@@ -5,19 +5,19 @@
 [![Live WASM Playground](https://img.shields.io/badge/Playground-20%20Live%20WASM%20Tabs-22d3ee?logo=webassembly&logoColor=white)](https://blobicue.github.io/thermo_sim/)
 [![Release](https://img.shields.io/github/v/release/Blobicue/thermo_sim?color=34d399)](https://github.com/Blobicue/thermo_sim/releases)
 [![Zero External Deps](https://img.shields.io/badge/crates.io%20deps-0-a78bfa)](Cargo.toml)
-[![Lean 4](https://img.shields.io/badge/Lean%204-222%20Theorems%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
-[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-32%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
+[![Lean 4](https://img.shields.io/badge/Lean%204-228%20Theorems%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
+[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-33%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Install the Zero-Dependency CLI from crates.io (`v4.0.0`):**
+> **Install the Zero-Dependency CLI from crates.io (`v4.1.0`):**
 > ```bash
 > cargo install thermo-cli
-> thermo probe-verify top.v sub.v --transitions --order 1
-> thermo probe-fix leaky_sky130.v --out fixed_sky130.v --emit-miter sat_equiv.v
+> thermo probe-verify design.sv --transitions --order 1          # native SV + optional --yosys
+> thermo probe-fix leaky.sv --transitions --trans-mode split --diff fix.patch --emit-miter sat.v
 > thermo benchmark --traces 800 --markdown
 > ```
 >
-> **Live Zero-Install Browser Playground (`v4.0.0` Zero-Dep Rust → WebAssembly, 20 Interactive Labs):**
+> **Live Zero-Install Browser Playground (`v4.1.0` Zero-Dep Rust → WebAssembly, 20 Interactive Labs):**
 > **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Every lab supports bi-directional shareable URL deep links (`#tab=...`) and is verified end-to-end in Headless Chromium CI.
 >
 > **Pre-Tapeout Hardware Security Audits & Verified PQC RTL IP Services:**
@@ -43,15 +43,17 @@
 Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, and SARIF v2.1.0 + HTML compliance certificates on any Verilog/FPGA/ASIC repository:
 
 ```yaml
-- name: Hardware Security Audit (TVLA + Glitch/Transition Probing + Fault Injection + SARIF)
-  uses: Blobicue/thermo_sim@v4.0.0
+- name: Hardware Security Audit (TVLA + SV/Transition Probing + Auto-Fix Patch + SARIF)
+  uses: Blobicue/thermo_sim@v4.1.0
   with:
     vcd: build/gate_sim.vcd
     labels: build/tvla_labels.txt
     scope: u_dom
     tvla-order: '2'
-    probe-netlist: build/dom_5nm_synth.v
+    probe-netlist: rtl/dom_vec_sv.sv
     probe-transitions: 'true'
+    probe-autofix: 'true'
+    probe-trans-mode: 'split'
     rtl: rtl/dom_tmr_sec_and.v
     upload-sarif: 'true'
 ```
@@ -59,12 +61,12 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 ## Live Verification Scorecard
 
 <!-- BEGIN THERMO_SCORECARD -->
-_Auto-generated & CI-enforced by `thermo report --check README.md` (`v4.0.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v4.1.0`) — zero external `crates.io` deps, zero frontend bundler deps._
 
 | Metric | Live Verified Value | Source |
 | --- | --- | --- |
-| **Lean 4 Machine-Checked Proofs** | **222 theorems** + **79 `#guard`s** across **33 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
-| **Checked-In Verilog-2001 Artifacts** | **38 RTL** · **33 Co-Sim TBs** · **32 SAT/Golden Miters** | `artifacts/foundry/` |
+| **Lean 4 Machine-Checked Proofs** | **228 theorems** + **83 `#guard`s** across **34 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
+| **Checked-In Verilog-2001 Artifacts** | **40 RTL** · **34 Co-Sim TBs** · **33 SAT/Golden Miters** | `artifacts/foundry/` |
 | **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
 | **Browser WASM Playground** | **20 live tabs** · **16 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
 
@@ -98,8 +100,9 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v4.0.0`) �
 | `SAT-30` | OpenTitan 8-Bit AES S-Box | `opentitan_aes_sbox_dom_8bit.v (783 gates)` | Compositional SAT + 256/256 FIPS 197 | `Sec 30: FIPS 197 + OTP Soundness` | 4.20+ GHz |
 | `SAT-31` | OpenTitan KMAC / Caliptra | `caliptra_kmac_dom_keccak.v (608 gates)` | Exhaustive SAT + 512-Vec Co-Sim | `Sec 30: KMAC DOM Chi + Remask` | 4.20+ GHz |
 | `SAT-32` | 2-Cycle Transition DOM | `dom_transition_safe_reg.v + opentitan_gf2p4_hier.v` | Exhaustive SAT + 256-Vec Co-Sim | `Sec 31: Transition + Hier Rename` | 4.20+ GHz |
-| `PROBE-VERIFY` | Glitch+Trans+Hier Probing | `probe_verifier.rs (5nm/Sky130/IHP/ASAP7/$_*)` | Exact d=1/d=2 + 2-Cyc Transitions | `Sec 30–31: OTP/GF(2)/Trans/Hier` | TVD 1.0 -> 0.0 |
-| `PROBE-FIX` | Multi-PDK Auto-Barriers | `probe_fixer.rs (DFFR/Sky130/IHP/$_DFF)` | Closed-Loop TVD=0 + Yosys SAT Miter | `Sec 31: Barrier Cut Preservation` | Auto TVD=0.0000 |
+| `SAT-33` | SystemVerilog Gen-For DOM | `dom_vec_sv.sv + sv_lower.rs (IEEE 1800)` | 2^20 Exhaustive SAT + 256-Vec SV TB | `Sec 32: SV Gen-For + Split/Remask` | 4.20+ GHz |
+| `PROBE-VERIFY` | SV+Glitch+Trans+Hier Probing | `probe_verifier.rs + sv_lower.rs (5nm/Sky130/IHP/$_*)` | Exact d=1/d=2 + 2-Cyc Transitions + --yosys | `Sec 30–32: OTP/GF(2)/Trans/Hier/SV` | TVD 1.0 -> 0.0 |
+| `PROBE-FIX` | Glitch+Transition Auto-Fix | `probe_fixer.rs (split|remask + .patch diff)` | Closed-Loop TVD=0 + Yosys SAT Miter | `Sec 31–32: Barrier + Split/Remask` | Auto TVD=0.0000 |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |
 | `MOSFET-SPICE` | CMOS Cell Char | `INV/NAND2/NOR2/XOR2 .cir (36pt)` | Live ngspice -b .TRAN .MEASURE | `Sec 23: cmosDelay_monotone` | 36/36 Monotone |

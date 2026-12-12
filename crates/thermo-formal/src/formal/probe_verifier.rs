@@ -3430,7 +3430,8 @@ pub(crate) fn parse_verilog_to_netlist(
     top_override: Option<&str>,
 ) -> Result<CircuitNetlist, String> {
     let clean_raw = strip_verilog_comments(verilog_src);
-    let clean = flatten_verilog_hierarchy(&clean_raw, top_override);
+    let lowered_sv = crate::formal::sv_lower::lower_systemverilog_to_verilog2001(&clean_raw);
+    let clean = flatten_verilog_hierarchy(&lowered_sv, top_override);
     let mut nl = CircuitNetlist::default();
     parse_ports_and_module_name(&clean, &mut nl);
 
@@ -4270,7 +4271,7 @@ pub fn sample_5nm_liberty_netlist(preset: u32) -> (&'static str, &'static str) {
              assign q1 = r_p11 ^ r_t10;\n\
              endmodule\n",
         ),
-        _ => (
+        7 => (
             "sky130_unreg_dom.v",
             "module sky130_unreg_dom (\n\
              input clk, input rst_n, input a0, input a1, input b0, input b1, input z_fresh,\n\
@@ -4284,6 +4285,66 @@ pub fn sample_5nm_liberty_netlist(preset: u32) -> (&'static str, &'static str) {
              sky130_fd_sc_hd__and2_1 u5 (.A(a1), .B(b0), .X(d10));\n\
              sky130_fd_sc_hd__xor2_1 u6 (.A(d11), .B(d10), .X(m1));\n\
              sky130_fd_sc_hd__xor2_1 u7 (.A(m1), .B(z_fresh), .X(c1));\n\
+             endmodule\n",
+        ),
+        8 => (
+            "dom_vec_sv.sv",
+            "module dom_vec_sv #(\n\
+             parameter int W = 4\n\
+             ) (\n\
+             input logic clk, input logic rst_n,\n\
+             input logic [W-1:0] a0, input logic [W-1:0] a1,\n\
+             input logic [W-1:0] b0, input logic [W-1:0] b1,\n\
+             input logic [W-1:0] z0,\n\
+             output logic [W-1:0] q0, output logic [W-1:0] q1);\n\
+             localparam int LAST = W - 1;\n\
+             logic [LAST:0] r_d00, r_d11, r_t01, r_t10;\n\
+             genvar i;\n\
+             generate\n\
+               for (i = 0; i < W; i = i + 1) begin : g_lane\n\
+                 logic d00_w, d11_w, t01_w, t10_w;\n\
+                 always_comb begin\n\
+                   d00_w = a0[i] & b0[i];\n\
+                   d11_w = a1[i] & b1[i];\n\
+                   t01_w = (a0[i] & b1[i]) ^ z0[i];\n\
+                   t10_w = (a1[i] & b0[i]) ^ z0[i];\n\
+                 end\n\
+                 always_ff @(posedge clk or negedge rst_n) begin\n\
+                   if (!rst_n) begin\n\
+                     r_d00[i] <= 1'b0; r_d11[i] <= 1'b0; r_t01[i] <= 1'b0; r_t10[i] <= 1'b0;\n\
+                   end else begin\n\
+                     r_d00[i] <= d00_w; r_d11[i] <= d11_w; r_t01[i] <= t01_w; r_t10[i] <= t10_w;\n\
+                   end\n\
+                 end\n\
+                 assign q0[i] = r_d00[i] ^ r_t01[i];\n\
+                 assign q1[i] = r_d11[i] ^ r_t10[i];\n\
+               end\n\
+             endgenerate\n\
+             endmodule\n",
+        ),
+        _ => (
+            "dom_vec_unreg_sv.sv",
+            "module dom_vec_unreg_sv #(\n\
+             parameter int W = 4\n\
+             ) (\n\
+             input logic [W-1:0] a0, input logic [W-1:0] a1,\n\
+             input logic [W-1:0] b0, input logic [W-1:0] b1,\n\
+             input logic [W-1:0] z0,\n\
+             output logic [W-1:0] q0, output logic [W-1:0] q1);\n\
+             genvar i;\n\
+             generate\n\
+               for (i = 0; i < W; i = i + 1) begin : g_unreg\n\
+                 logic d00_w, d11_w, t01_w, t10_w;\n\
+                 always_comb begin\n\
+                   d00_w = a0[i] & b0[i];\n\
+                   d11_w = a1[i] & b1[i];\n\
+                   t01_w = (a0[i] & b1[i]) ^ z0[i];\n\
+                   t10_w = (a1[i] & b0[i]) ^ z0[i];\n\
+                 end\n\
+                 assign q0[i] = d00_w ^ t01_w;\n\
+                 assign q1[i] = d11_w ^ t10_w;\n\
+               end\n\
+             endgenerate\n\
              endmodule\n",
         ),
     }

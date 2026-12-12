@@ -43,6 +43,8 @@ pub mod silicon_benchmark;
 pub mod soc_arbiter_rtl;
 pub mod spec_barrier_rtl;
 pub mod stream_quantization;
+pub mod sv_dom_rtl;
+pub mod sv_lower;
 pub mod systolic_mac_rtl;
 pub mod t_gate_optimizer;
 pub mod tactic_morphogenesis;

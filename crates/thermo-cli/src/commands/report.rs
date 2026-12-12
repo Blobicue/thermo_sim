@@ -49,7 +49,7 @@ fn count_v_files(dir: &Path, predicate: impl Fn(&str) -> bool) -> usize {
             let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
                 return false;
             };
-            name.ends_with(".v") && predicate(name)
+            (name.ends_with(".v") || name.ends_with(".sv")) && predicate(name)
         })
         .count()
 }
@@ -87,14 +87,15 @@ pub fn collect_repo_stats(repo_root: &Path) -> Result<RepoVerificationStats, Str
         .join("artifacts")
         .join("tapeout")
         .join("tt_um_thermo_sec_ai");
+    let is_tb = |n: &str| n.ends_with("_tb.v") || n.ends_with("_tb.sv");
     let verilog_rtl_files = count_v_files(&foundry, |_| true)
         + count_v_files(&foundry.join("hls"), |n| {
-            !n.ends_with("_tb.v") && !n.starts_with("miter_")
+            !is_tb(n) && !n.starts_with("miter_")
         })
-        + count_v_files(&tapeout_tt, |n| !n.ends_with("_tb.v"));
-    let verilog_tb_files = count_v_files(&foundry.join("tb"), |n| n.ends_with("_tb.v"))
-        + count_v_files(&foundry.join("hls"), |n| n.ends_with("_tb.v"))
-        + count_v_files(&tapeout_tt, |n| n.ends_with("_tb.v"));
+        + count_v_files(&tapeout_tt, |n| !is_tb(n));
+    let verilog_tb_files = count_v_files(&foundry.join("tb"), is_tb)
+        + count_v_files(&foundry.join("hls"), is_tb)
+        + count_v_files(&tapeout_tt, is_tb);
     let verilog_sat_files = count_v_files(&foundry.join("sat"), |_| true)
         + count_v_files(&foundry.join("hls"), |n| n.starts_with("miter_"));
 
