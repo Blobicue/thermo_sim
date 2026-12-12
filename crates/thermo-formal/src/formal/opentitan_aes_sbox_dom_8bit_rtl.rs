@@ -309,6 +309,28 @@ module opentitan_aes_sbox_dom_8bit (
     wire [7:0] a_out_d  = aes_mvm_x2s({{a_inv_hi, a_inv_lo}}) ^ 8'h63;
     wire [7:0] b_out_d  = aes_mvm_x2s({{b_inv_hi, b_inv_lo}});
 
+    // Combinational next-state D-inputs (kept outside always @(posedge clk) for strict Verilator -Wall BLKSEQ cleanliness)
+    wire [3:0] a_y_ss_s1_d    = aes_square_scale_gf2p4_gf2p2(a_y1 ^ a_y0);
+    wire [3:0] b_y_ss_s1_d    = aes_square_scale_gf2p4_gf2p2(b_y1 ^ b_y0);
+    wire [3:0] axz0_z1_s1_d   = aes_mul_gf2p4(a_y1, z1_0) ^ z1_1;
+    wire [3:0] bxz0_z1_s1_d   = aes_mul_gf2p4(b_y1, z1_0) ^ z1_1;
+    wire [1:0] a_g_ss_s2_d    = aes_scale_omega2_gf2p2(aes_square_gf2p2(a_g1 ^ a_g0));
+    wire [1:0] b_g_ss_s2_d    = aes_scale_omega2_gf2p2(aes_square_gf2p2(b_g1 ^ b_g0));
+    wire [1:0] agxz0_z1_s2_d  = aes_mul_gf2p2(a_g1, z2_0) ^ z2_1;
+    wire [1:0] bgxz0_z1_s2_d  = aes_mul_gf2p2(b_g1, z2_0) ^ z2_1;
+    wire [1:0] a_omz0_z1_s3_d = aes_mul_gf2p2(a_omega, z3_0) ^ z3_1;
+    wire [1:0] b_omz0_z1_s3_d = aes_mul_gf2p2(b_omega, z3_0) ^ z3_1;
+    wire [1:0] a_g1z2_z3_s3_d = aes_mul_gf2p2(a_g1_s2, z3_2) ^ z3_3;
+    wire [1:0] b_g1z2_z3_s3_d = aes_mul_gf2p2(b_g1_s2, z3_2) ^ z3_3;
+    wire [3:0] m_hi_aa_s4_d   = aes_mul_gf2p4(a_theta, a_y0_s3);
+    wire [3:0] m_hi_bb_s4_d   = aes_mul_gf2p4(b_theta, b_y0_s3);
+    wire [3:0] m_hi_abz_s4_d  = aes_mul_gf2p4(a_theta, b_y0_s3) ^ z4_0;
+    wire [3:0] m_hi_baz_s4_d  = aes_mul_gf2p4(b_theta, a_y0_s3) ^ z4_0;
+    wire [3:0] m_lo_aa_s4_d   = aes_mul_gf2p4(a_y1_s3, a_theta);
+    wire [3:0] m_lo_bb_s4_d   = aes_mul_gf2p4(b_y1_s3, b_theta);
+    wire [3:0] m_lo_abz_s4_d  = aes_mul_gf2p4(a_y1_s3, b_theta) ^ z4_1;
+    wire [3:0] m_lo_baz_s4_d  = aes_mul_gf2p4(b_y1_s3, a_theta) ^ z4_1;
+
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             v_s1 <= 1'b0; v_s2 <= 1'b0; v_s3 <= 1'b0; v_s4 <= 1'b0; valid_out <= 1'b0;
@@ -331,23 +353,23 @@ module opentitan_aes_sbox_dom_8bit (
             // Stage 1 registers
             v_s1       <= valid_in;
             a_y1_s1    <= a_y1; a_y0_s1 <= a_y0; b_y1_s1 <= b_y1; b_y0_s1 <= b_y0;
-            a_y_ss_s1  <= aes_square_scale_gf2p4_gf2p2(a_y1 ^ a_y0);
-            b_y_ss_s1  <= aes_square_scale_gf2p4_gf2p2(b_y1 ^ b_y0);
+            a_y_ss_s1  <= a_y_ss_s1_d;
+            b_y_ss_s1  <= b_y_ss_s1_d;
             a_yz0_s1   <= a_y0 ^ z1_0;
             b_yz0_s1   <= b_y0 ^ z1_0;
-            axz0_z1_s1 <= aes_mul_gf2p4(a_y1, z1_0) ^ z1_1;
-            bxz0_z1_s1 <= aes_mul_gf2p4(b_y1, z1_0) ^ z1_1;
+            axz0_z1_s1 <= axz0_z1_s1_d;
+            bxz0_z1_s1 <= bxz0_z1_s1_d;
 
             // Stage 2 registers
             v_s2        <= v_s1;
             a_y1_s2     <= a_y1_s1; a_y0_s2 <= a_y0_s1; b_y1_s2 <= b_y1_s1; b_y0_s2 <= b_y0_s1;
             a_g1_s2     <= a_g1; a_g0_s2 <= a_g0; b_g1_s2 <= b_g1; b_g0_s2 <= b_g0;
-            a_g_ss_s2   <= aes_scale_omega2_gf2p2(aes_square_gf2p2(a_g1 ^ a_g0));
-            b_g_ss_s2   <= aes_scale_omega2_gf2p2(aes_square_gf2p2(b_g1 ^ b_g0));
+            a_g_ss_s2   <= a_g_ss_s2_d;
+            b_g_ss_s2   <= b_g_ss_s2_d;
             a_gz0_s2    <= a_g0 ^ z2_0;
             b_gz0_s2    <= b_g0 ^ z2_0;
-            agxz0_z1_s2 <= aes_mul_gf2p2(a_g1, z2_0) ^ z2_1;
-            bgxz0_z1_s2 <= aes_mul_gf2p2(b_g1, z2_0) ^ z2_1;
+            agxz0_z1_s2 <= agxz0_z1_s2_d;
+            bgxz0_z1_s2 <= bgxz0_z1_s2_d;
 
             // Stage 3 registers
             v_s3         <= v_s2;
@@ -356,23 +378,23 @@ module opentitan_aes_sbox_dom_8bit (
             a_om_s3      <= a_omega; b_om_s3 <= b_omega;
             a_g0z0_s3    <= a_g0_s2 ^ z3_0;
             b_g0z0_s3    <= b_g0_s2 ^ z3_0;
-            a_omz0_z1_s3 <= aes_mul_gf2p2(a_omega, z3_0) ^ z3_1;
-            b_omz0_z1_s3 <= aes_mul_gf2p2(b_omega, z3_0) ^ z3_1;
+            a_omz0_z1_s3 <= a_omz0_z1_s3_d;
+            b_omz0_z1_s3 <= b_omz0_z1_s3_d;
             a_omz2_s3    <= a_omega ^ z3_2;
             b_omz2_s3    <= b_omega ^ z3_2;
-            a_g1z2_z3_s3 <= aes_mul_gf2p2(a_g1_s2, z3_2) ^ z3_3;
-            b_g1z2_z3_s3 <= aes_mul_gf2p2(b_g1_s2, z3_2) ^ z3_3;
+            a_g1z2_z3_s3 <= a_g1z2_z3_s3_d;
+            b_g1z2_z3_s3 <= b_g1z2_z3_s3_d;
 
             // Stage 4 registers (DOM-indep glitch barriers)
             v_s4        <= v_s3;
-            m_hi_aa_s4  <= aes_mul_gf2p4(a_theta, a_y0_s3);
-            m_hi_bb_s4  <= aes_mul_gf2p4(b_theta, b_y0_s3);
-            m_hi_abz_s4 <= aes_mul_gf2p4(a_theta, b_y0_s3) ^ z4_0;
-            m_hi_baz_s4 <= aes_mul_gf2p4(b_theta, a_y0_s3) ^ z4_0;
-            m_lo_aa_s4  <= aes_mul_gf2p4(a_y1_s3, a_theta);
-            m_lo_bb_s4  <= aes_mul_gf2p4(b_y1_s3, b_theta);
-            m_lo_abz_s4 <= aes_mul_gf2p4(a_y1_s3, b_theta) ^ z4_1;
-            m_lo_baz_s4 <= aes_mul_gf2p4(b_y1_s3, a_theta) ^ z4_1;
+            m_hi_aa_s4  <= m_hi_aa_s4_d;
+            m_hi_bb_s4  <= m_hi_bb_s4_d;
+            m_hi_abz_s4 <= m_hi_abz_s4_d;
+            m_hi_baz_s4 <= m_hi_baz_s4_d;
+            m_lo_aa_s4  <= m_lo_aa_s4_d;
+            m_lo_bb_s4  <= m_lo_bb_s4_d;
+            m_lo_abz_s4 <= m_lo_abz_s4_d;
+            m_lo_baz_s4 <= m_lo_baz_s4_d;
 
             // Stage 5 registered outputs
             valid_out <= v_s4;
