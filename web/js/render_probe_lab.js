@@ -254,3 +254,73 @@ export function downloadFixPatch(fix) {
     downloadText(`${fix.module_name || "probe_fix"}.patch`, fix.unified_diff, "text/x-diff;charset=utf-8");
   }
 }
+
+export function renderSynthesisAuditResult(res) {
+  const box = document.getElementById("synthAuditResultBox");
+  if (!box) return;
+  if (!res || !res.ok || !res.audit) {
+    box.innerHTML = `<div style="color:var(--rose);font-weight:700;">[SYNTHESIS AUDIT ERROR] ${escHtml(res?.error || "Parse error")}</div>`;
+    return;
+  }
+  const a = res.audit;
+  const col = a.audit_pass ? "var(--emerald)" : "var(--rose)";
+  const badge = a.sabotage_detected
+    ? `[OPTIMIZER SABOTAGE DETECTED: ${(a.sabotage_classes || []).join(" + ")}]`
+    : a.audit_pass
+      ? "[NO SABOTAGE — POST-SYNTH CERTIFIED TVD = 0.0000]"
+      : "[PRE-EXISTING RTL LEAK]";
+
+  const statsLine =
+    `<div style="color:#cbd5e1;margin-bottom:0.25rem;">` +
+    `RTL (${escHtml(a.rtl_parser_mode)}): <strong>${a.rtl_gates} gates, ${a.rtl_registers} DFFs, TVD=${a.rtl_max_tvd.toFixed(4)} (${a.rtl_secure ? "PASS" : "FAIL"})</strong> &rarr; ` +
+    `Post-Synth (${escHtml(a.synth_parser_mode)}): <strong style="color:${a.synth_secure ? "var(--emerald)" : "var(--rose)"}">${a.synth_gates} gates, ${a.synth_registers} DFFs, TVD=${a.synth_max_tvd.toFixed(4)} (${a.synth_secure ? "PASS" : "FAIL"})</strong>` +
+    `</div>`;
+
+  const leaksHtml = (a.findings || []).length
+    ? a.findings
+        .slice(0, 5)
+        .map((f) => `<div style="color:#fecdd3;">&bull; [d=${f.order}] ${escHtml(f.reason)}</div>`)
+        .join("")
+    : "";
+
+  const diffLines = (a.unified_diff || "").split("\n").slice(0, 80);
+  const diffHtml = diffLines.length > 1
+    ? `<div style="margin-top:0.35rem;border-top:1px solid rgba(34,211,238,0.24);padding-top:0.3rem;">` +
+      `<div style="color:var(--cyan);font-weight:700;margin-bottom:0.2rem;">Auto-Generated (* keep_hierarchy *) + Vendor (${escHtml(a.vendor)}) Unified .patch Diff (${a.protected_barriers_count} barriers/wires protected):</div>` +
+      diffLines
+        .map((line) => {
+          let c = "#94a3b8";
+          if (line.startsWith("@@")) c = "#22d3ee";
+          else if (line.startsWith("+") && !line.startsWith("+++")) c = "#6ee7b7";
+          else if (line.startsWith("-") && !line.startsWith("---")) c = "#fda4af";
+          return `<div style="color:${c};white-space:pre;">${escHtml(line)}</div>`;
+        })
+        .join("") +
+      `</div>`
+    : "";
+
+  box.innerHTML =
+    `<div style="color:${col};font-weight:700;margin-bottom:0.2rem;">${escHtml(badge)}</div>` +
+    statsLine +
+    `<div style="color:#94a3b8;margin-bottom:0.25rem;">${escHtml(a.root_cause_summary)}</div>` +
+    leaksHtml +
+    diffHtml;
+}
+
+export function downloadSynthPatch(audit) {
+  if (audit?.unified_diff) {
+    downloadText(`${audit.module_name || "rtl"}_keep.patch`, audit.unified_diff, "text/x-diff;charset=utf-8");
+  }
+}
+
+export function downloadSynthTcl(audit) {
+  if (audit?.tcl_constraints) {
+    downloadText(`${audit.module_name || "rtl"}_keep_constraints.tcl`, audit.tcl_constraints, "text/plain;charset=utf-8");
+  }
+}
+
+export function downloadSynthKeptRtl(audit) {
+  if (audit?.hardened_rtl) {
+    downloadText(`${audit.module_name || "rtl"}_kept.v`, audit.hardened_rtl, "text/plain;charset=utf-8");
+  }
+}

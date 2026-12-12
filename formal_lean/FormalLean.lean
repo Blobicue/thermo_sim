@@ -3093,7 +3093,67 @@ theorem diffPatch_identity_roundtrip {α : Type} (xs : List α) :
   | cons hd tl ih => simp [applyDiffOps, ih]
 
 
-/-! ## 33. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 33. Post-Synthesis Optimizer-Sabotage & Keep-Hierarchy Soundness (v4.2.0) -/
+
+/-- Theorem (v4.2.0 — ABC Boolean Re-Factoring Is Functionally Identical):
+    proves `(a0 & b0) ^ ((a0 & b1) ^ z0) = (a0 & (b0 ^ b1)) ^ z0` for all 16 Boolean inputs —
+    explaining why pure functional equivalence checkers CANNOT catch optimizer sabotage! -/
+theorem abcRefactor_functionally_identical (a0 b0 b1 z0 : Bool) :
+    xor (a0 && b0) (xor (a0 && b1) z0) = xor (a0 && xor b0 b1) z0 := by
+  cases a0 <;> cases b0 <;> cases b1 <;> cases z0 <;> decide
+
+/-- Exact marginal count of observing intermediate wire `w = b0 ^ b1` over uniform share `b0 ∈ Bool`
+    when `b1 = xor s b0` (the exact `XOR2_X1 _09_ (.A(b1), .B(b0))` gate synthesized by ABC `retime -M 1`) -/
+def abcLeakWireCount (s obs : Bool) : Nat :=
+  (if xor false (xor s false) == obs then 1 else 0) +
+  (if xor true  (xor s true)  == obs then 1 else 0)
+
+/-- Theorem (v4.2.0 — ABC Re-Factored Wire Leaks 100% of Secret `b`):
+    observing `obs = false` on the re-factored wire occurs with count 2 for `s = false`
+    and count 0 for `s = true` (maximal TVD = 1.0 despite functional equivalence!) -/
+theorem abcRefactor_leaks_secret_wire :
+    abcLeakWireCount false false ≠ abcLeakWireCount true false := by
+  decide
+
+/-- Marginal count of a single-cycle probe on an unregistered DOM cone exposing `(a0 & b0, (a0 & b1) ^ z0)`
+    at `a0 = true` over `(b0, z0) ∈ Bool^2` when `b1 = xor s b0` vs observing `z0` jointly -/
+def unkeptConeCount (s o0 o1 o2 : Bool) : Nat :=
+  let all := [(false, false), (false, true), (true, false), (true, true)]
+  all.foldl (fun acc (b0, z0) =>
+    let b1 := xor s b0
+    let w0 := b0
+    let w1 := xor b1 z0
+    acc + if w0 == o0 && w1 == o1 && z0 == o2 then 1 else 0) 0
+
+/-- Theorem (v4.2.0 — DFF Barrier Removal Breaks 1st-Order Probing Security):
+    when synthesis removes DOM barrier flip-flops so `(b0, b1 ^ z0, z0)` fall inside one glitch cone,
+    the joint observation `(false, false, false)` has count 1 for `s = false` and 0 for `s = true` -/
+theorem dffBarrierRemoval_leaks_secret :
+    unkeptConeCount false false false false ≠ unkeptConeCount true false false false := by
+  decide
+
+/-- `(* keep_hierarchy = "true" *)` barrier wrapper flop (`thermo_keep_dff`) transfer function -/
+def keepHierarchyFlop (d : Bool) : Bool := d
+
+/-- Theorem (v4.2.0 — Keep-Hierarchy Wrapper Preserves Exact DOM Semantics):
+    wrapping every DOM barrier register `(d00, d11, t01, t10)` inside `thermo_keep_dff`
+    preserves exact masked Boolean AND semantics across all 32 Boolean inputs -/
+theorem keepHierarchyFlop_preserves_semantics (a0 a1 b0 b1 z0 : Bool) :
+    let q0 := xor (keepHierarchyFlop (a0 && b0)) (keepHierarchyFlop (xor (a0 && b1) z0))
+    let q1 := xor (keepHierarchyFlop (a1 && b1)) (keepHierarchyFlop (xor (a1 && b0) z0))
+    xor q0 q1 = ((xor a0 a1) && (xor b0 b1)) := by
+  cases a0 <;> cases a1 <;> cases b0 <;> cases b1 <;> cases z0 <;> decide
+
+/-- Theorem (v4.2.0 — Synthesis Sabotage Monotone Regression Witness):
+    if RTL has zero leakage (`rtlLeak = 0`) and post-synthesis has strictly positive leakage
+    (`synthLeak > 0`), then `rtlLeak < synthLeak` (strictly regressed security) -/
+theorem synthSabotage_is_regression (rtlLeak synthLeak : Nat)
+    (hrtl : rtlLeak = 0) (hsynth : synthLeak > 0) :
+    rtlLeak < synthLeak := by
+  omega
+
+
+/-! ## 34. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -3178,5 +3238,9 @@ theorem diffPatch_identity_roundtrip {α : Type} (xs : List α) :
 #guard splitDom1Count false true true == 1
 #guard splitDom1Count true true true == 1
 #guard svGenForDomLanes [(true, false, false, true, true), (true, true, true, false, false)] == [true, false]
+#guard abcLeakWireCount false false == 2
+#guard abcLeakWireCount true false == 0
+#guard unkeptConeCount false false false false == 1
+#guard unkeptConeCount true false false false == 0
 
 end FormalLean

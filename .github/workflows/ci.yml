@@ -173,7 +173,12 @@ jobs:
               // 20. v3.4.0 Probing & Real Lab Trace Verification Lab (.npy/.trs/.csv + Static Glitch Probing + DOM-Keccak-f[1600])
               const st22 = w.run_probe_trace_lab_json(0, 400, 1, 1);
               const r22 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
-              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x) shuttle_glitch=" + r18.glitch_naive.max_abs_t.toFixed(1) + "->" + r18.glitch_dom.max_abs_t.toFixed(2) + " sec_sdk_pass=" + r19.overall_pass + " ternary_zvs=" + r20.sparse_vs_int8_win_x.toFixed(1) + "x/" + r20.adbal_vs_int8_win_x.toFixed(1) + "x(|t|=" + r20.tiers[2].max_abs_t.toFixed(2) + ") fips202_204=" + (r21.nist_fips202_pass && r21.dom_keccak_bit_exact && r21.mldsa.bit_exact) + " probe_lab=" + (r22.probe.probing_secure && r22.keccak_core.bit_exact && r22.trace.cpa.best_key_byte === 43));
+              // 21. v4.2.0 Post-Synthesis Optimizer-Sabotage Auditor (Yosys/ABC Retiming Sabotage -> Keep-Hierarchy)
+              const st23 = w.run_synthesis_audit_preset_json(0, 0, 3);
+              const r23 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              const st24 = w.run_synthesis_audit_preset_json(1, 0, 3);
+              const r24 = JSON.parse(dec.decode(new Uint8Array(w.memory.buffer, w.wasm_result_ptr(), w.wasm_result_len())));
+              console.log("WASM_SMOKE_PASS: sha256=" + dig.slice(0,16) + "... cluster_cycles=" + r2.total_cycles + " migrations=" + r2.total_migrations + " parity=" + r2.comparison.bit_exact_architectural_parity + " mesi_inv=" + r3.mesi_invalidations + " mesi_interv=" + r3.mesi_interventions + " swmr_viol=" + r3.swmr_violations + " cpa_unp=" + r4.unprotected.bytes_recovered + "/16 cpa_wddl=" + r4.wddl.bytes_recovered + "/16 cpa_masked=" + r4.masked.bytes_recovered + "/16 th_chacha=" + l5.get(4) + " th_arx_saved=" + r6.cycle_reduction + "cyc layout_cooled=" + r7.peak_temp_reduction_k + "K spectre=" + r8.unprotected.bytes_leaked + "/" + r8.lfence.bytes_leaked + "/" + r8.invisispec.bytes_leaked + " dfa=" + r9.unprotected.bytes_recovered + "/" + r9.tmr.bytes_recovered + "/" + r9.dual_rail.bytes_recovered + " pqc_ntt=" + r10.ntt.matching + "/256 kem=" + r10.kem.bytes_matched + "/32 systolic_dram=" + r11.dram_reduction_factor.toFixed(2) + "x soc_emir=" + r12.peak_ir_drop_mv.toFixed(1) + "mV soc_gds=" + r12.gds_byte_len + "B noc_xy=" + r14.xy.delivered + "/" + r14.xy.injected + " dom_t=" + r15.unmasked.max_abs_t.toFixed(1) + "/" + r15.naive_glitch.max_abs_t.toFixed(1) + "/" + r15.dom_registered.max_abs_t.toFixed(2) + " hls_stages=" + r16.pipeline_stages + " llm_w4a8=" + r17.benchmarks[0].decode_tok_s.toFixed(0) + "tok/s(" + r17.w4a8_vs_fp16_speedup.toFixed(2) + "x) shuttle_glitch=" + r18.glitch_naive.max_abs_t.toFixed(1) + "->" + r18.glitch_dom.max_abs_t.toFixed(2) + " sec_sdk_pass=" + r19.overall_pass + " ternary_zvs=" + r20.sparse_vs_int8_win_x.toFixed(1) + "x/" + r20.adbal_vs_int8_win_x.toFixed(1) + "x(|t|=" + r20.tiers[2].max_abs_t.toFixed(2) + ") fips202_204=" + (r21.nist_fips202_pass && r21.dom_keccak_bit_exact && r21.mldsa.bit_exact) + " probe_lab=" + (r22.probe.probing_secure && r22.keccak_core.bit_exact && r22.trace.cpa.best_key_byte === 43) + " synth_audit=" + (r23.audit.sabotage_detected && r24.audit.audit_pass));
               if (st2 !== 0 || !r2.ok || !r2.comparison.bit_exact_architectural_parity || r2.total_migrations < 1) {
                 throw new Error("WASM cluster A/B check failed");
               }
@@ -234,6 +239,9 @@ jobs:
               if (st22 !== 0 || !r22.ok || r22.trace.format !== "npy" || r22.trace.order1_pass || r22.trace.cpa.best_key_byte !== 43 || !r22.probe.probing_secure || !r22.keccak_core.bit_exact) {
                 throw new Error("WASM v3.4.0 Probing & Real Trace Lab check failed");
               }
+              if (st23 !== 0 || !r23.ok || !r23.audit.sabotage_detected || !r23.audit.unified_diff.includes("@@ -") || st24 !== 0 || !r24.ok || !r24.audit.audit_pass || r24.audit.sabotage_detected) {
+                throw new Error("WASM v4.2.0 Synthesis Sabotage Audit check failed");
+              }
             });
           '
       - name: Smoke-test unified thermo CLI (version, all 7 examples, 8-core cluster A/B, calibrate, DVFS)
@@ -279,6 +287,8 @@ jobs:
           cargo run --bin thermo -- trace-audit --demo dom2 --fips-gate
           cargo run --bin thermo -- probe-verify --demo naive --expect-fail
           cargo run --bin thermo -- probe-verify --demo dom --expect-pass
+          cargo run --bin thermo -- synthesis-audit --demo sabotage --fix-keep --vendor all --expect-sabotage
+          cargo run --bin thermo -- synthesis-audit --demo kept --expect-pass
           cargo run --bin thermo -- benchmark --traces 500
           cargo run --bin thermo -- audit
           cargo run --bin thermo -- report --check README.md
@@ -424,13 +434,17 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_dom_transition_safe_reg artifacts/foundry/sat/thermo_dom_transition_sat.v
           iverilog -t null -g2001 -Wall artifacts/foundry/opentitan_gf2p4_hier.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module opentitan_gf2p4_hier artifacts/foundry/opentitan_gf2p4_hier.v
-          echo "Linting v4.1.0 SystemVerilog generate-for DOM Showcase (SAT-33)..."
+          echo "Linting v4.1.0 SystemVerilog generate-for DOM Showcase (SAT-33) & v4.2.0 Synthesis Sabotage Showcase (SAT-34)..."
           iverilog -t null -g2012 -Wall artifacts/foundry/dom_vec_sv.sv
           verilator --lint-only -Wall --sv -Wno-DECLFILENAME artifacts/foundry/dom_vec_sv.sv
           iverilog -t null -g2012 -Wall artifacts/foundry/dom_vec_unreg_sv.sv
           verilator --lint-only -Wall --sv -Wno-DECLFILENAME artifacts/foundry/dom_vec_unreg_sv.sv
           iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_dom_vec_sv_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_dom_vec_sv artifacts/foundry/sat/thermo_dom_vec_sv_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/dom_synth_sabotage.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module dom_synth_sabotage artifacts/foundry/dom_synth_sabotage.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_dom_synth_sabotage_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_dom_synth_sabotage artifacts/foundry/sat/thermo_dom_synth_sabotage_sat.v
           iverilog -t null -g2001 -Wall examples/external_ci_demo/my_dom_core.v
           verilator --lint-only -Wall -Wno-DECLFILENAME examples/external_ci_demo/my_dom_core.v
           echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
@@ -1480,6 +1494,45 @@ jobs:
           cargo run --release --bin thermo -- probe-fix artifacts/foundry/dom_transition_leak_reg.v --transitions --trans-mode remask --out /tmp/trans_remask.v --emit-miter /tmp/trans_remask_sat.v --diff /tmp/trans_remask.patch
           grep -q "z_trans_fix" /tmp/trans_remask.v
           yosys -q -p "read_verilog /tmp/trans_remask_sat.v; synth -top miter_probe_fix_equiv -flatten; sat -prove eq_ok 1 -verify miter_probe_fix_equiv"
+          echo "=== v4.2.0 Post-Synthesis Optimizer-Sabotage Auditor (SAT-34) — Real Yosys/ABC Retiming Sabotage -> (* keep_hierarchy *) Proof ==="
+          iverilog -g2001 -Wall -o /tmp/dom_synth_sabotage_tb.vvp \
+            artifacts/foundry/dom_synth_sabotage.v \
+            artifacts/foundry/tb/dom_synth_sabotage_tb.v
+          vvp /tmp/dom_synth_sabotage_tb.vvp | grep -q "PASS: dom_synth_sabotage 256/256"
+          yosys -q -p "read_verilog artifacts/foundry/sat/thermo_dom_synth_sabotage_sat.v; synth -top miter_dom_synth_sabotage -flatten; sat -prove eq_ok 1 -verify miter_dom_synth_sabotage"
+          cat > /tmp/retime_unkept.ys <<EOF
+          read_verilog artifacts/foundry/dom_synth_sabotage.v
+          synth -top dom_synth_sabotage -flatten
+          abc -dff -liberty $LIB -script "+strash;retime,-M,1;strash;dc2;&get,-n;&dch,-f;&nf,-D,238;&put;topo;stime"
+          dfflibmap -liberty $LIB
+          opt_clean -purge
+          write_verilog -noattr /tmp/dom_sab_unkept_5nm.v
+          EOF
+          yosys -s /tmp/retime_unkept.ys > /tmp/yosys_sab_unkept.log 2>&1 || { tail -n 60 /tmp/yosys_sab_unkept.log; exit 1; }
+          cargo run --release --bin thermo -- synthesis-audit artifacts/foundry/dom_synth_sabotage.v /tmp/dom_sab_unkept_5nm.v \
+            --fix-keep --vendor all \
+            --out /tmp/dom_sab_kept.v \
+            --diff /tmp/dom_sab_keep.patch \
+            --tcl /tmp/dom_sab_keep.tcl \
+            --sarif /tmp/dom_sab.sarif \
+            --expect-sabotage
+          grep -q "@@ -" /tmp/dom_sab_keep.patch
+          grep -q "DONT_TOUCH" /tmp/dom_sab_keep.tcl
+          grep -q "PRESERVE_REGISTER" /tmp/dom_sab_keep.tcl
+          jq -e '.version == "2.1.0" and (.runs[0].results | length >= 1)' /tmp/dom_sab.sarif >/dev/null
+          cat > /tmp/retime_kept.ys <<EOF
+          read_verilog /tmp/dom_sab_kept.v
+          synth -top dom_synth_sabotage
+          abc -dff -liberty $LIB -script "+strash;retime,-M,1;strash;dc2;&get,-n;&dch,-f;&nf,-D,238;&put;topo;stime"
+          dfflibmap -liberty $LIB
+          flatten
+          opt_clean -purge
+          write_verilog -noattr /tmp/dom_sab_kept_5nm.v
+          tee -o /tmp/yosys_sab_kept_stat.txt stat -liberty $LIB
+          EOF
+          yosys -s /tmp/retime_kept.ys > /tmp/yosys_sab_kept.log 2>&1 || { tail -n 60 /tmp/yosys_sab_kept.log; exit 1; }
+          check_timing "dom_synth_sabotage_kept(SAT-34)" /tmp/yosys_sab_kept.log /tmp/yosys_sab_kept_stat.txt 238.1
+          cargo run --release --bin thermo -- synthesis-audit artifacts/foundry/dom_synth_sabotage.v /tmp/dom_sab_kept_5nm.v --expect-pass
       - name: Dogfood root reusable GitHub Action (uses ./ on live post-synthesis VCD & Gate-FI log)
         id: dogfood_vcd_action
         uses: ./
@@ -1496,6 +1549,9 @@ jobs:
           fi-log: /tmp/gate_fi_campaign.log
           probe-netlist: /tmp/dom_5nm_synth.v
           probe-order: '1'
+          synth-rtl: artifacts/foundry/dom_synth_sabotage.v
+          synth-netlist: /tmp/dom_sab_kept_5nm.v
+          synth-vendor: 'all'
           sarif-path: /tmp/dogfood_vcd.sarif
           html-path: /tmp/dogfood_vcd.html
           json-path: /tmp/dogfood_vcd.json
@@ -1696,9 +1752,15 @@ jobs:
               await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("GLITCH LEAK DETECTED"), { timeout: 5000 });
               await page.click("#runAutoFixProbeBtn");
               await page.waitForFunction(() => document.getElementById("probeLabAutoFixBox").innerText.includes("CERTIFIED TVD = 0.0000") && document.getElementById("probeLabAutoFixBox").innerText.includes("sky130_fd_sc_hd__dfrtp_1"), { timeout: 5000 });
+              await page.waitForFunction(() => {
+                const txt = document.getElementById("synthAuditResultBox").innerText;
+                return txt.includes("OPTIMIZER SABOTAGE DETECTED") && txt.includes("DFF_BARRIER_REMOVED") && txt.includes("MASK_OPT_RECOMB") && txt.includes("thermo_keep_dff") && txt.includes("@@ -");
+              }, { timeout: 5000 });
+              await page.selectOption("#synthAuditPresetSelect", "1");
+              await page.waitForFunction(() => document.getElementById("synthAuditResultBox").innerText.includes("NO SABOTAGE — POST-SYNTH CERTIFIED TVD = 0.0000"), { timeout: 5000 });
               const pageTitle = await page.title();
-              if (!pageTitle.includes("v4.1.0")) errors.push("STALE_TITLE: " + pageTitle);
-              console.log("  [E2E PASS] 19th Probing & Real Trace Lab tab (SV generate-for + Glitch/Transition Auto-Fix split + .patch diff + v4.1.0 title) verified live");
+              if (!pageTitle.includes("v4.2.0")) errors.push("STALE_TITLE: " + pageTitle);
+              console.log("  [E2E PASS] 19th Probing, Synthesis Sabotage Audit & Auto-Fix Lab (Yosys/ABC sabotage -> keep_hierarchy .patch + SV + v4.2.0 title) verified live");
               await page.click("#shareLinkBtn");
               await page.waitForFunction(() => document.getElementById("shareLinkBtn").innerText.includes("Copied"), { timeout: 5000 });
               await page.click("#toggleDemosBtn");

@@ -114,6 +114,9 @@ fn print_help() {
         "  probe-fix  Auto-insert minimal native-PDK DFF glitch barriers + certify TVD=0 + emit SAT miter"
     );
     println!(
+        "  synthesis-audit Compare RTL vs. post-synth netlists to catch optimizer sabotage & inject (* keep *)"
+    );
+    println!(
         "  benchmark  Run Public Open-Source Silicon Leakage Benchmark (OpenTitan AES / Ascon / Keccak)"
     );
     println!(
@@ -188,6 +191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "trace-audit" => thermo_cli::commands::trace_audit::run_trace_audit(&forwarded),
         "probe-verify" => thermo_cli::commands::trace_audit::run_probe_verify(&forwarded),
         "probe-fix" => thermo_cli::commands::trace_audit::run_probe_fix(&forwarded),
+        "synthesis-audit" => thermo_cli::commands::trace_audit::run_synthesis_audit(&forwarded),
         "benchmark" => thermo_cli::commands::benchmark::run(&forwarded),
         "audit-pack" => thermo_cli::commands::audit_pack::run(&forwarded),
         "-V" | "--version" | "version" => {

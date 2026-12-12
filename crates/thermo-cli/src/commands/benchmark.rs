@@ -32,6 +32,10 @@ use thermo_formal::formal::silicon_benchmark::{
 use thermo_formal::formal::sv_dom_rtl::{
     emit_dom_vec_sv, emit_dom_vec_sv_sat, emit_dom_vec_sv_tb, emit_dom_vec_unreg_sv,
 };
+use thermo_formal::formal::synth_audit_rtl::{
+    emit_dom_synth_sabotage_sat_verilog, emit_dom_synth_sabotage_tb_verilog,
+    emit_dom_synth_sabotage_verilog,
+};
 use thermo_formal::formal::transition_dom_rtl::{
     emit_dom_transition_leak_reg_verilog, emit_dom_transition_reg_tb_verilog,
     emit_dom_transition_safe_reg_verilog, emit_dom_transition_sat_verilog,
@@ -180,8 +184,20 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             p.join("sat").join("thermo_dom_vec_sv_sat.v"),
             emit_dom_vec_sv_sat(),
         )?;
+        fs::write(
+            p.join("dom_synth_sabotage.v"),
+            emit_dom_synth_sabotage_verilog(),
+        )?;
+        fs::write(
+            p.join("tb").join("dom_synth_sabotage_tb.v"),
+            emit_dom_synth_sabotage_tb_verilog(),
+        )?;
+        fs::write(
+            p.join("sat").join("thermo_dom_synth_sabotage_sat.v"),
+            emit_dom_synth_sabotage_sat_verilog(),
+        )?;
         println!(
-            "[+] Emitted 26 Ascon-128a (SAT-28), OpenTitan GF(2^4) (SAT-29), Full 8-Bit OpenTitan AES S-Box (SAT-30), KMAC/Caliptra Keccak (SAT-31), Transition DOM (SAT-32) & SystemVerilog generate-for DOM (SAT-33) artifacts into {}",
+            "[+] Emitted 29 Ascon-128a (SAT-28) .. SystemVerilog DOM (SAT-33) & Synthesis-Sabotage Showcase (SAT-34) artifacts into {}",
             dir
         );
     }

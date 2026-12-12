@@ -166,6 +166,35 @@ export const runWasmProbeFixV2 = (verilogSrc, fixTransitions, transMode) =>
     state.wasm.run_probe_fix_v2_json(p, n, fixTransitions ? 1 : 0, transMode ? 1 : 0)
   );
 
+export const runWasmSynthesisAuditPreset = (preset, checkTransitions, vendorCode) =>
+  callWasmJson(() =>
+    state.wasm.run_synthesis_audit_preset_json(preset, checkTransitions ? 1 : 0, vendorCode)
+  );
+
+export function runWasmSynthesisAudit(rtlSrc, synthSrc, checkTransitions, vendorCode) {
+  const rb = new TextEncoder().encode(rtlSrc || "");
+  const sb = new TextEncoder().encode(synthSrc || "");
+  const rp = state.wasm.wasm_alloc(rb.length);
+  const sp = state.wasm.wasm_alloc(sb.length);
+  try {
+    new Uint8Array(state.wasm.memory.buffer, rp, rb.length).set(rb);
+    new Uint8Array(state.wasm.memory.buffer, sp, sb.length).set(sb);
+    return callWasmJson(() =>
+      state.wasm.run_synthesis_audit_json(
+        rp,
+        rb.length,
+        sp,
+        sb.length,
+        checkTransitions ? 1 : 0,
+        vendorCode
+      )
+    );
+  } finally {
+    state.wasm.wasm_free(rp, rb.length);
+    state.wasm.wasm_free(sp, sb.length);
+  }
+}
+
 export const runWasmSiliconBenchmark = (tracesPerCore) =>
   callWasmJson(() => state.wasm.run_silicon_benchmark_json(tracesPerCore));
 

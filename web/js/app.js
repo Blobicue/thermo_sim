@@ -35,6 +35,8 @@ import {
   runWasmCustomProbeVerifyV2,
   runWasmProbeFix,
   runWasmProbeFixV2,
+  runWasmSynthesisAuditPreset,
+  runWasmSynthesisAudit,
   runWasmCustomTraceUpload,
   runWasmSiliconBenchmark
 } from "./wasm_bridge.js";
@@ -99,7 +101,11 @@ import {
   downloadProbeNetlistSarif,
   downloadFixedVerilog,
   downloadFixMiter,
-  downloadFixPatch
+  downloadFixPatch,
+  renderSynthesisAuditResult,
+  downloadSynthPatch,
+  downloadSynthTcl,
+  downloadSynthKeptRtl
 } from "./render_probe_lab.js";
 import {
   renderBenchmarkResults,
@@ -387,6 +393,9 @@ export function runSimulation() {
           renderProbePanelOnly(v2.json.probe, v2.json.probe_sarif, "(2-cycle transitions)");
         }
       }
+      if (!state.lastSynthAudit && typeof state.wasm?.run_synthesis_audit_preset_json === "function") {
+        loadSynthAuditPreset();
+      }
       return;
     }
     if (r.mode === "sec_audit") { showOnlyView("secAuditView"); renderSecAuditResults(r); return; }
@@ -643,6 +652,50 @@ document.getElementById("downloadFixedVerilogBtn")?.addEventListener("click", ()
 });
 document.getElementById("downloadFixMiterBtn")?.addEventListener("click", () => {
   if (state.lastProbeFix) downloadFixMiter(state.lastProbeFix);
+});
+
+// v4.2.0 Post-Synthesis Optimizer-Sabotage Auditor controls inside #tab=probe_lab
+function loadSynthAuditPreset() {
+  if (!state.wasm || typeof state.wasm.run_synthesis_audit_preset_json !== "function") return;
+  const preset = Number(document.getElementById("synthAuditPresetSelect")?.value || 0);
+  const vendor = Number(document.getElementById("synthAuditVendorSelect")?.value || 0);
+  const checkTr = Boolean(document.getElementById("probeLabTransitionsCheck")?.checked);
+  const res = runWasmSynthesisAuditPreset(preset, checkTr, vendor);
+  if (res.json.ok) {
+    const rtlEl = document.getElementById("synthAuditRtlInput");
+    const postEl = document.getElementById("synthAuditPostInput");
+    if (rtlEl && res.json.rtl_verilog) rtlEl.value = res.json.rtl_verilog;
+    if (postEl && res.json.synth_verilog) postEl.value = res.json.synth_verilog;
+    state.lastSynthAudit = res.json.audit;
+  }
+  renderSynthesisAuditResult(res.json);
+}
+function runCustomSynthAuditFromUi() {
+  if (!state.wasm || typeof state.wasm.run_synthesis_audit_json !== "function") return;
+  const rtlSrc = document.getElementById("synthAuditRtlInput")?.value || "";
+  const postSrc = document.getElementById("synthAuditPostInput")?.value || "";
+  const vendor = Number(document.getElementById("synthAuditVendorSelect")?.value || 0);
+  const checkTr = Boolean(document.getElementById("probeLabTransitionsCheck")?.checked);
+  const res = runWasmSynthesisAudit(rtlSrc, postSrc, checkTr, vendor);
+  if (res.json.ok && res.json.audit) {
+    state.lastSynthAudit = res.json.audit;
+    const a = res.json.audit;
+    document.getElementById("perfMeta").textContent =
+      `Synthesis Audit (${a.module_name}): RTL ${a.rtl_registers} DFFs (TVD=${a.rtl_max_tvd.toFixed(4)}) -> Post-Synth ${a.synth_registers} DFFs (TVD=${a.synth_max_tvd.toFixed(4)}, sabotage=${a.sabotage_detected})`;
+  }
+  renderSynthesisAuditResult(res.json);
+}
+document.getElementById("synthAuditPresetSelect")?.addEventListener("change", loadSynthAuditPreset);
+document.getElementById("synthAuditVendorSelect")?.addEventListener("change", runCustomSynthAuditFromUi);
+document.getElementById("runSynthAuditBtn")?.addEventListener("click", runCustomSynthAuditFromUi);
+document.getElementById("downloadSynthPatchBtn")?.addEventListener("click", () => {
+  if (state.lastSynthAudit) downloadSynthPatch(state.lastSynthAudit);
+});
+document.getElementById("downloadSynthTclBtn")?.addEventListener("click", () => {
+  if (state.lastSynthAudit) downloadSynthTcl(state.lastSynthAudit);
+});
+document.getElementById("downloadSynthKeptBtn")?.addEventListener("click", () => {
+  if (state.lastSynthAudit) downloadSynthKeptRtl(state.lastSynthAudit);
 });
 document.getElementById("probeLabFileInput").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
