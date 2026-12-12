@@ -2188,8 +2188,8 @@ pub unsafe extern "C" fn run_custom_probe_verify_json(
     }
 }
 
-/// Run the live Public Open-Source Silicon Leakage Benchmark (`v3.5.0`) across 6 masked/unmasked
-/// open-source cores (OpenTitan AES S-Box, NIST SP 800-232 Ascon-128a, NIST FIPS 202 Keccak Chi)
+/// Run the live Public Open-Source Silicon Leakage Benchmark (`v3.6.0+`) across 8 masked/unmasked
+/// open-source cores (Upstream OpenTitan GF(2^4), Ascon-128a, Keccak-f[1600])
 /// combining static `d=1` glitch-extended probing + 5nm glitch VCD TVLA.
 #[unsafe(no_mangle)]
 pub extern "C" fn run_silicon_benchmark_json(traces_per_core: usize) -> i32 {
@@ -2198,6 +2198,110 @@ pub extern "C" fn run_silicon_benchmark_json(traces_per_core: usize) -> i32 {
     );
     store_result(thermo_formal::formal::silicon_benchmark::benchmark_report_to_json(&rep));
     0
+}
+
+/// Generate a 1-click Client-Ready Hardware Security Audit Pack (`v3.7.0`) strictly inside WASM
+/// memory (zero uploads — used directly inside `thermo_vault` Hybrid-PQ E2EE rooms!).
+///
+/// `meta_ptr`/`meta_len`: UTF-8 `key=value` lines (`client_name`, `engagement_id`, `room_id`,
+///   `sas`, `rtl_filename`, `trace_filename`, `probe_order`).
+/// `rtl_ptr`/`rtl_len`: optional UTF-8 Verilog/Liberty netlist bytes (`len == 0` to omit).
+/// `trace_ptr`/`trace_len`: optional `.npy`/`.trs`/`.csv` oscilloscope trace bytes (`len == 0` to omit).
+///
+/// # Safety
+/// Every non-null pointer with non-zero length must refer to a valid readable buffer of that
+/// exact length allocated inside WASM linear memory (e.g. via `wasm_alloc`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_client_audit_pack_json(
+    meta_ptr: *const u8,
+    meta_len: usize,
+    rtl_ptr: *const u8,
+    rtl_len: usize,
+    trace_ptr: *const u8,
+    trace_len: usize,
+) -> i32 {
+    let meta_str = if meta_ptr.is_null() || meta_len == 0 {
+        ""
+    } else {
+        // SAFETY: Caller allocated `meta_ptr` with `wasm_alloc(meta_len)`.
+        let slice = unsafe { std::slice::from_raw_parts(meta_ptr, meta_len) };
+        std::str::from_utf8(slice).unwrap_or("")
+    };
+
+    let mut inp = thermo_formal::formal::audit_pack::ClientAuditPackInput::default();
+    for line in meta_str.lines() {
+        if let Some((k, v)) = line.split_once('=') {
+            let val = v.trim();
+            if val.is_empty() {
+                continue;
+            }
+            match k.trim() {
+                "client_name" => inp.client_name = val.to_string(),
+                "engagement_id" => inp.engagement_id = val.to_string(),
+                "auditor" => inp.auditor = val.to_string(),
+                "room_id" => inp.room_id = Some(val.to_string()),
+                "sas" => inp.safety_number_sas = Some(val.to_string()),
+                "rtl_filename" => inp.rtl_filename = Some(val.to_string()),
+                "trace_filename" => inp.trace_filename = Some(val.to_string()),
+                "probe_order" => inp.probe_order = val.parse().unwrap_or(1).clamp(1, 2),
+                _ => {}
+            }
+        }
+    }
+
+    let rtl_owned: Option<String> = if !rtl_ptr.is_null() && rtl_len > 0 {
+        // SAFETY: Caller allocated `rtl_ptr` with `wasm_alloc(rtl_len)`.
+        let slice = unsafe { std::slice::from_raw_parts(rtl_ptr, rtl_len) };
+        match std::str::from_utf8(slice) {
+            Ok(s) => Some(s.to_string()),
+            Err(_) => {
+                store_result(
+                    "{\"ok\":false,\"error\":\"Invalid UTF-8 in Verilog RTL input\"}".to_string(),
+                );
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
+
+    let trace_slice: Option<&[u8]> = if !trace_ptr.is_null() && trace_len > 0 {
+        // SAFETY: Caller allocated `trace_ptr` with `wasm_alloc(trace_len)`.
+        Some(unsafe { std::slice::from_raw_parts(trace_ptr, trace_len) })
+    } else {
+        None
+    };
+
+    inp.rtl_source = rtl_owned.as_deref();
+    inp.trace_bytes = trace_slice;
+
+    match thermo_formal::formal::audit_pack::generate_client_audit_pack(&inp) {
+        Ok(out) => {
+            let json = format!(
+                "{{\"ok\":true,\"mode\":\"audit_pack\",\"tool_version\":\"{}\",\"client_name\":\"{}\",\"engagement_id\":\"{}\",\"overall_pass\":{},\"findings_count\":{},\"summary\":\"{}\",\"hmac_sha256_seal\":\"{}\",\"executive_dossier_html\":\"{}\",\"findings_sarif\":\"{}\",\"attestation_json\":\"{}\",\"remediation_md\":\"{}\"}}",
+                escape_json_string(&out.tool_version),
+                escape_json_string(&out.client_name),
+                escape_json_string(&out.engagement_id),
+                out.overall_pass,
+                out.findings.len(),
+                escape_json_string(&out.summary_line),
+                escape_json_string(&out.hmac_sha256_seal),
+                escape_json_string(&out.executive_dossier_html),
+                escape_json_string(&out.findings_sarif),
+                escape_json_string(&out.attestation_json),
+                escape_json_string(&out.remediation_md),
+            );
+            store_result(json);
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2754,5 +2858,31 @@ mod tests {
         assert!(j_bench.contains("\"hardened_verified\":4"));
         assert!(j_bench.contains("opentitan_gf2p4_dom_reg"));
         assert!(j_bench.contains("\"all_expectations_met\":true"));
+
+        // Verify v3.7.0 Client Audit Pack WASM ABI (used directly in thermo_vault E2EE rooms)
+        let meta = "client_name=Acme Hardware\nengagement_id=DIAG-VAULT-1\nroom_id=tv-e2ee9999\nsas=amber · cedar · quartz\nrtl_filename=acme_unreg.v\nprobe_order=1\n";
+        let specs = thermo_formal::formal::silicon_benchmark::open_source_benchmark_specs();
+        let leak_v = &specs[0].verilog_netlist;
+        let mp = wasm_alloc(meta.len());
+        let rp = wasm_alloc(leak_v.len());
+        let rc_ap = unsafe {
+            std::ptr::copy_nonoverlapping(meta.as_ptr(), mp, meta.len());
+            std::ptr::copy_nonoverlapping(leak_v.as_ptr(), rp, leak_v.len());
+            let code =
+                run_client_audit_pack_json(mp, meta.len(), rp, leak_v.len(), std::ptr::null(), 0);
+            wasm_free(mp, meta.len());
+            wasm_free(rp, leak_v.len());
+            code
+        };
+        assert_eq!(rc_ap, 0);
+        let j_ap = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_ap.contains("\"mode\":\"audit_pack\""));
+        assert!(j_ap.contains("\"overall_pass\":false"));
+        assert!(j_ap.contains("Acme Hardware"));
+        assert!(j_ap.contains("THERMO-PROBE-D1"));
+        assert!(j_ap.contains("executive_dossier_html"));
     }
 }

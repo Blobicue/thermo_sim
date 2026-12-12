@@ -5,6 +5,7 @@
 //! `quantum_vqe`) are gated behind the opt-in `experimental` Cargo feature.
 
 pub mod ascon_dom_chi_rtl;
+pub mod audit_pack;
 pub mod chl_isomorphism;
 pub mod clock_gate_rtl;
 pub mod compcert_thermo;

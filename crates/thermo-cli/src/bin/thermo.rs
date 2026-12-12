@@ -113,6 +113,9 @@ fn print_help() {
     println!(
         "  benchmark  Run Public Open-Source Silicon Leakage Benchmark (OpenTitan AES / Ascon / Keccak)"
     );
+    println!(
+        "  audit-pack Generate 1-command client-ready Executive Dossier + SARIF + HMAC Attestation bundle"
+    );
     println!("  help       Print this help message");
     println!();
     println!("EXAMPLES:");
@@ -182,6 +185,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "trace-audit" => thermo_cli::commands::trace_audit::run_trace_audit(&forwarded),
         "probe-verify" => thermo_cli::commands::trace_audit::run_probe_verify(&forwarded),
         "benchmark" => thermo_cli::commands::benchmark::run(&forwarded),
+        "audit-pack" => thermo_cli::commands::audit_pack::run(&forwarded),
         "-V" | "--version" | "version" => {
             println!("thermo {}", env!("CARGO_PKG_VERSION"));
             Ok(())

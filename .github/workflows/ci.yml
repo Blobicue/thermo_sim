@@ -1326,6 +1326,12 @@ jobs:
           check_timing "opentitan_aes_dom_gf2p4(lowRISC-a56bfa7)" /tmp/yosys_ot_dom.log /tmp/yosys_ot_dom_stat.txt 238.1
           cargo run --bin thermo -- probe-verify /tmp/opentitan_aes_dom_unreg_5nm.v --order 1 --expect-fail
           cargo run --bin thermo -- probe-verify /tmp/opentitan_aes_dom_5nm.v --order 1 --expect-pass
+          cargo run --bin thermo -- audit-pack --client "OpenTitan CI Pilot" --engagement CI-V370 --rtl /tmp/opentitan_aes_dom_5nm.v --out /tmp/thermo_audit_pack_ci --fips-gate
+          test -f /tmp/thermo_audit_pack_ci/executive_dossier.html
+          test -f /tmp/thermo_audit_pack_ci/findings.sarif
+          test -f /tmp/thermo_audit_pack_ci/attestation.json
+          test -f /tmp/thermo_audit_pack_ci/remediation.md
+          test -f /tmp/thermo_audit_pack_ci/SHA256SUMS.txt
       - name: Dogfood root reusable GitHub Action (uses ./ on live post-synthesis VCD & Gate-FI log)
         id: dogfood_vcd_action
         uses: ./
