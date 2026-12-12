@@ -9,7 +9,7 @@ This kit operationalizes the customer acquisition funnel backed by **`https://bl
 `FUNNEL_CONFIG` in `web/js/services.js` is wired live:
 1. **`contactEmail`**: `owencruise1@gmail.com` (live on GitHub Pages)
 2. **`bookingUrl`**: `https://cal.com/blobicue` (live on GitHub Pages — wires every booking CTA)
-3. **`vaultUrl`**: `https://github.com/Blobicue/thermo_vault` (1-line swap to your live Fly.io HTTPS URL `https://thermo-vault.fly.dev` once deployed via `thermo_vault/docs/DEPLOY.md`)
+3. **`vaultUrl`**: `https://thermo-vault.fly.dev` (live on Fly.io HTTPS with encrypted 3 GB persistent volume, ML-KEM-768 WASM, and auto-bundled `thermo_wasm.wasm`)
 4. **`formEndpoint`** *(optional)*: Paste a Formspree/Web3Forms URL if you prefer direct webhook capture over `mailto:` + clipboard copy.
 
 ---
