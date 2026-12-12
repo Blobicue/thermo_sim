@@ -49,12 +49,12 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 ## Live Verification Scorecard
 
 <!-- BEGIN THERMO_SCORECARD -->
-_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.5.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.6.0`) — zero external `crates.io` deps, zero frontend bundler deps._
 
 | Metric | Live Verified Value | Source |
 | --- | --- | --- |
-| **Lean 4 Machine-Checked Proofs** | **198 theorems** + **68 `#guard`s** across **30 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
-| **Checked-In Verilog-2001 Artifacts** | **29 RTL** · **29 Co-Sim TBs** · **28 SAT/Golden Miters** | `artifacts/foundry/` |
+| **Lean 4 Machine-Checked Proofs** | **206 theorems** + **70 `#guard`s** across **31 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
+| **Checked-In Verilog-2001 Artifacts** | **31 RTL** · **30 Co-Sim TBs** · **29 SAT/Golden Miters** | `artifacts/foundry/` |
 | **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
 | **Browser WASM Playground** | **20 live tabs** · **16 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
 
@@ -84,6 +84,7 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.5.0`) �
 | `SAT-26` | FIPS 204 ML-DSA NTT | `mldsa_ntt_butterfly.v (5,016 cells)` | 2^71 Solinas + Butterfly Conserv | `Sec 26: mldsaButterfly_conserv` | 2.15 GHz |
 | `SAT-27` | DOM-Keccak-f[1600] Core | `keccak_dom_core.v (10,591 cells)` | 2^608 Full-Round + FIPS 202 Co-Sim | `Sec 27: Theta/RhoPi/Iota Linear` | 1.54 GHz |
 | `SAT-28` | NIST Ascon-128a DOM S-Box | `ascon_dom_chi.v (979 cells)` | 2^15 Exhaustive + 512-Vec Co-Sim | `Sec 28: Ascon S-Box Bij + DOM` | 4.20+ GHz |
+| `SAT-29` | OpenTitan Canright GF(2^4) | `opentitan_aes_dom_gf2p4.v (182 cells)` | 2^20 Exhaustive + 512-Vec Co-Sim | `Sec 29: OpenTitan GF(2^4) DOM` | 4.20+ GHz |
 | `PROBE-VERIFY` | Static Glitch Probing | `probe_verifier.rs (5nm Liberty)` | Exact d=1/d=2 TVD on Yosys Gates | `Sec 27: glitchCone_dom_reg_unif` | TVD 1.0 -> 0.0 |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |

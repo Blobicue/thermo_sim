@@ -1,4 +1,4 @@
-// v3.5.0 Public Open-Source Silicon Leakage Benchmark Tab Renderer (zero-build ES module)
+// v3.6.0 Public Open-Source Silicon Leakage Benchmark Tab Renderer (zero-build ES module)
 
 function escHtml(s) {
   return String(s)
@@ -19,10 +19,14 @@ function downloadText(filename, content, mime = "text/plain;charset=utf-8") {
 }
 
 export function renderBenchmarkResults(r) {
+  const cores = Array.isArray(r.cores) ? r.cores : [];
+  const expVuln = cores.filter((c) => !c.expected_secure).length || 4;
+  const expHard = cores.filter((c) => c.expected_secure).length || 4;
+
   const badge = document.getElementById("benchmarkBadge");
   if (badge) {
     badge.textContent = r.all_expectations_met
-      ? `${r.vulnerable_caught}/3 LEAKS CAUGHT · ${r.hardened_verified}/3 DOM PASS`
+      ? `${r.vulnerable_caught}/${expVuln} LEAKS CAUGHT · ${r.hardened_verified}/${expHard} DOM PASS`
       : "BENCHMARK MISMATCH";
     badge.className = `pill ${r.all_expectations_met ? "ready" : "err"}`;
   }
@@ -30,9 +34,9 @@ export function renderBenchmarkResults(r) {
   const kpi = document.getElementById("benchmarkKpiGrid");
   if (kpi) {
     kpi.innerHTML = [
-      { label: "Open-Source Cores Audited", val: `${r.total_cores}`, sub: "OpenTitan AES · Ascon · Keccak", color: "var(--cyan)" },
-      { label: "Vulnerable Baselines Caught", val: `${r.vulnerable_caught} / 3`, sub: "TVD = 1.00 & |t1| > 4.5", color: "var(--rose)" },
-      { label: "DOM Hardened Verified", val: `${r.hardened_verified} / 3`, sub: "0 leaking wires & |t1| < 4.5", color: "var(--emerald)" },
+      { label: "Open-Source Cores Audited", val: `${r.total_cores}`, sub: "Upstream OpenTitan GF(2^4) · Ascon · Keccak", color: "var(--cyan)" },
+      { label: "Vulnerable Baselines Caught", val: `${r.vulnerable_caught} / ${expVuln}`, sub: "TVD = 1.00 & |t1| > 4.5", color: "var(--rose)" },
+      { label: "DOM Hardened Verified", val: `${r.hardened_verified} / ${expHard}`, sub: "0 leaking wires & |t1| < 4.5", color: "var(--emerald)" },
       { label: "Glitch VCD Traces / Core", val: `${r.traces_per_core}`, sub: "Live Rust WASM (0 mocks)", color: "var(--violet)" }
     ]
       .map(

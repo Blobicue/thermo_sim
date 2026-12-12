@@ -17,6 +17,7 @@ pub mod kyber_ntt_rtl;
 pub mod moe_router_rtl;
 pub mod multi_qubit_topological;
 pub mod noc_router_rtl;
+pub mod opentitan_aes_dom_rtl;
 #[cfg(feature = "experimental")]
 pub mod photonic_crossbar;
 pub mod pqc_hash_rtl;

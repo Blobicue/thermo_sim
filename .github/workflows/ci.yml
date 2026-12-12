@@ -389,13 +389,19 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module mldsa_ntt_butterfly artifacts/foundry/mldsa_ntt_butterfly.v
           iverilog -t null -g2001 -Wall artifacts/foundry/mldsa_ntt_butterfly.v artifacts/foundry/sat/thermo_mldsa_ntt_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_mldsa_ntt_butterfly artifacts/foundry/mldsa_ntt_butterfly.v artifacts/foundry/sat/thermo_mldsa_ntt_sat.v
-          echo "Linting v3.5.0 NIST SP 800-232 Ascon-128a DOM S-Box & SAT-28 miter..."
+          echo "Linting v3.5.0 NIST SP 800-232 Ascon-128a DOM S-Box (SAT-28) & v3.6.0 Upstream OpenTitan Canright GF(2^4) DOM (SAT-29)..."
           iverilog -t null -g2001 -Wall artifacts/foundry/ascon_unmasked_chi.v
           verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/ascon_unmasked_chi.v
           iverilog -t null -g2001 -Wall artifacts/foundry/ascon_dom_chi.v
           verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/ascon_dom_chi.v
           iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_ascon_dom_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_ascon_dom_chi artifacts/foundry/sat/thermo_ascon_dom_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/opentitan_aes_dom_gf2p4_unreg.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/opentitan_aes_dom_gf2p4_unreg.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/opentitan_aes_dom_gf2p4.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/opentitan_aes_dom_gf2p4.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_opentitan_aes_dom_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_opentitan_aes_dom_gf2p4 artifacts/foundry/sat/thermo_opentitan_aes_dom_sat.v
           iverilog -t null -g2001 -Wall examples/external_ci_demo/my_dom_core.v
           verilator --lint-only -Wall -Wno-DECLFILENAME examples/external_ci_demo/my_dom_core.v
           echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
@@ -1293,6 +1299,33 @@ jobs:
           check_timing "ascon_dom_chi(NIST-SP800-232-DOM)" /tmp/yosys_ascon_dom.log /tmp/yosys_ascon_dom_stat.txt 238.1
           cargo run --bin thermo -- probe-verify /tmp/ascon_unmasked_5nm.v --order 1 --expect-fail
           cargo run --bin thermo -- probe-verify /tmp/ascon_dom_5nm.v --order 1 --expect-pass
+
+          echo "=== v3.6.0 Upstream lowRISC OpenTitan Canright GF(2^4) DOM Co-Sim, SAT-29, 5nm Synthesis & Static Glitch Probing ==="
+          iverilog -g2001 -Wall -o /tmp/opentitan_dom_tb.vvp \
+            artifacts/foundry/opentitan_aes_dom_gf2p4_unreg.v \
+            artifacts/foundry/opentitan_aes_dom_gf2p4.v \
+            artifacts/foundry/tb/opentitan_aes_dom_gf2p4_tb.v
+          vvp /tmp/opentitan_dom_tb.vvp | grep -q "PASS: opentitan_aes_dom_gf2p4 512/512"
+          yosys -q -p "read_verilog artifacts/foundry/sat/thermo_opentitan_aes_dom_sat.v; prep -top miter_opentitan_aes_dom_gf2p4; sat -prove eq_ok 1 -verify"
+          yosys -p "
+            read_verilog artifacts/foundry/opentitan_aes_dom_gf2p4_unreg.v;
+            synth -top opentitan_aes_dom_gf2p4_unreg;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/opentitan_aes_dom_unreg_5nm.v
+          " > /tmp/yosys_ot_unreg.log 2>&1 || { tail -n 60 /tmp/yosys_ot_unreg.log; exit 1; }
+          yosys -p "
+            read_verilog artifacts/foundry/opentitan_aes_dom_gf2p4.v;
+            synth -top opentitan_aes_dom_gf2p4;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/opentitan_aes_dom_5nm.v;
+            tee -q -o /tmp/yosys_ot_dom_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_ot_dom.log 2>&1 || { tail -n 60 /tmp/yosys_ot_dom.log; exit 1; }
+          check_timing "opentitan_aes_dom_gf2p4(lowRISC-a56bfa7)" /tmp/yosys_ot_dom.log /tmp/yosys_ot_dom_stat.txt 238.1
+          cargo run --bin thermo -- probe-verify /tmp/opentitan_aes_dom_unreg_5nm.v --order 1 --expect-fail
+          cargo run --bin thermo -- probe-verify /tmp/opentitan_aes_dom_5nm.v --order 1 --expect-pass
       - name: Dogfood root reusable GitHub Action (uses ./ on live post-synthesis VCD & Gate-FI log)
         id: dogfood_vcd_action
         uses: ./
@@ -1559,7 +1592,8 @@ jobs:
                 errors.push("SAMPLE_DOSSIER_SARIF_CHECK_FAILED");
               }
               const benchResp = await svcPage.request.get("http://127.0.0.1:8765/silicon_benchmark.html");
-              if (benchResp.status() !== 200 || !(await benchResp.text()).includes("Open-Source Silicon Leakage Benchmark")) {
+              const benchHtml = await benchResp.text();
+              if (benchResp.status() !== 200 || !benchHtml.includes("Open-Source Silicon Leakage Benchmark") || !benchHtml.includes("a56bfa7")) {
                 errors.push("SILICON_BENCHMARK_HTML_CHECK_FAILED");
               }
               const vaultHref = await svcPage.locator("[data-vault-cta]").first().getAttribute("href");
