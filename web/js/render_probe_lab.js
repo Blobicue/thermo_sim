@@ -115,7 +115,7 @@ export function renderProbeFixResult(fix) {
   const trNote = f.transition_dffs_repaired > 0
     ? ` &middot; ${f.transition_dffs_repaired} transition DFF(s) repaired (mode=${escHtml(f.transition_mode)})`
     : "";
-  const diffLines = (f.unified_diff || "").split("\n").slice(0, 32);
+  const diffLines = (f.unified_diff || "").split("\n").slice(0, 80);
   const diffHtml = diffLines.length > 1
     ? `<div style="margin-top:0.35rem;border-top:1px solid rgba(52,211,153,0.22);padding-top:0.3rem;">` +
       diffLines
