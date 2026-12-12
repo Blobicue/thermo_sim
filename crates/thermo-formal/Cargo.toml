@@ -8,7 +8,7 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
-description = "Zero-dependency Multi-PDK glitch-extended probing verifier (5nm/Sky130/IHP/ASAP7/$_*), Lean 4 bridge, and Verilog/SAT foundry"
+description = "Zero-dependency Multi-PDK glitch + 2-cycle transition probing verifier, hierarchical flattener, verified auto-barrier fixer (probe-fix), Lean 4 bridge, and Verilog/SAT foundry"
 keywords = ["hardware-security", "verilog", "probing", "formal-verification", "masking"]
 categories = ["cryptography", "hardware-support", "development-tools::testing"]
 
@@ -17,5 +17,5 @@ default = []
 experimental = []
 
 [dependencies]
-thermo-physics = { version = "3.9.0", path = "../thermo-physics" }
-thermo-sim = { version = "3.9.0", path = "../thermo-sim" }
+thermo-physics = { version = "4.0.0", path = "../thermo-physics" }
+thermo-sim = { version = "4.0.0", path = "../thermo-sim" }

@@ -2909,7 +2909,103 @@ theorem dataProcessing_secret_indep {Ω Γ : Type} [BEq Γ] (g : Ω → Γ)
   rw [hfun]
 
 
-/-! ## 31. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 31. 2-Cycle Register-Transition Probing, Hierarchical Flattening & Auto-Barrier Soundness (v4.0.0) -/
+
+/-- Exact marginal count of observing consecutive register pair `(o0, o1)` over uniform share
+    `r0 ∈ Bool` and fresh mask `z1 ∈ Bool` when a shared bus flip-flop overwrites `a0` with `a1`
+    (with `a0 = r0`, `a1 = xor s r0`) -/
+def transOverwriteCount (s : Bool) (o0 o1 : Bool) : Nat :=
+  (if (false == o0 && xor s false == o1) then 1 else 0) +
+  (if (true  == o0 && xor s true  == o1) then 1 else 0)
+
+/-- Theorem (v4.0.0 — Register-Transition Share Overwrite Leaks Secret):
+    when a shared register holds `a0` at cycle `t0` and `a1 = s ^ a0` at cycle `t1`,
+    the 2-cycle transition observation `(o0, o1) = (false, false)` occurs with count 1 for
+    `s = false` and count 0 for `s = true` (maximal TVD = 1.0 despite passing glitch-only probing!) -/
+theorem transitionProbe_share_overwrite_leaks :
+    transOverwriteCount false false false ≠ transOverwriteCount true false false := by
+  decide
+
+/-- Exact marginal count over uniform `(r0, z0, z1) ∈ Bool^3` when the shared bus flip-flop
+    is freshly remasked on every cycle: `(a0 ^ z0, a1 ^ z1)` -/
+def transFreshRemaskCount (s : Bool) (o0 o1 : Bool) : Nat :=
+  let all := [(false, false, false), (false, false, true), (false, true, false), (false, true, true),
+              (true,  false, false), (true,  false, true), (true,  true, false), (true,  true, true)]
+  all.foldl (fun acc (r0, z0, z1) =>
+    let q0 := xor r0 z0
+    let q1 := xor (xor s r0) z1
+    acc + if q0 == o0 && q1 == o1 then 1 else 0) 0
+
+/-- Theorem (v4.0.0 — Fresh-Mask Register-Transition Non-Interference):
+    remasking a shared register with fresh per-cycle masks `(z0, z1)` yields exact
+    uniformity (count = 2 for every `(o0, o1)` and every secret `s ∈ Bool`, TVD = 0) -/
+theorem transitionProbe_fresh_remask_uniform (s o0 o1 : Bool) :
+    transFreshRemaskCount s o0 o1 = 2 := by
+  cases s <;> cases o0 <;> cases o1 <;> decide
+
+/-- Exact marginal count over uniform share `r0 ∈ Bool` for a domain-isolated register
+    holding `(a0, a0)` across `t0 -> t1` (never mixing share 0 and share 1 in the same DFF) -/
+def transDomainIsoCount (s : Bool) (o0 o1 : Bool) : Nat :=
+  let _ := s
+  (if (false == o0 && false == o1) then 1 else 0) +
+  (if (true  == o0 && true  == o1) then 1 else 0)
+
+/-- Theorem (v4.0.0 — Domain-Isolated Register Transition Independence):
+    a domain-isolated flip-flop holding only share-0 across consecutive cycles has
+    identical 2-cycle distribution for `s = false` and `s = true` -/
+theorem transitionProbe_domain_isolated_uniform (o0 o1 : Bool) :
+    transDomainIsoCount false o0 o1 = transDomainIsoCount true o0 o1 := by
+  cases o0 <;> cases o1 <;> decide
+
+/-- Barrier-inserted 1-cycle pipelined DOM-indep AND (`thermo probe-fix` cut on `d00, d11, t01, t10`):
+    registers all four partial products behind synchronized DFF barriers before XOR recombination -/
+def barrierDomAnd (a0 a1 b0 b1 z0 : Bool) : Bool × Bool :=
+  let r_d00 := a0 && b0
+  let r_d11 := a1 && b1
+  let r_t01 := xor (a0 && b1) z0
+  let r_t10 := xor (a1 && b0) z0
+  (xor r_d00 r_t01, xor r_d11 r_t10)
+
+/-- Theorem (v4.0.0 — Auto-Barrier Cut Functional Equivalence):
+    inserting synchronized DFF barriers on the cross-domain cut `(d00, d11, t01, t10)` preserves
+    exact masked Boolean AND semantics `(q0 ^ q1) = (a0 ^ a1) & (b0 ^ b1)` for all 32 inputs -/
+theorem barrierCut_preserves_dom_semantics (a0 a1 b0 b1 z0 : Bool) :
+    let (q0, q1) := barrierDomAnd a0 a1 b0 b1 z0
+    xor q0 q1 = ((xor a0 a1) && (xor b0 b1)) := by
+  cases a0 <;> cases a1 <;> cases b0 <;> cases b1 <;> cases z0 <;> decide
+
+/-- Simple Boolean gate expression AST for hierarchical submodule alpha-renaming soundness -/
+inductive HierExpr (W : Type) where
+  | wire : W → HierExpr W
+  | not  : HierExpr W → HierExpr W
+  | and  : HierExpr W → HierExpr W → HierExpr W
+  | xor  : HierExpr W → HierExpr W → HierExpr W
+
+def evalHierExpr {W : Type} (env : W → Bool) : HierExpr W → Bool
+  | .wire w    => env w
+  | .not e     => !(evalHierExpr env e)
+  | .and e1 e2 => evalHierExpr env e1 && evalHierExpr env e2
+  | .xor e1 e2 => xor (evalHierExpr env e1) (evalHierExpr env e2)
+
+def renameHierExpr {W₁ W₂ : Type} (f : W₁ → W₂) : HierExpr W₁ → HierExpr W₂
+  | .wire w    => .wire (f w)
+  | .not e     => .not (renameHierExpr f e)
+  | .and e1 e2 => .and (renameHierExpr f e1) (renameHierExpr f e2)
+  | .xor e1 e2 => .xor (renameHierExpr f e1) (renameHierExpr f e2)
+
+/-- Theorem (v4.0.0 — Hierarchical Submodule Alpha-Renaming Equivalence):
+    flattening a Verilog submodule instance by prefix-renaming every local wire `w ↦ f(w)`
+    preserves exact Boolean gate evaluation for EVERY expression AST -/
+theorem hierInstance_rename_equiv {W₁ W₂ : Type} (f : W₁ → W₂) (env₂ : W₂ → Bool) (e : HierExpr W₁) :
+    evalHierExpr env₂ (renameHierExpr f e) = evalHierExpr (fun w => env₂ (f w)) e := by
+  induction e with
+  | wire w => rfl
+  | not e ih => simp [evalHierExpr, renameHierExpr, ih]
+  | and e1 e2 ih1 ih2 => simp [evalHierExpr, renameHierExpr, ih1, ih2]
+  | xor e1 e2 ih1 ih2 => simp [evalHierExpr, renameHierExpr, ih1, ih2]
+
+
+/-! ## 32. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -2986,5 +3082,9 @@ theorem dataProcessing_secret_indep {Ω Γ : Type} [BEq Γ] (g : Ω → Γ)
 #guard opentitanSbox8 ⟨0xFF, by decide⟩ == 0x16
 #guard (let (c0, c1) := caliptraKmacDomChiBit true false true false true false true false true; xor c0 c1 == false)
 #guard otpBitCount (fun (e : Bool) (z : Bool) => xor e z) true false == 1
+#guard transOverwriteCount false false false == 1
+#guard transOverwriteCount true false false == 0
+#guard transFreshRemaskCount true true false == 2
+#guard (let (q0, q1) := barrierDomAnd true false false true true; xor q0 q1 == true)
 
 end FormalLean

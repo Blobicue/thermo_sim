@@ -587,7 +587,7 @@ pub fn run_open_source_silicon_benchmark(traces_per_core: usize) -> SiliconBench
         vulnerable_caught == expected_vuln && hardened_verified == expected_hard;
 
     SiliconBenchmarkReport {
-        version: "3.9.0".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
         traces_per_core: traces,
         total_cores: results.len(),
         vulnerable_caught,

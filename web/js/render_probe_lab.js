@@ -69,17 +69,25 @@ export function renderProbePanelOnly(probe, probeSarif, customNote = "") {
   const fBox = document.getElementById("probeLabFindingsBox");
   if (fBox && probe) {
     const col = probe.probing_secure ? "var(--emerald)" : "var(--rose)";
+    const transTxt = probe.transitions_checked > 0
+      ? ` &middot; ${probe.transitions_checked} 2-cyc transitions (${probe.transition_secure ? "SAFE" : "LEAK"})`
+      : "";
+    const statusTag = probe.probing_secure
+      ? "[PROVEN SECURE]"
+      : probe.transition_secure === false
+        ? "[TRANSITION LEAK DETECTED]"
+        : "[GLITCH LEAK DETECTED]";
     const hdr = `<div style="margin-bottom:0.35rem;color:${col};font-weight:700;">` +
-      `${probe.probing_secure ? "[PROVEN SECURE]" : "[GLITCH LEAK DETECTED]"} ` +
+      `${statusTag} ` +
       `module ${escHtml(probe.module_name)} (${escHtml(probe.parser_mode)}, d=${probe.order_checked}) ` +
       `&middot; ${probe.total_gates} gates, ${probe.total_registers} DFF barriers, ` +
-      `${probe.cones_checked} cones, max TVD=${probe.max_tvd.toFixed(4)} ${escHtml(customNote)}</div>`;
+      `${probe.cones_checked} cones${transTxt}, max TVD=${probe.max_tvd.toFixed(4)} ${escHtml(customNote)}</div>`;
     const body = probe.findings?.length
       ? probe.findings
           .map((f) => `<div style="color:#fecdd3;padding:0.2rem 0;border-top:1px solid rgba(244,63,94,0.2);">` +
             `&bull; [d=${f.order}] ${escHtml(f.reason)}</div>`)
           .join("")
-      : `<div style="color:#a7f3d0;">0 leaking cones found. Every glitch-extended combinational cone has exact Total Variation Distance = 0.0000 across all secrets!</div>`;
+      : `<div style="color:#a7f3d0;">0 leaking cones/transitions found. Exact Total Variation Distance = 0.0000 across all secrets!</div>`;
     fBox.innerHTML = hdr + body;
   }
 
@@ -91,6 +99,27 @@ export function renderProbePanelOnly(probe, probeSarif, customNote = "") {
       sarifBox.textContent = probeSarif;
     }
   }
+}
+
+export function renderProbeFixResult(fix) {
+  const panel = document.getElementById("probeLabAutoFixPanel");
+  const box = document.getElementById("probeLabAutoFixBox");
+  if (!panel || !box) return;
+  panel.style.display = "flex";
+  if (!fix || !fix.ok) {
+    box.innerHTML = `<div style="color:var(--rose);font-weight:700;">[AUTO-FIX REFUSED] ${escHtml(fix?.error || "Unknown error")}</div>`;
+    return;
+  }
+  const f = fix.fix;
+  const col = f.certified_secure ? "var(--emerald)" : "var(--rose)";
+  const preview = (f.fixed_verilog || "").split("\n").slice(0, 26).join("\n");
+  box.innerHTML =
+    `<div style="color:${col};font-weight:700;margin-bottom:0.35rem;">` +
+    `[${f.certified_secure ? "CERTIFIED TVD = 0.0000" : "INCOMPLETE"}] ` +
+    `${escHtml(f.module_name)} (${escHtml(f.parser_mode)}) &mdash; ` +
+    `TVD ${f.before_max_tvd.toFixed(4)} &rarr; ${f.after_max_tvd.toFixed(4)} ` +
+    `(${f.inserted_barriers} barrier DFFs + ${f.balanced_delay_dffs} balance DFFs, ${f.reassociated_mask_xors} reassociated XORs)</div>` +
+    `<pre style="margin:0;color:#a7f3d0;font-size:0.69rem;white-space:pre;">${escHtml(preview)}</pre>`;
 }
 
 export function renderTraceSectionOnly(tr) {
@@ -188,5 +217,17 @@ export function downloadProbeTraceHtml(r) {
 export function downloadProbeNetlistSarif(r) {
   if (r?.probe_sarif) {
     downloadText("thermo_probing_audit.sarif", r.probe_sarif, "application/sarif+json;charset=utf-8");
+  }
+}
+
+export function downloadFixedVerilog(fix) {
+  if (fix?.fixed_verilog) {
+    downloadText(`${fix.module_name || "repaired_netlist"}.v`, fix.fixed_verilog, "text/plain;charset=utf-8");
+  }
+}
+
+export function downloadFixMiter(fix) {
+  if (fix?.sat_miter_verilog) {
+    downloadText(`miter_${fix.module_name || "probe_fix"}_sat.v`, fix.sat_miter_verilog, "text/plain;charset=utf-8");
   }
 }

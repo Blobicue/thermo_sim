@@ -26,6 +26,7 @@ pub mod photonic_crossbar;
 pub mod pqc_hash_rtl;
 #[cfg(feature = "experimental")]
 pub mod pqc_ledger;
+pub mod probe_fixer;
 pub mod probe_verifier;
 pub mod proof_by_simulation;
 #[cfg(feature = "experimental")]
@@ -52,6 +53,7 @@ pub mod tmr_fault_rtl;
 pub mod topoladder_lang;
 pub mod topological_benchmark;
 pub mod topological_quantum;
+pub mod transition_dom_rtl;
 pub mod w4a8_mac_rtl;
 pub mod wddl_rtl;
 pub mod yosys_sat;

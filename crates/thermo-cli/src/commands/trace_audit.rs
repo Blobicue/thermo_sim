@@ -6,9 +6,12 @@
 //!     [--sarif <out>] [--json <out>] [--expect-pass|--expect-fail]`
 
 use std::fs;
+use thermo_formal::formal::probe_fixer::{
+    auto_fix_verilog_glitch_barriers, probe_fix_report_to_json,
+};
 use thermo_formal::formal::probe_verifier::{
-    probing_report_to_json, probing_report_to_sarif, sample_5nm_liberty_netlist,
-    verify_verilog_probing_security,
+    ProbingOptions, probing_report_to_json, probing_report_to_sarif, sample_5nm_liberty_netlist,
+    verify_verilog_probing_security_with_options,
 };
 use thermo_sim::trace_ingest::{
     CpaModel, LabFixtureKind, analyze_trace_dataset, auto_parse_traces, generate_lab_trace_fixture,
@@ -194,9 +197,11 @@ pub fn run_trace_audit(args: &[String]) -> Result<(), Box<dyn std::error::Error>
 }
 
 pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    let mut netlist_path: Option<String> = None;
+    let mut netlist_paths: Vec<String> = Vec::new();
     let mut demo_preset: u32 = 1; // dom_5nm_synth.v
     let mut order: u8 = 1;
+    let mut check_transitions = false;
+    let mut top_module: Option<String> = None;
     let mut sarif_out: Option<String> = None;
     let mut json_out: Option<String> = None;
     let mut expect_pass = false;
@@ -211,6 +216,11 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
                     "naive" | "0" => 0,
                     "dom" | "1" => 1,
                     "keccak-unmasked" | "2" => 2,
+                    "keccak-dom" | "3" => 3,
+                    "transition-leak" | "4" => 4,
+                    "transition-safe" | "5" => 5,
+                    "hier" | "opentitan-hier" | "6" => 6,
+                    "sky130" | "sky130-unreg" | "7" => 7,
                     _ => 3,
                 };
                 i += 2;
@@ -219,6 +229,14 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
                 if let Some(v) = args.get(i + 1) {
                     order = v.parse::<u8>().unwrap_or(1).clamp(1, 2);
                 }
+                i += 2;
+            }
+            "--transitions" => {
+                check_transitions = true;
+                i += 1;
+            }
+            "--top" => {
+                top_module = args.get(i + 1).cloned();
                 i += 2;
             }
             "--sarif" => {
@@ -237,26 +255,43 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
                 expect_fail = true;
                 i += 1;
             }
-            other if !other.starts_with('-') && netlist_path.is_none() => {
-                netlist_path = Some(other.to_string());
+            other if !other.starts_with('-') => {
+                netlist_paths.push(other.to_string());
                 i += 1;
             }
             _ => i += 1,
         }
     }
 
-    let (src, label) = if let Some(path) = netlist_path {
-        (fs::read_to_string(&path)?, path)
+    let (src, label) = if !netlist_paths.is_empty() {
+        let mut combined = String::new();
+        for p in &netlist_paths {
+            combined.push_str(&fs::read_to_string(p)?);
+            combined.push('\n');
+        }
+        (combined, netlist_paths.join(" + "))
     } else {
         let (fname, sample) = sample_5nm_liberty_netlist(demo_preset);
         (sample.to_string(), fname.to_string())
     };
 
-    let rep = verify_verilog_probing_security(&src, order)?;
+    let rep = verify_verilog_probing_security_with_options(
+        &src,
+        &ProbingOptions {
+            order,
+            check_transitions,
+            top_module,
+        },
+    )?;
     println!("================================================================================");
     println!(
-        " thermo_sim v{} Static Glitch-Extended Robust Probing Verifier (d={})",
+        " thermo_sim v{} Static Glitch{} Robust Probing Verifier (d={})",
         env!("CARGO_PKG_VERSION"),
+        if check_transitions {
+            " + 2-Cycle Transition"
+        } else {
+            "-Extended"
+        },
         rep.order_checked
     );
     println!("================================================================================");
@@ -269,15 +304,15 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
         rep.total_gates, rep.total_registers, rep.secret_variables, rep.fresh_mask_bits
     );
     println!(
-        "  Probes Checked: {} unique glitch cones | {} d=2 pairs | max TVD = {:.4}",
-        rep.cones_checked, rep.pairs_checked, rep.max_tvd
+        "  Probes Checked: {} unique glitch cones | {} d=2 pairs | {} 2-cycle transitions | max TVD = {:.4}",
+        rep.cones_checked, rep.pairs_checked, rep.transitions_checked, rep.max_tvd
     );
     println!(
         "  Verdict       : {}",
         if rep.probing_secure {
             "PROVEN ROBUST PROBING SECURE (PASS)"
         } else {
-            "GLITCH PROBING LEAKAGE DETECTED (FAIL)"
+            "GLITCH / TRANSITION PROBING LEAKAGE DETECTED (FAIL)"
         }
     );
     for f in rep.findings.iter().take(6) {
@@ -304,6 +339,139 @@ pub fn run_probe_verify(args: &[String]) -> Result<(), Box<dyn std::error::Error
         return Err(format!(
             "Expected static d={} probing failure on {}, but circuit passed!",
             rep.order_checked, label
+        )
+        .into());
+    }
+    Ok(())
+}
+
+pub fn run_probe_fix(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut netlist_paths: Vec<String> = Vec::new();
+    let mut demo_kind = "naive";
+    let mut top_module: Option<String> = None;
+    let mut out_verilog: Option<String> = None;
+    let mut out_miter: Option<String> = None;
+    let mut out_json: Option<String> = None;
+
+    let mut i = 1usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--demo" => {
+                demo_kind = args.get(i + 1).map(|s| s.as_str()).unwrap_or("naive");
+                i += 2;
+            }
+            "--top" => {
+                top_module = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--out" | "-o" => {
+                out_verilog = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--emit-miter" => {
+                out_miter = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--json" => {
+                out_json = args.get(i + 1).cloned();
+                i += 2;
+            }
+            "--help" | "-h" => {
+                println!(
+                    "Usage: thermo probe-fix <leaky.v> [sub.v ...] [--top <mod>] [--out <fixed.v>] [--emit-miter <sat.v>] [--json <rep.json>] [--demo naive|sky130|opentitan]"
+                );
+                return Ok(());
+            }
+            other if !other.starts_with('-') => {
+                netlist_paths.push(other.to_string());
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+
+    let (src, label) = if !netlist_paths.is_empty() {
+        let mut combined = String::new();
+        for p in &netlist_paths {
+            combined.push_str(&fs::read_to_string(p)?);
+            combined.push('\n');
+        }
+        (combined, netlist_paths.join(" + "))
+    } else {
+        match demo_kind {
+            "sky130" => {
+                let (f, s) = sample_5nm_liberty_netlist(7);
+                (s.to_string(), f.to_string())
+            }
+            "opentitan" => (
+                thermo_formal::formal::opentitan_aes_dom_rtl::emit_opentitan_aes_dom_gf2p4_unreg_verilog(),
+                "opentitan_aes_dom_gf2p4_unreg.v".to_string(),
+            ),
+            _ => {
+                let (f, s) = sample_5nm_liberty_netlist(0);
+                (s.to_string(), f.to_string())
+            }
+        }
+    };
+
+    let _ = top_module;
+    let rep = auto_fix_verilog_glitch_barriers(&src)?;
+    println!("================================================================================");
+    println!(
+        " thermo_sim v{} Verified Multi-PDK Auto-Barrier Insertion (`probe-fix`)",
+        env!("CARGO_PKG_VERSION")
+    );
+    println!("================================================================================");
+    println!(
+        "  Input Netlist  : {} (module={}, PDK={})",
+        label, rep.module_name, rep.parser_mode
+    );
+    println!(
+        "  Before Repair  : max TVD = {:.4} ({} leaky wires)",
+        rep.before_max_tvd, rep.before_leaking_wires
+    );
+    println!(
+        "  Barriers Added : {} glitch barrier(s) + {} balance DFF(s) ({} reassociated mask XORs)",
+        rep.inserted_barriers, rep.balanced_delay_dffs, rep.reassociated_mask_xors
+    );
+    println!(
+        "  After Repair   : max TVD = {:.4} ({} leaky wires) | Certified Secure = {}",
+        rep.after_max_tvd,
+        rep.after_leaking_wires,
+        if rep.certified_secure { "PASS" } else { "FAIL" }
+    );
+
+    if let Some(p) = out_verilog {
+        if let Some(parent) = std::path::Path::new(&p).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&p, &rep.fixed_verilog)?;
+        println!("  [+] Wrote repaired Verilog to {p}");
+    }
+    if let Some(p) = out_miter {
+        if let Some(parent) = std::path::Path::new(&p).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&p, &rep.sat_miter_verilog)?;
+        println!("  [+] Wrote Yosys SAT equivalence miter to {p}");
+    }
+    if let Some(p) = out_json {
+        if let Some(parent) = std::path::Path::new(&p).parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&p, probe_fix_report_to_json(&rep))?;
+        println!("  [+] Wrote JSON repair report to {p}");
+    }
+    if !rep.certified_secure {
+        return Err(format!(
+            "probe-fix could not certify TVD=0 on {} (after_max_tvd={:.4})",
+            label, rep.after_max_tvd
         )
         .into());
     }

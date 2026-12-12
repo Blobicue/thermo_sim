@@ -2188,6 +2188,92 @@ pub unsafe extern "C" fn run_custom_probe_verify_json(
     }
 }
 
+/// Run static glitch-extended (+ optional 2-cycle register-transition) robust probing verification
+/// on a user-pasted hierarchical or multi-PDK Verilog netlist in WASM (`v4.0.0`).
+///
+/// # Safety
+/// `src_ptr` must point to `src_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_custom_probe_verify_v2_json(
+    src_ptr: *const u8,
+    src_len: usize,
+    order: u8,
+    check_transitions: u8,
+) -> i32 {
+    let raw = if src_ptr.is_null() || src_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller allocated `src_ptr` via `wasm_alloc(src_len)`.
+        unsafe { std::slice::from_raw_parts(src_ptr, src_len) }
+    };
+    let Ok(src) = std::str::from_utf8(raw) else {
+        store_result("{\"ok\":false,\"error\":\"Verilog input is not valid UTF-8\"}".to_string());
+        return 1;
+    };
+    let opts = thermo_formal::formal::probe_verifier::ProbingOptions {
+        order: order.clamp(1, 2),
+        check_transitions: check_transitions != 0,
+        top_module: None,
+    };
+    match thermo_formal::formal::probe_verifier::verify_verilog_probing_security_with_options(
+        src, &opts,
+    ) {
+        Ok(rep) => {
+            let sarif = probing_report_to_sarif(&rep, "custom_netlist.v");
+            let json = format!(
+                "{{\"ok\":true,\"probe\":{},\"probe_sarif\":\"{}\"}}",
+                probing_report_to_json(&rep),
+                escape_json_string(&sarif)
+            );
+            store_result(json);
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
+}
+
+/// Run verified multi-PDK automatic glitch-barrier insertion (`thermo probe-fix`) strictly inside
+/// WASM linear memory, returning repaired Verilog + Yosys SAT equivalence miter + TVD=0 certificate.
+///
+/// # Safety
+/// `src_ptr` must point to `src_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_probe_fix_json(src_ptr: *const u8, src_len: usize) -> i32 {
+    let raw = if src_ptr.is_null() || src_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller allocated `src_ptr` via `wasm_alloc(src_len)`.
+        unsafe { std::slice::from_raw_parts(src_ptr, src_len) }
+    };
+    let Ok(src) = std::str::from_utf8(raw) else {
+        store_result("{\"ok\":false,\"error\":\"Verilog input is not valid UTF-8\"}".to_string());
+        return 1;
+    };
+    match thermo_formal::formal::probe_fixer::auto_fix_verilog_glitch_barriers(src) {
+        Ok(rep) => {
+            let json = format!(
+                "{{\"ok\":true,\"fix\":{}}}",
+                thermo_formal::formal::probe_fixer::probe_fix_report_to_json(&rep)
+            );
+            store_result(json);
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
+}
+
 /// Run the live Public Open-Source Silicon Leakage Benchmark (`v3.6.0+`) across 8 masked/unmasked
 /// open-source cores (Upstream OpenTitan GF(2^4), Ascon-128a, Keccak-f[1600])
 /// combining static `d=1` glitch-extended probing + 5nm glitch VCD TVLA.
@@ -2887,5 +2973,43 @@ mod tests {
         assert!(j_ap.contains("Acme Hardware"));
         assert!(j_ap.contains("THERMO-PROBE-D1"));
         assert!(j_ap.contains("executive_dossier_html"));
+
+        // Verify v4.0.0 2-Cycle Transition Probing + Multi-PDK Auto-Barrier Fix WASM ABIs
+        let (_, leak_tr) = sample_5nm_liberty_netlist(4);
+        let tp = wasm_alloc(leak_tr.len());
+        let (st_g, st_t) = unsafe {
+            std::ptr::copy_nonoverlapping(leak_tr.as_ptr(), tp, leak_tr.len());
+            let cg = run_custom_probe_verify_v2_json(tp, leak_tr.len(), 1, 0);
+            let ct = run_custom_probe_verify_v2_json(tp, leak_tr.len(), 1, 1);
+            wasm_free(tp, leak_tr.len());
+            (cg, ct)
+        };
+        assert_eq!(st_g, 0);
+        assert_eq!(st_t, 0);
+        let j_tr = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_tr.contains("\"probing_secure\":false"));
+        assert!(j_tr.contains("\"transition_secure\":false"));
+        assert!(j_tr.contains("THERMO-PROBE-TRANSITION"));
+
+        let (_, sky_v) = sample_5nm_liberty_netlist(7);
+        let sp = wasm_alloc(sky_v.len());
+        let st_fix = unsafe {
+            std::ptr::copy_nonoverlapping(sky_v.as_ptr(), sp, sky_v.len());
+            let cf = run_probe_fix_json(sp, sky_v.len());
+            wasm_free(sp, sky_v.len());
+            cf
+        };
+        assert_eq!(st_fix, 0);
+        let j_fix = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_fix.contains("\"ok\":true"));
+        assert!(j_fix.contains("\"certified_secure\":true"));
+        assert!(j_fix.contains("\"after_max_tvd\":0.0000"));
+        assert!(j_fix.contains("sky130_fd_sc_hd__dfrtp_1"));
     }
 }

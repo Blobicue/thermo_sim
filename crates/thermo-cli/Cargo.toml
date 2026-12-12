@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
 default-run = "thermo"
-description = "Zero-dependency CLI for thermo_sim Multi-PDK glitch probing, VCD/oscilloscope TVLA, client audit packs, and silicon simulation"
+description = "Zero-dependency CLI for thermo_sim Multi-PDK glitch + transition probing, verified auto-barrier insertion (probe-fix), VCD/oscilloscope TVLA, and client audit packs"
 keywords = ["hardware-security", "verilog", "tvla", "eda", "cli"]
 categories = ["command-line-utilities", "cryptography", "hardware-support"]
 
@@ -18,6 +18,6 @@ default = []
 experimental = ["thermo-formal/experimental"]
 
 [dependencies]
-thermo-physics = { version = "3.9.0", path = "../thermo-physics" }
-thermo-sim = { version = "3.9.0", path = "../thermo-sim" }
-thermo-formal = { version = "3.9.0", path = "../thermo-formal" }
+thermo-physics = { version = "4.0.0", path = "../thermo-physics" }
+thermo-sim = { version = "4.0.0", path = "../thermo-sim" }
+thermo-formal = { version = "4.0.0", path = "../thermo-formal" }

@@ -153,6 +153,14 @@ export const runWasmProbeTraceLab = (fixtureCode, numTraces, probePreset, probeO
 export const runWasmCustomProbeVerify = (verilogSrc, order) =>
   withUtf8Buf(verilogSrc, (p, n) => state.wasm.run_custom_probe_verify_json(p, n, order));
 
+export const runWasmCustomProbeVerifyV2 = (verilogSrc, order, checkTransitions) =>
+  withUtf8Buf(verilogSrc, (p, n) =>
+    state.wasm.run_custom_probe_verify_v2_json(p, n, order, checkTransitions ? 1 : 0)
+  );
+
+export const runWasmProbeFix = (verilogSrc) =>
+  withUtf8Buf(verilogSrc, (p, n) => state.wasm.run_probe_fix_json(p, n));
+
 export const runWasmSiliconBenchmark = (tracesPerCore) =>
   callWasmJson(() => state.wasm.run_silicon_benchmark_json(tracesPerCore));
 
