@@ -2,14 +2,22 @@
 name = "thermo-cli"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
-description = "CLI binaries for thermo_sim simulation, host benchmarks, project library, theorem DAG, foundry, and quantum auditing"
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+default-run = "thermo"
+description = "Zero-dependency CLI for thermo_sim Multi-PDK glitch probing, VCD/oscilloscope TVLA, client audit packs, and silicon simulation"
+keywords = ["hardware-security", "verilog", "tvla", "eda", "cli"]
+categories = ["command-line-utilities", "cryptography", "hardware-support"]
 
 [features]
 default = []
 experimental = ["thermo-formal/experimental"]
 
 [dependencies]
-thermo-physics = { path = "../thermo-physics" }
-thermo-sim = { path = "../thermo-sim" }
-thermo-formal = { path = "../thermo-formal" }
+thermo-physics = { version = "3.9.0", path = "../thermo-physics" }
+thermo-sim = { version = "3.9.0", path = "../thermo-sim" }
+thermo-formal = { version = "3.9.0", path = "../thermo-formal" }

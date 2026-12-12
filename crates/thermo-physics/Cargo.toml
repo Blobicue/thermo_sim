@@ -2,7 +2,14 @@
 name = "thermo-physics"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
 description = "Zero-dependency physical units, semiconductor physics, PDN/cooling, and hardware component models for thermo_sim"
+keywords = ["semiconductor", "physics", "hardware", "simulation", "eda"]
+categories = ["science", "simulation", "hardware-support"]
 
 [dependencies]
