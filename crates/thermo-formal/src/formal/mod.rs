@@ -6,6 +6,7 @@
 
 pub mod ascon_dom_chi_rtl;
 pub mod audit_pack;
+pub mod caliptra_kmac_dom_rtl;
 pub mod chl_isomorphism;
 pub mod clock_gate_rtl;
 pub mod compcert_thermo;
@@ -19,6 +20,7 @@ pub mod moe_router_rtl;
 pub mod multi_qubit_topological;
 pub mod noc_router_rtl;
 pub mod opentitan_aes_dom_rtl;
+pub mod opentitan_aes_sbox_dom_8bit_rtl;
 #[cfg(feature = "experimental")]
 pub mod photonic_crossbar;
 pub mod pqc_hash_rtl;

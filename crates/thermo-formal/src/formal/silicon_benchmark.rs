@@ -1,13 +1,17 @@
-//! Public Open-Source Silicon Leakage Benchmark Suite (`v3.6.0`).
+//! Public Open-Source Silicon Leakage Benchmark Suite (`v3.9.0`).
 //!
 //! Runs 100% live, zero-mock static glitch-extended robust probing verification (`probe_verifier`)
-//! AND live Welch t-test glitch VCD TVLA (`vcd_tvla`) across 8 representative open-source
-//! hardware-security benchmark cores (4 vulnerable-vs-DOM-hardened pairs):
-//!   1. Upstream lowRISC OpenTitan `aes_dom_indep_mul_gf2p4` (`a56bfa7`, Apache-2.0) —
-//!      4-bit Canright Normal-Basis `GF(2^4)` Unregistered Flattened Synthesis vs. `Pipeline=1` DOM
-//!   2. OpenTitan-Style 1-Bit Canright Masked Multiplier Stage (Unregistered Naive) vs. DOM Registered
-//!   3. NIST SP 800-232 Ascon-128a 5-Bit S-Box (Unmasked) vs. 2-Share DOM Registered
-//!   4. NIST FIPS 202 Keccak-f[1600] Chi Layer (Unmasked) vs. 2-Share DOM Registered
+//! AND live Welch t-test glitch VCD TVLA (`vcd_tvla`) across 12 representative open-source
+//! hardware-security benchmark cores (6 vulnerable-vs-DOM-hardened pairs spanning 4 PDK/parser modes):
+//!   1. Full 8-Bit Upstream lowRISC OpenTitan `aes_sbox_dom` (`a56bfa7`, Apache-2.0, `SAT-30`) —
+//!      Complete 5-Stage Canright Normal-Basis FIPS 197 S-Box (Unregistered Flattened vs. 5-Stage DOM)
+//!   2. Upstream lowRISC OpenTitan KMAC `keccak_2share` / Caliptra (`a56bfa7`, `SAT-31`) —
+//!      5-Lane Masked Theta+DOM-Chi+Iota Row Slice (Unmasked vs. 2-Share Pipelined DOM)
+//!   3. Upstream lowRISC OpenTitan `aes_dom_indep_mul_gf2p4` (`a56bfa7`, `SAT-29`, 5nm Liberty) —
+//!      4-Bit Canright `GF(2^4)` Multiplier (Unregistered Flattened vs. `Pipeline=1` DOM)
+//!   4. SkyWater 130nm (`sky130_fd_sc_hd__*`) OpenTitan-Style Canright Stage (Unregistered vs. DOM)
+//!   5. IHP 130nm (`sg13g2_*`) NIST SP 800-232 Ascon-128a 5-Bit S-Box (Unmasked vs. 2-Share DOM)
+//!   6. 5nm FinFET (`thermo_cmos5`) NIST FIPS 202 Keccak-f[1600] Chi Layer (Unmasked vs. 2-Share DOM)
 //!
 //! Emits Markdown, JSON, and standalone HTML Leaderboard reports. Zero external dependencies.
 
@@ -15,6 +19,12 @@ use std::fmt::Write as _;
 
 use thermo_sim::vcd_tvla::{VcdTvlaConfig, analyze_vcd_tvla, synthesize_delay_glitch_vcd_sample};
 
+use crate::formal::caliptra_kmac_dom_rtl::{
+    emit_caliptra_kmac_dom_keccak_verilog, emit_caliptra_kmac_unmasked_keccak_verilog,
+};
+use crate::formal::opentitan_aes_sbox_dom_8bit_rtl::{
+    emit_opentitan_aes_sbox_dom_8bit_unreg_verilog, emit_opentitan_aes_sbox_dom_8bit_verilog,
+};
 use crate::formal::probe_verifier::{ProbingVerificationReport, verify_verilog_probing_security};
 
 #[derive(Debug, Clone)]
@@ -246,15 +256,57 @@ fn emit_opentitan_gf2p4_5nm_liberty(registered: bool) -> String {
     s
 }
 
-/// Curated 8 open-source hardware-security benchmark cores (5nm Liberty & IEEE 1364-2001 Verilog).
+/// Curated 12 open-source hardware-security benchmark cores spanning 4 PDK/parser modes:
+/// Full 8-bit OpenTitan `aes_sbox_dom`, OpenTitan KMAC/Caliptra `keccak_2share`,
+/// OpenTitan `aes_dom_indep_mul_gf2p4` (5nm), SkyWater 130nm HD, IHP 130nm SG13G2, and 5nm Keccak.
 pub fn open_source_benchmark_specs() -> Vec<BenchmarkCoreSpec> {
     vec![
+        BenchmarkCoreSpec {
+            id: "opentitan_aes_sbox_8bit_unreg",
+            family: "OpenTitan 8-bit AES",
+            name: "Full 8-Bit Upstream OpenTitan aes_sbox_dom (Unregistered Flattened)",
+            standard: "FIPS 197 / OpenTitan",
+            protection: "Flattened 8-Bit Canright (0 DFFs, 28 Masks)",
+            expected_secure: false,
+            reference_source: "lowRISC/opentitan @ a56bfa7 (Apache-2.0) full 8-bit aes_sbox_dom flattening pitfall",
+            verilog_netlist: emit_opentitan_aes_sbox_dom_8bit_unreg_verilog(),
+        },
+        BenchmarkCoreSpec {
+            id: "opentitan_aes_sbox_8bit_dom",
+            family: "OpenTitan 8-bit AES",
+            name: "Full 8-Bit Upstream OpenTitan aes_sbox_dom (5-Stage Pipelined DOM)",
+            standard: "FIPS 197 / OpenTitan",
+            protection: "5-Stage DOM-Dep+Indep + 172 DFFs (28 Masks)",
+            expected_secure: true,
+            reference_source: "lowRISC/opentitan @ a56bfa7 (Apache-2.0) · SAT-30 + Lean 4 Sec 30 (256/256 FIPS 197)",
+            verilog_netlist: emit_opentitan_aes_sbox_dom_8bit_verilog(),
+        },
+        BenchmarkCoreSpec {
+            id: "caliptra_kmac_keccak_unmasked",
+            family: "OpenTitan KMAC / Caliptra",
+            name: "Upstream OpenTitan KMAC / Caliptra Keccak-p Row Slice (Unmasked)",
+            standard: "FIPS 202 / KMAC",
+            protection: "Unmasked Theta+Chi+Iota (0 DFFs)",
+            expected_secure: false,
+            reference_source: "lowRISC/opentitan @ a56bfa7 keccak_2share.sv (EnMasking=0 baseline)",
+            verilog_netlist: emit_caliptra_kmac_unmasked_keccak_verilog(),
+        },
+        BenchmarkCoreSpec {
+            id: "caliptra_kmac_keccak_dom",
+            family: "OpenTitan KMAC / Caliptra",
+            name: "Upstream OpenTitan KMAC / Caliptra keccak_2share (2-Share DOM)",
+            standard: "FIPS 202 / KMAC",
+            protection: "2-Share prim_dom_and + 458 DFFs (40 Masks)",
+            expected_secure: true,
+            reference_source: "lowRISC/opentitan @ a56bfa7 keccak_2share.sv · SAT-31 + Lean 4 Sec 30",
+            verilog_netlist: emit_caliptra_kmac_dom_keccak_verilog(),
+        },
         BenchmarkCoreSpec {
             id: "opentitan_gf2p4_dom_unreg",
             family: "OpenTitan GF(2^4)",
             name: "Upstream lowRISC OpenTitan aes_dom_indep_mul_gf2p4 (Unregistered Flattened)",
             standard: "FIPS 197 / OpenTitan",
-            protection: "Flattened Canright GF(2^4) (No Stage-1 DFF)",
+            protection: "Flattened 5nm Canright GF(2^4) (No Stage-1 DFF)",
             expected_secure: false,
             reference_source: "lowRISC/opentitan @ a56bfa7 (Apache-2.0) aes_sbox_dom.sv synthesis flattening pitfall",
             verilog_netlist: emit_opentitan_gf2p4_5nm_liberty(false),
@@ -271,100 +323,100 @@ pub fn open_source_benchmark_specs() -> Vec<BenchmarkCoreSpec> {
         },
         BenchmarkCoreSpec {
             id: "opentitan_aes_sbox_unreg",
-            family: "AES-128",
-            name: "OpenTitan-Style Canright GF(2^4) AES S-Box (Unregistered Masking)",
-            standard: "FIPS 197 / OpenTitan",
-            protection: "Naive 2-Share (No Stage-1 DFF)",
+            family: "Sky130 HD AES",
+            name: "SkyWater 130nm HD OpenTitan Canright Stage (Unregistered Masking)",
+            standard: "Sky130 / FIPS 197",
+            protection: "Naive 2-Share sky130_fd_sc_hd (0 DFFs)",
             expected_secure: false,
-            reference_source: "OpenTitan aes_sbox_canright_masked (unregistered glitch pitfall)",
-            verilog_netlist: r#"// OpenTitan-Style Canright GF(2^4) Masked Multiplier Stage (Unregistered Glitch Leak)
-module opentitan_aes_sbox_unreg (
+            reference_source: "OpenLane Sky130 HD post-synthesis unregistered glitch pitfall",
+            verilog_netlist: r#"// SkyWater 130nm HD (`sky130_fd_sc_hd__*`) Unregistered Masked Multiplier (Glitch Leak)
+module opentitan_aes_sbox_sky130_unreg (
     input a0, input a1, input b0, input b1, input z0,
     output q0, output q1
 );
     wire d00, d01, d10, d11, t01, t10;
-    AND2_X1 u_d00 (.A(a0), .B(b0), .Y(d00));
-    AND2_X1 u_d01 (.A(a0), .B(b1), .Y(d01));
-    AND2_X1 u_d10 (.A(a1), .B(b0), .Y(d10));
-    AND2_X1 u_d11 (.A(a1), .B(b1), .Y(d11));
-    XOR2_X1 u_t01 (.A(d01), .B(z0), .Y(t01));
-    XOR2_X1 u_t10 (.A(d10), .B(z0), .Y(t10));
+    sky130_fd_sc_hd__and2_1 u_d00 (.A(a0), .B(b0), .X(d00));
+    sky130_fd_sc_hd__and2_1 u_d01 (.A(a0), .B(b1), .X(d01));
+    sky130_fd_sc_hd__and2_1 u_d10 (.A(a1), .B(b0), .X(d10));
+    sky130_fd_sc_hd__and2_1 u_d11 (.A(a1), .B(b1), .X(d11));
+    sky130_fd_sc_hd__xor2_1 u_t01 (.A(d01), .B(z0), .X(t01));
+    sky130_fd_sc_hd__xor2_1 u_t10 (.A(d10), .B(z0), .X(t10));
     // MISSING REGISTER BARRIER: d00 and t01 recombine in the same combinational cone!
-    XOR2_X1 u_q0  (.A(d00), .B(t01), .Y(q0));
-    XOR2_X1 u_q1  (.A(d11), .B(t10), .Y(q1));
+    sky130_fd_sc_hd__xor2_1 u_q0  (.A(d00), .B(t01), .X(q0));
+    sky130_fd_sc_hd__xor2_1 u_q1  (.A(d11), .B(t10), .X(q1));
 endmodule
 "#
             .to_string(),
         },
         BenchmarkCoreSpec {
             id: "opentitan_aes_sbox_dom",
-            family: "AES-128",
-            name: "OpenTitan-Style DOM-Indep AES S-Box (Registered 5nm)",
-            standard: "FIPS 197 / OpenTitan DOM",
-            protection: "2-Share DOM-Indep + DFFR_X1",
+            family: "Sky130 HD AES",
+            name: "SkyWater 130nm HD OpenTitan DOM-Indep Stage (Registered dfrtp_1)",
+            standard: "Sky130 / FIPS 197",
+            protection: "2-Share DOM-Indep + sky130_fd_sc_hd__dfrtp_1",
             expected_secure: true,
-            reference_source: "OpenTitan aes_sbox_dom / Gross et al. CCS 2016",
-            verilog_netlist: r#"// OpenTitan-Style 2-Share DOM-Indep GF(2^4) Multiplier Stage (5nm DFFR_X1 Barriers)
-module opentitan_aes_sbox_dom (
+            reference_source: "OpenLane Sky130 HD post-synthesis DOM-Indep · Multi-PDK Parser",
+            verilog_netlist: r#"// SkyWater 130nm HD (`sky130_fd_sc_hd__*`) 2-Share DOM-Indep Multiplier (dfrtp_1 Barriers)
+module opentitan_aes_sbox_sky130_dom (
     input clk, input rst_n,
     input a0, input a1, input b0, input b1, input z0,
     output q0, output q1
 );
     wire d00, d01, d10, d11, t01, t10;
     wire d00_q, d11_q, t01_q, t10_q;
-    AND2_X1 u_d00 (.A(a0), .B(b0), .Y(d00));
-    AND2_X1 u_d01 (.A(a0), .B(b1), .Y(d01));
-    AND2_X1 u_d10 (.A(a1), .B(b0), .Y(d10));
-    AND2_X1 u_d11 (.A(a1), .B(b1), .Y(d11));
-    XOR2_X1 u_t01 (.A(d01), .B(z0), .Y(t01));
-    XOR2_X1 u_t10 (.A(d10), .B(z0), .Y(t10));
-    DFFR_X1 u_r00 (.CLK(clk), .RST_N(rst_n), .D(d00), .Q(d00_q));
-    DFFR_X1 u_r11 (.CLK(clk), .RST_N(rst_n), .D(d11), .Q(d11_q));
-    DFFR_X1 u_r01 (.CLK(clk), .RST_N(rst_n), .D(t01), .Q(t01_q));
-    DFFR_X1 u_r10 (.CLK(clk), .RST_N(rst_n), .D(t10), .Q(t10_q));
-    XOR2_X1 u_q0  (.A(d00_q), .B(t01_q), .Y(q0));
-    XOR2_X1 u_q1  (.A(d11_q), .B(t10_q), .Y(q1));
+    sky130_fd_sc_hd__and2_1  u_d00 (.A(a0), .B(b0), .X(d00));
+    sky130_fd_sc_hd__and2_1  u_d01 (.A(a0), .B(b1), .X(d01));
+    sky130_fd_sc_hd__and2_1  u_d10 (.A(a1), .B(b0), .X(d10));
+    sky130_fd_sc_hd__and2_1  u_d11 (.A(a1), .B(b1), .X(d11));
+    sky130_fd_sc_hd__xor2_1  u_t01 (.A(d01), .B(z0), .X(t01));
+    sky130_fd_sc_hd__xor2_1  u_t10 (.A(d10), .B(z0), .X(t10));
+    sky130_fd_sc_hd__dfrtp_1 u_r00 (.CLK(clk), .RESET_B(rst_n), .D(d00), .Q(d00_q));
+    sky130_fd_sc_hd__dfrtp_1 u_r11 (.CLK(clk), .RESET_B(rst_n), .D(d11), .Q(d11_q));
+    sky130_fd_sc_hd__dfrtp_1 u_r01 (.CLK(clk), .RESET_B(rst_n), .D(t01), .Q(t01_q));
+    sky130_fd_sc_hd__dfrtp_1 u_r10 (.CLK(clk), .RESET_B(rst_n), .D(t10), .Q(t10_q));
+    sky130_fd_sc_hd__xor2_1  u_q0  (.A(d00_q), .B(t01_q), .X(q0));
+    sky130_fd_sc_hd__xor2_1  u_q1  (.A(d11_q), .B(t10_q), .X(q1));
 endmodule
 "#
             .to_string(),
         },
         BenchmarkCoreSpec {
             id: "ascon128a_sbox_unmasked",
-            family: "Ascon-128a",
-            name: "NIST SP 800-232 Ascon-128a 5-Bit S-Box (Unmasked)",
-            standard: "NIST SP 800-232",
-            protection: "Unmasked CMOS",
+            family: "IHP130 Ascon-128a",
+            name: "IHP 130nm SG13G2 NIST SP 800-232 Ascon-128a S-Box (Unmasked)",
+            standard: "IHP130 / SP 800-232",
+            protection: "Unmasked sg13g2 CMOS",
             expected_secure: false,
-            reference_source: "Ascon-128a reference 5-bit chi S-box",
-            verilog_netlist: r#"// NIST SP 800-232 Ascon-128a Unmasked 5-Bit Chi Kernel (1-bit slice)
-module ascon128a_sbox_unmasked (
+            reference_source: "IHP SG13G2 open-PDK Ascon-128a unmasked chi baseline",
+            verilog_netlist: r#"// IHP 130nm SG13G2 (`sg13g2_*`) Ascon-128a Unmasked 5-Bit Chi Kernel (1-bit slice)
+module ascon128a_sbox_ihp_unmasked (
     input x0, input x1, input x2, input x3, input x4,
     output y0, output y1, output y2
 );
     wire nx1, nx2, nx3, p0, p1, p2;
-    INV_X1  u_n1 (.A(x1), .Y(nx1));
-    INV_X1  u_n2 (.A(x2), .Y(nx2));
-    INV_X1  u_n3 (.A(x3), .Y(nx3));
-    AND2_X1 u_p0 (.A(nx1), .B(x2), .Y(p0));
-    AND2_X1 u_p1 (.A(nx2), .B(x3), .Y(p1));
-    AND2_X1 u_p2 (.A(nx3), .B(x4), .Y(p2));
-    XOR2_X1 u_y0 (.A(x0), .B(p0), .Y(y0));
-    XOR2_X1 u_y1 (.A(x1), .B(p1), .Y(y1));
-    XOR2_X1 u_y2 (.A(x2), .B(p2), .Y(y2));
+    sg13g2_inv_1  u_n1 (.A(x1), .Y(nx1));
+    sg13g2_inv_1  u_n2 (.A(x2), .Y(nx2));
+    sg13g2_inv_1  u_n3 (.A(x3), .Y(nx3));
+    sg13g2_and2_1 u_p0 (.A(nx1), .B(x2), .X(p0));
+    sg13g2_and2_1 u_p1 (.A(nx2), .B(x3), .X(p1));
+    sg13g2_and2_1 u_p2 (.A(nx3), .B(x4), .X(p2));
+    sg13g2_xor2_1 u_y0 (.A(x0), .B(p0), .X(y0));
+    sg13g2_xor2_1 u_y1 (.A(x1), .B(p1), .X(y1));
+    sg13g2_xor2_1 u_y2 (.A(x2), .B(p2), .X(y2));
 endmodule
 "#
             .to_string(),
         },
         BenchmarkCoreSpec {
             id: "ascon128a_sbox_dom",
-            family: "Ascon-128a",
-            name: "NIST SP 800-232 Ascon-128a 2-Share DOM S-Box (Registered 5nm)",
-            standard: "NIST SP 800-232",
-            protection: "2-Share DOM-Indep + DFFR_X1",
+            family: "IHP130 Ascon-128a",
+            name: "IHP 130nm SG13G2 NIST SP 800-232 Ascon-128a 2-Share DOM S-Box",
+            standard: "IHP130 / SP 800-232",
+            protection: "2-Share DOM-Indep + sg13g2_dfrbp_1",
             expected_secure: true,
-            reference_source: "thermo_sim ascon_dom_chi.v (SAT-28 + Lean 4 Sec 28)",
-            verilog_netlist: r#"// NIST SP 800-232 Ascon-128a 2-Share DOM-Indep Chi Slice (5nm DFFR_X1 Barriers)
-module ascon128a_sbox_dom (
+            reference_source: "thermo_sim ascon_dom_chi.v mapped to IHP SG13G2 (SAT-28 + Lean 4 Sec 28)",
+            verilog_netlist: r#"// IHP 130nm SG13G2 (`sg13g2_*`) Ascon-128a 2-Share DOM-Indep Chi Slice (dfrbp_1 Barriers)
+module ascon128a_sbox_ihp_dom (
     input clk, input rst_n,
     input a0_0, input a1_0,
     input a0_1, input a1_1,
@@ -374,23 +426,23 @@ module ascon128a_sbox_dom (
 );
     wire na0_1, d00, d01, d10, d11, t01, t10;
     wire a0_0_q, a1_0_q, d00_q, d11_q, t01_q, t10_q, s0_mid, s1_mid;
-    INV_X1  u_inv (.A(a0_1), .Y(na0_1));
-    AND2_X1 u_d00 (.A(na0_1), .B(a0_2), .Y(d00));
-    AND2_X1 u_d01 (.A(na0_1), .B(a1_2), .Y(d01));
-    AND2_X1 u_d10 (.A(a1_1),  .B(a0_2), .Y(d10));
-    AND2_X1 u_d11 (.A(a1_1),  .B(a1_2), .Y(d11));
-    XOR2_X1 u_t01 (.A(d01), .B(z0), .Y(t01));
-    XOR2_X1 u_t10 (.A(d10), .B(z0), .Y(t10));
-    DFFR_X1 u_ra0 (.CLK(clk), .RST_N(rst_n), .D(a0_0), .Q(a0_0_q));
-    DFFR_X1 u_ra1 (.CLK(clk), .RST_N(rst_n), .D(a1_0), .Q(a1_0_q));
-    DFFR_X1 u_r00 (.CLK(clk), .RST_N(rst_n), .D(d00), .Q(d00_q));
-    DFFR_X1 u_r11 (.CLK(clk), .RST_N(rst_n), .D(d11), .Q(d11_q));
-    DFFR_X1 u_r01 (.CLK(clk), .RST_N(rst_n), .D(t01), .Q(t01_q));
-    DFFR_X1 u_r10 (.CLK(clk), .RST_N(rst_n), .D(t10), .Q(t10_q));
-    XOR2_X1 u_m0  (.A(a0_0_q), .B(d00_q), .Y(s0_mid));
-    XOR2_X1 u_c0  (.A(s0_mid), .B(t01_q), .Y(c0_0));
-    XOR2_X1 u_m1  (.A(a1_0_q), .B(d11_q), .Y(s1_mid));
-    XOR2_X1 u_c1  (.A(s1_mid), .B(t10_q), .Y(c1_0));
+    sg13g2_inv_1   u_inv (.A(a0_1), .Y(na0_1));
+    sg13g2_and2_1  u_d00 (.A(na0_1), .B(a0_2), .X(d00));
+    sg13g2_and2_1  u_d01 (.A(na0_1), .B(a1_2), .X(d01));
+    sg13g2_and2_1  u_d10 (.A(a1_1),  .B(a0_2), .X(d10));
+    sg13g2_and2_1  u_d11 (.A(a1_1),  .B(a1_2), .X(d11));
+    sg13g2_xor2_1  u_t01 (.A(d01), .B(z0), .X(t01));
+    sg13g2_xor2_1  u_t10 (.A(d10), .B(z0), .X(t10));
+    sg13g2_dfrbp_1 u_ra0 (.CLK(clk), .RESET_B(rst_n), .D(a0_0), .Q(a0_0_q));
+    sg13g2_dfrbp_1 u_ra1 (.CLK(clk), .RESET_B(rst_n), .D(a1_0), .Q(a1_0_q));
+    sg13g2_dfrbp_1 u_r00 (.CLK(clk), .RESET_B(rst_n), .D(d00), .Q(d00_q));
+    sg13g2_dfrbp_1 u_r11 (.CLK(clk), .RESET_B(rst_n), .D(d11), .Q(d11_q));
+    sg13g2_dfrbp_1 u_r01 (.CLK(clk), .RESET_B(rst_n), .D(t01), .Q(t01_q));
+    sg13g2_dfrbp_1 u_r10 (.CLK(clk), .RESET_B(rst_n), .D(t10), .Q(t10_q));
+    sg13g2_xor2_1  u_m0  (.A(a0_0_q), .B(d00_q), .X(s0_mid));
+    sg13g2_xor2_1  u_c0  (.A(s0_mid), .B(t01_q), .X(c0_0));
+    sg13g2_xor2_1  u_m1  (.A(a1_0_q), .B(d11_q), .X(s1_mid));
+    sg13g2_xor2_1  u_c1  (.A(s1_mid), .B(t10_q), .X(c1_0));
 endmodule
 "#
             .to_string(),
@@ -535,7 +587,7 @@ pub fn run_open_source_silicon_benchmark(traces_per_core: usize) -> SiliconBench
         vulnerable_caught == expected_vuln && hardened_verified == expected_hard;
 
     SiliconBenchmarkReport {
-        version: "3.8.0".to_string(),
+        version: "3.9.0".to_string(),
         traces_per_core: traces,
         total_cores: results.len(),
         vulnerable_caught,
@@ -739,12 +791,14 @@ pub fn benchmark_report_to_html(report: &SiliconBenchmarkReport) -> String {
     <div class="hero">
       <h1>Pre-Tapeout Open-Source Silicon Leakage Benchmark (<code>thermo_sim</code> v{ver})</h1>
       <p class="muted">
-        Generated directly by <code>thermo benchmark</code> — featuring the real upstream
-        <strong>lowRISC OpenTitan</strong> <code>aes_dom_indep_mul_gf2p4</code> Canright normal-basis
-        <code>GF(2^4)</code> teardown (<code>a56bfa7</code>, Apache-2.0) alongside NIST SP 800-232
-        Ascon-128a and FIPS 202 Keccak-f[1600]. Combines exact static <em>d=1</em> glitch-extended
-        robust probing (semantic OTP reduction + TVD) with 5nm delay-annotated gate-level glitch VCD TVLA
-        (<em>N = {traces}</em> traces/core, FIPS 140-3 <code>|t| &lt; 4.5</code>).
+        Generated directly by <code>thermo benchmark</code> — featuring the complete 8-bit upstream
+        <strong>lowRISC OpenTitan</strong> <code>aes_sbox_dom</code> (<code>SAT-30</code>, 5-stage DOM)
+        and <strong>OpenTitan KMAC / Caliptra</strong> <code>keccak_2share</code> (<code>SAT-31</code>)
+        alongside real <strong>SkyWater 130nm HD</strong> (<code>sky130_fd_sc_hd__*</code>),
+        <strong>IHP 130nm SG13G2</strong> (<code>sg13g2_*</code>), and 5nm FinFET netlists
+        (<code>a56bfa7</code>, Apache-2.0). Combines exact static <em>d=1</em> glitch-extended
+        robust probing (semantic OTP + GF(2) linear-OTP + pipeline-frontier unfolding) with 5nm
+        delay-annotated gate-level glitch VCD TVLA (<em>N = {traces}</em> traces/core, FIPS 140-3 <code>|t| &lt; 4.5</code>).
       </p>
       <div class="kpis">
         <div class="kpi"><div class="muted">Benchmark Cores</div><div class="v">{total}</div></div>
@@ -796,16 +850,18 @@ mod tests {
     #[test]
     fn open_source_silicon_benchmark_catches_all_leaks_and_passes_all_dom() {
         let rep = run_open_source_silicon_benchmark(500);
-        assert_eq!(rep.total_cores, 8);
-        assert_eq!(rep.vulnerable_caught, 4);
-        assert_eq!(rep.hardened_verified, 4);
+        assert_eq!(rep.total_cores, 12);
+        assert_eq!(rep.vulnerable_caught, 6);
+        assert_eq!(rep.hardened_verified, 6);
         assert!(rep.all_expectations_met);
 
         let json = benchmark_report_to_json(&rep);
         assert!(json.contains("\"mode\":\"silicon_benchmark\""));
-        assert!(json.contains("opentitan_gf2p4_dom_unreg"));
+        assert!(json.contains("opentitan_aes_sbox_8bit_dom"));
+        assert!(json.contains("caliptra_kmac_keccak_dom"));
         assert!(json.contains("opentitan_gf2p4_dom_reg"));
-        assert!(json.contains("ascon128a_sbox_dom"));
+        assert!(json.contains("sky130-hd"));
+        assert!(json.contains("ihp-sg13g2"));
 
         let md = benchmark_report_to_markdown(&rep);
         assert!(md.contains("FAIL (GLITCH LEAK)"));

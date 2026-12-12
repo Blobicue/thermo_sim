@@ -402,6 +402,19 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/opentitan_aes_dom_gf2p4.v
           iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_opentitan_aes_dom_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_opentitan_aes_dom_gf2p4 artifacts/foundry/sat/thermo_opentitan_aes_dom_sat.v
+          echo "Linting v3.9.0 Full 8-Bit OpenTitan aes_sbox_dom (SAT-30) & OpenTitan KMAC / Caliptra 2-Share Keccak (SAT-31)..."
+          iverilog -t null -g2001 -Wall artifacts/foundry/opentitan_aes_sbox_dom_8bit_unreg.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/opentitan_aes_sbox_dom_8bit_unreg.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/opentitan_aes_sbox_dom_8bit.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/opentitan_aes_sbox_dom_8bit.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_opentitan_aes_sbox_dom_8bit_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_opentitan_aes_sbox_dom_8bit artifacts/foundry/sat/thermo_opentitan_aes_sbox_dom_8bit_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/caliptra_kmac_unmasked_keccak.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/caliptra_kmac_unmasked_keccak.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/caliptra_kmac_dom_keccak.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/caliptra_kmac_dom_keccak.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_caliptra_kmac_dom_keccak artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
           iverilog -t null -g2001 -Wall examples/external_ci_demo/my_dom_core.v
           verilator --lint-only -Wall -Wno-DECLFILENAME examples/external_ci_demo/my_dom_core.v
           echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
@@ -1333,7 +1346,62 @@ jobs:
           yosys -q -p "read_verilog artifacts/foundry/opentitan_aes_dom_gf2p4.v; synth -top opentitan_aes_dom_gf2p4; opt_clean; write_verilog -noattr -noexpr /tmp/ot_dom_generic.v"
           cargo run --bin thermo -- probe-verify /tmp/ot_unreg_generic.v --order 1 --expect-fail
           cargo run --bin thermo -- probe-verify /tmp/ot_dom_generic.v --order 1 --expect-pass
-          cargo run --bin thermo -- audit-pack --client "OpenTitan CI Pilot" --engagement CI-V380 --rtl /tmp/opentitan_aes_dom_5nm.v --out /tmp/thermo_audit_pack_ci --fips-gate
+          echo "=== v3.9.0 Full 8-Bit Upstream OpenTitan aes_sbox_dom (SAT-30) + OpenTitan KMAC / Caliptra 2-Share Keccak (SAT-31) ==="
+          iverilog -g2001 -Wall -o /tmp/ot8_tb.vvp \
+            artifacts/foundry/opentitan_aes_sbox_dom_8bit_unreg.v \
+            artifacts/foundry/opentitan_aes_sbox_dom_8bit.v \
+            artifacts/foundry/tb/opentitan_aes_sbox_dom_8bit_tb.v
+          vvp /tmp/ot8_tb.vvp | grep -q "PASS: opentitan_aes_sbox_dom_8bit 256/256"
+          yosys -q -p "read_verilog artifacts/foundry/sat/thermo_opentitan_aes_sbox_dom_8bit_sat.v; synth -top miter_opentitan_aes_sbox_dom_8bit -flatten; sat -prove eq_ok 1 -verify miter_opentitan_aes_sbox_dom_8bit"
+          yosys -p "
+            read_verilog artifacts/foundry/opentitan_aes_sbox_dom_8bit_unreg.v;
+            synth -top opentitan_aes_sbox_dom_8bit_unreg -flatten;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean -purge;
+            write_verilog -noattr /tmp/ot8_unreg_5nm.v
+          " > /tmp/yosys_ot8_unreg.log 2>&1 || { tail -n 60 /tmp/yosys_ot8_unreg.log; exit 1; }
+          yosys -p "
+            read_verilog artifacts/foundry/opentitan_aes_sbox_dom_8bit.v;
+            synth -top opentitan_aes_sbox_dom_8bit -flatten;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean -purge;
+            write_verilog -noattr /tmp/ot8_dom_5nm.v;
+            tee -o /tmp/yosys_ot8_dom_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_ot8_dom.log 2>&1 || { tail -n 60 /tmp/yosys_ot8_dom.log; exit 1; }
+          check_timing "opentitan_aes_sbox_dom_8bit(lowRISC-a56bfa7)" /tmp/yosys_ot8_dom.log /tmp/yosys_ot8_dom_stat.txt 238.1
+          yosys -q -p "read_verilog artifacts/foundry/opentitan_aes_sbox_dom_8bit.v; synth -top opentitan_aes_sbox_dom_8bit -flatten; opt_clean -purge; write_verilog -noattr -noexpr /tmp/ot8_dom_generic.v"
+          cargo run --release --bin thermo -- probe-verify /tmp/ot8_unreg_5nm.v --order 1 --expect-fail
+          cargo run --release --bin thermo -- probe-verify /tmp/ot8_dom_5nm.v --order 1 --expect-pass
+          cargo run --release --bin thermo -- probe-verify /tmp/ot8_dom_generic.v --order 1 --expect-pass
+          iverilog -g2001 -Wall -o /tmp/kmac_tb.vvp \
+            artifacts/foundry/caliptra_kmac_unmasked_keccak.v \
+            artifacts/foundry/caliptra_kmac_dom_keccak.v \
+            artifacts/foundry/tb/caliptra_kmac_dom_keccak_tb.v
+          vvp /tmp/kmac_tb.vvp | grep -q "PASS: caliptra_kmac_dom_keccak 512/512"
+          yosys -q -p "read_verilog artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v; synth -top miter_caliptra_kmac_dom_keccak -flatten; sat -prove eq_ok 1 -verify miter_caliptra_kmac_dom_keccak"
+          yosys -p "
+            read_verilog artifacts/foundry/caliptra_kmac_unmasked_keccak.v;
+            synth -top caliptra_kmac_unmasked_keccak -flatten;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean -purge;
+            write_verilog -noattr /tmp/kmac_unm_5nm.v
+          " > /tmp/yosys_kmac_unm.log 2>&1 || { tail -n 60 /tmp/yosys_kmac_unm.log; exit 1; }
+          yosys -p "
+            read_verilog artifacts/foundry/caliptra_kmac_dom_keccak.v;
+            synth -top caliptra_kmac_dom_keccak -flatten;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean -purge;
+            write_verilog -noattr /tmp/kmac_dom_5nm.v;
+            tee -o /tmp/yosys_kmac_dom_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_kmac_dom.log 2>&1 || { tail -n 60 /tmp/yosys_kmac_dom.log; exit 1; }
+          check_timing "caliptra_kmac_dom_keccak(lowRISC-a56bfa7)" /tmp/yosys_kmac_dom.log /tmp/yosys_kmac_dom_stat.txt 238.1
+          yosys -q -p "read_verilog artifacts/foundry/caliptra_kmac_dom_keccak.v; synth -top caliptra_kmac_dom_keccak -flatten; opt_clean -purge; write_verilog -noattr -noexpr /tmp/kmac_dom_generic.v"
+          cargo run --release --bin thermo -- probe-verify /tmp/kmac_unm_5nm.v --order 1 --expect-fail
+          cargo run --release --bin thermo -- probe-verify /tmp/kmac_dom_5nm.v --order 1 --expect-pass
+          cargo run --release --bin thermo -- probe-verify /tmp/kmac_dom_generic.v --order 1 --expect-pass
+          cargo run --release --bin thermo -- audit-pack --client "OpenTitan 8-Bit CI Pilot" --engagement CI-V390 --rtl /tmp/ot8_dom_5nm.v --out /tmp/thermo_audit_pack_ci --fips-gate
           test -f /tmp/thermo_audit_pack_ci/executive_dossier.html
           test -f /tmp/thermo_audit_pack_ci/findings.sarif
           test -f /tmp/thermo_audit_pack_ci/attestation.json

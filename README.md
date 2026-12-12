@@ -49,12 +49,12 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 ## Live Verification Scorecard
 
 <!-- BEGIN THERMO_SCORECARD -->
-_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.8.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.9.0`) — zero external `crates.io` deps, zero frontend bundler deps._
 
 | Metric | Live Verified Value | Source |
 | --- | --- | --- |
-| **Lean 4 Machine-Checked Proofs** | **206 theorems** + **70 `#guard`s** across **31 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
-| **Checked-In Verilog-2001 Artifacts** | **31 RTL** · **30 Co-Sim TBs** · **29 SAT/Golden Miters** | `artifacts/foundry/` |
+| **Lean 4 Machine-Checked Proofs** | **217 theorems** + **75 `#guard`s** across **32 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
+| **Checked-In Verilog-2001 Artifacts** | **35 RTL** · **32 Co-Sim TBs** · **31 SAT/Golden Miters** | `artifacts/foundry/` |
 | **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
 | **Browser WASM Playground** | **20 live tabs** · **16 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
 
@@ -85,7 +85,9 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.8.0`) �
 | `SAT-27` | DOM-Keccak-f[1600] Core | `keccak_dom_core.v (10,591 cells)` | 2^608 Full-Round + FIPS 202 Co-Sim | `Sec 27: Theta/RhoPi/Iota Linear` | 1.54 GHz |
 | `SAT-28` | NIST Ascon-128a DOM S-Box | `ascon_dom_chi.v (979 cells)` | 2^15 Exhaustive + 512-Vec Co-Sim | `Sec 28: Ascon S-Box Bij + DOM` | 4.20+ GHz |
 | `SAT-29` | OpenTitan Canright GF(2^4) | `opentitan_aes_dom_gf2p4.v (182 cells)` | 2^20 Exhaustive + 512-Vec Co-Sim | `Sec 29: OpenTitan GF(2^4) DOM` | 4.20+ GHz |
-| `PROBE-VERIFY` | Multi-PDK Glitch Probing | `probe_verifier.rs (5nm/Sky130/IHP/ASAP7/$_*)` | Exact d=1/d=2 OTP + Fn Bit-Blast | `Sec 27: glitchCone_dom_reg_unif` | TVD 1.0 -> 0.0 |
+| `SAT-30` | OpenTitan 8-Bit AES S-Box | `opentitan_aes_sbox_dom_8bit.v (783 gates)` | Compositional SAT + 256/256 FIPS 197 | `Sec 30: FIPS 197 + OTP Soundness` | 4.20+ GHz |
+| `SAT-31` | OpenTitan KMAC / Caliptra | `caliptra_kmac_dom_keccak.v (608 gates)` | Exhaustive SAT + 512-Vec Co-Sim | `Sec 30: KMAC DOM Chi + Remask` | 4.20+ GHz |
+| `PROBE-VERIFY` | Multi-PDK Glitch Probing | `probe_verifier.rs (5nm/Sky130/IHP/ASAP7/$_*)` | Exact d=1/d=2 OTP + GF(2) + DPI | `Sec 30: OTP/GF(2)/DPI Soundness` | TVD 1.0 -> 0.0 |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |
 | `MOSFET-SPICE` | CMOS Cell Char | `INV/NAND2/NOR2/XOR2 .cir (36pt)` | Live ngspice -b .TRAN .MEASURE | `Sec 23: cmosDelay_monotone` | 36/36 Monotone |
