@@ -1326,7 +1326,14 @@ jobs:
           check_timing "opentitan_aes_dom_gf2p4(lowRISC-a56bfa7)" /tmp/yosys_ot_dom.log /tmp/yosys_ot_dom_stat.txt 238.1
           cargo run --bin thermo -- probe-verify /tmp/opentitan_aes_dom_unreg_5nm.v --order 1 --expect-fail
           cargo run --bin thermo -- probe-verify /tmp/opentitan_aes_dom_5nm.v --order 1 --expect-pass
-          cargo run --bin thermo -- audit-pack --client "OpenTitan CI Pilot" --engagement CI-V370 --rtl /tmp/opentitan_aes_dom_5nm.v --out /tmp/thermo_audit_pack_ci --fips-gate
+          echo "=== v3.8.0 Multi-PDK & Behavioral Function Inlining Probing Checks (Raw RTL + Yosys Generic $_*) ==="
+          cargo run --bin thermo -- probe-verify artifacts/foundry/opentitan_aes_dom_gf2p4_unreg.v --order 1 --expect-fail
+          cargo run --bin thermo -- probe-verify artifacts/foundry/opentitan_aes_dom_gf2p4.v --order 1 --expect-pass
+          yosys -q -p "read_verilog artifacts/foundry/opentitan_aes_dom_gf2p4_unreg.v; synth -top opentitan_aes_dom_gf2p4_unreg; opt_clean; write_verilog -noattr -noexpr /tmp/ot_unreg_generic.v"
+          yosys -q -p "read_verilog artifacts/foundry/opentitan_aes_dom_gf2p4.v; synth -top opentitan_aes_dom_gf2p4; opt_clean; write_verilog -noattr -noexpr /tmp/ot_dom_generic.v"
+          cargo run --bin thermo -- probe-verify /tmp/ot_unreg_generic.v --order 1 --expect-fail
+          cargo run --bin thermo -- probe-verify /tmp/ot_dom_generic.v --order 1 --expect-pass
+          cargo run --bin thermo -- audit-pack --client "OpenTitan CI Pilot" --engagement CI-V380 --rtl /tmp/opentitan_aes_dom_5nm.v --out /tmp/thermo_audit_pack_ci --fips-gate
           test -f /tmp/thermo_audit_pack_ci/executive_dossier.html
           test -f /tmp/thermo_audit_pack_ci/findings.sarif
           test -f /tmp/thermo_audit_pack_ci/attestation.json

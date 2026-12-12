@@ -49,7 +49,7 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 ## Live Verification Scorecard
 
 <!-- BEGIN THERMO_SCORECARD -->
-_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.7.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.8.0`) — zero external `crates.io` deps, zero frontend bundler deps._
 
 | Metric | Live Verified Value | Source |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.7.0`) �
 | `SAT-27` | DOM-Keccak-f[1600] Core | `keccak_dom_core.v (10,591 cells)` | 2^608 Full-Round + FIPS 202 Co-Sim | `Sec 27: Theta/RhoPi/Iota Linear` | 1.54 GHz |
 | `SAT-28` | NIST Ascon-128a DOM S-Box | `ascon_dom_chi.v (979 cells)` | 2^15 Exhaustive + 512-Vec Co-Sim | `Sec 28: Ascon S-Box Bij + DOM` | 4.20+ GHz |
 | `SAT-29` | OpenTitan Canright GF(2^4) | `opentitan_aes_dom_gf2p4.v (182 cells)` | 2^20 Exhaustive + 512-Vec Co-Sim | `Sec 29: OpenTitan GF(2^4) DOM` | 4.20+ GHz |
-| `PROBE-VERIFY` | Static Glitch Probing | `probe_verifier.rs (5nm Liberty)` | Exact d=1/d=2 TVD on Yosys Gates | `Sec 27: glitchCone_dom_reg_unif` | TVD 1.0 -> 0.0 |
+| `PROBE-VERIFY` | Multi-PDK Glitch Probing | `probe_verifier.rs (5nm/Sky130/IHP/ASAP7/$_*)` | Exact d=1/d=2 OTP + Fn Bit-Blast | `Sec 27: glitchCone_dom_reg_unif` | TVD 1.0 -> 0.0 |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |
 | `MOSFET-SPICE` | CMOS Cell Char | `INV/NAND2/NOR2/XOR2 .cir (36pt)` | Live ngspice -b .TRAN .MEASURE | `Sec 23: cmosDelay_monotone` | 36/36 Monotone |

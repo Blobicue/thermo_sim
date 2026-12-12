@@ -99,6 +99,8 @@ struct CircuitNetlist {
     nodes: BTreeMap<String, GateOp>,
     /// Secret key -> sorted set of share indices observed in primary inputs.
     secret_shares: BTreeMap<String, BTreeSet<usize>>,
+    /// Declared vector bit-widths for `input` / `output` / `wire` / `reg` signals.
+    signal_widths: HashMap<String, usize>,
 }
 
 /// Normalize a Verilog scalar/indexed wire name (strips Yosys leading `\`, removes inner spaces).
@@ -337,6 +339,7 @@ fn parse_ports_and_module_name(clean: &str, nl: &mut CircuitNetlist) {
                 if let Some((msb, lsb)) = width {
                     let lo = lsb.min(msb);
                     let hi = lsb.max(msb);
+                    nl.signal_widths.insert(name.clone(), hi - lo + 1);
                     for bit in lo..=hi {
                         let wname = format!("{name}[{bit}]");
                         if is_in {
@@ -380,35 +383,173 @@ fn parse_ports_and_module_name(clean: &str, nl: &mut CircuitNetlist) {
             i += 1;
         }
     }
+
+    // Also record vector widths of internal `wire [msb:lsb] a, b;` and `reg [msb:lsb] x, y;` declarations
+    for stmt_raw in clean.split(';') {
+        let s = stmt_raw.trim();
+        let body = if let Some(rest) = s.strip_prefix("wire ") {
+            rest.trim_start()
+        } else if let Some(rest) = s.strip_prefix("reg ") {
+            rest.trim_start()
+        } else {
+            continue;
+        };
+        let body = body.strip_prefix("signed ").unwrap_or(body).trim_start();
+        if let Some(after_lb) = body.strip_prefix('[')
+            && let Some(rb) = after_lb.find(']')
+            && let Some((a, b)) = after_lb[..rb].split_once(':')
+            && let (Ok(msb), Ok(lsb)) = (a.trim().parse::<usize>(), b.trim().parse::<usize>())
+        {
+            let w = msb.max(lsb) - msb.min(lsb) + 1;
+            let rhs_decl = after_lb[rb + 1..].trim();
+            let lhs_part = rhs_decl.split('=').next().unwrap_or(rhs_decl);
+            for raw_n in lhs_part.split(',') {
+                let nm = norm_wire(raw_n);
+                if !nm.is_empty() && !nm.contains('[') {
+                    nl.signal_widths.entry(nm).or_insert(w);
+                }
+            }
+        }
+    }
 }
 
-/// Parse Yosys 5nm Liberty standard-cell instances (`AND2_X1`, `XOR2_X1`, `DFFR_X1`, etc.) and `assign` aliases.
-fn try_parse_yosys_liberty(clean: &str, nl: &mut CircuitNetlist) -> usize {
-    let cells = [
-        "BUF_X1", "INV_X1", "AND2_X1", "NAND2_X1", "OR2_X1", "NOR2_X1", "XOR2_X1", "XNOR2_X1",
-        "MUX2_X1", "DFF_X1", "DFFR_X1",
-    ];
-    let mut cell_count = 0usize;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PdkFamily {
+    ThermoCmos5,
+    Sky130,
+    IhpSg13g2,
+    NangateAsap7,
+    YosysGeneric,
+}
 
-    // Split by `;` statements
+/// Strip trailing drive-strength suffix from standard-cell names (e.g. `_1`, `_2`, `_X1`, `_X4`, `x2`, `xp5`).
+fn strip_drive_suffix(s: &str) -> &str {
+    // Sky130 / IHP numeric suffix like `_1`, `_2`, `_4`, `_8`, `_16`
+    if let Some(pos) = s.rfind('_') {
+        let tail = &s[pos + 1..];
+        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
+            return &s[..pos];
+        }
+        // Nangate45 / thermo_cmos5 `_X1`, `_X2`, `_X4`, ...
+        if tail.len() >= 2
+            && (tail.starts_with('X') || tail.starts_with('x'))
+            && tail[1..].chars().all(|c| c.is_ascii_digit())
+        {
+            return &s[..pos];
+        }
+    }
+    // ASAP7 lowercase drive suffix like `AND2x2` -> `AND2`, `INVxp33` -> `INV`
+    if let Some(pos) = s.rfind('x') {
+        let tail = &s[pos + 1..];
+        if !tail.is_empty()
+            && (tail.chars().all(|c| c.is_ascii_digit())
+                || (tail.starts_with('p')
+                    && tail.len() >= 2
+                    && tail[1..].chars().all(|c| c.is_ascii_digit())))
+        {
+            return &s[..pos];
+        }
+    }
+    s
+}
+
+/// Parse Multi-PDK gate-level standard-cell netlists:
+/// - `thermo_cmos5` (`AND2_X1`, `XOR2_X1`, `DFFR_X1`, ...)
+/// - SkyWater 130nm (`sky130_fd_sc_hd__*`, `hs`, `ms`, `ls`)
+/// - IHP 130nm SG13G2 (`sg13g2_*`)
+/// - Nangate45 / FreePDK45 & ASAP7 (`*_X2`, `*_ASAP7_*`, `AOI21_*`, `OAI21_*`, ...)
+/// - Yosys generic RTLIL gate netlists (`$_AND_`, `$_XOR_`, `$_ANDNOT_`, `$_AOI3_`, `$_DFF_PN0_`, ...)
+///
+/// Also handles scalar & vector `assign` aliases emitted by Yosys.
+fn try_parse_multi_pdk_cells(clean: &str, nl: &mut CircuitNetlist) -> (usize, &'static str) {
+    let mut cell_count = 0usize;
+    let mut tmp_id = 0usize;
+    let mut saw_cmos5 = false;
+    let mut saw_sky130 = false;
+    let mut saw_ihp = false;
+    let mut saw_ng_asap = false;
+    let mut saw_yosys_gen = false;
+
+    let mut mk_tmp = |nl: &mut CircuitNetlist, op: GateOp| -> String {
+        let name = format!("__pdk_{tmp_id}");
+        tmp_id += 1;
+        nl.nodes.insert(name.clone(), op);
+        name
+    };
+
+    let ensure_const = |w: &str, nl: &mut CircuitNetlist| -> String {
+        if let Some(cv) = parse_const_bit(w) {
+            let cname = if cv { "__CONST_1" } else { "__CONST_0" }.to_string();
+            nl.nodes.insert(cname.clone(), GateOp::Const(cv));
+            cname
+        } else {
+            w.to_string()
+        }
+    };
+
+    // Helper: pick first present pin from candidate pin names
+    let pin_any = |pins: &HashMap<String, String>, names: &[&str]| -> Option<String> {
+        for &n in names {
+            if let Some(v) = pins.get(n) {
+                return Some(v.clone());
+            }
+        }
+        None
+    };
+
     for stmt_raw in clean.split(';') {
         let stmt = stmt_raw.trim();
         if stmt.is_empty() {
             continue;
         }
-        // Handle `assign lhs = rhs`
+        // Handle `assign lhs = rhs` (scalar, indexed, vector-to-vector, or simple concatenation)
         if let Some(after_asg) = stmt.strip_prefix("assign ") {
             if let Some((lhs_raw, rhs_raw)) = after_asg.split_once('=') {
                 let lhs = norm_wire(lhs_raw);
                 let rhs = norm_wire(rhs_raw);
-                if !lhs.is_empty() && !rhs.is_empty() && !lhs.contains('{') && !rhs.contains('{') {
+                if lhs.starts_with('{')
+                    && lhs.ends_with('}')
+                    && rhs.starts_with('{')
+                    && rhs.ends_with('}')
+                {
+                    let l_items: Vec<String> = lhs[1..lhs.len() - 1]
+                        .split(',')
+                        .map(norm_wire)
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    let r_items: Vec<String> = rhs[1..rhs.len() - 1]
+                        .split(',')
+                        .map(norm_wire)
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if l_items.len() == r_items.len() {
+                        for (lw, rw) in l_items.into_iter().zip(r_items) {
+                            let r = ensure_const(&rw, nl);
+                            nl.nodes.insert(lw, GateOp::Buf(r));
+                        }
+                    }
+                } else if !lhs.is_empty()
+                    && !rhs.is_empty()
+                    && !lhs.contains('{')
+                    && !rhs.contains('{')
+                    && !rhs.contains('&')
+                    && !rhs.contains('^')
+                    && !rhs.contains('|')
+                    && !rhs.contains('~')
+                {
                     if let Some(c) = parse_const_bit(&rhs) {
                         nl.nodes.insert(lhs, GateOp::Const(c));
-                    } else if !rhs.contains('&')
-                        && !rhs.contains('^')
-                        && !rhs.contains('|')
-                        && !rhs.contains('~')
+                    } else if !lhs.contains('[')
+                        && !rhs.contains('[')
+                        && let Some(&w) = nl.signal_widths.get(&lhs)
                     {
+                        for bit in 0..w {
+                            nl.nodes.insert(
+                                format!("{lhs}[{bit}]"),
+                                GateOp::Buf(format!("{rhs}[{bit}]")),
+                            );
+                        }
+                    } else {
                         nl.nodes.insert(lhs, GateOp::Buf(rhs));
                     }
                 }
@@ -416,11 +557,78 @@ fn try_parse_yosys_liberty(clean: &str, nl: &mut CircuitNetlist) -> usize {
             continue;
         }
 
-        // Check if statement begins with a known 5nm Liberty cell name
-        let first_tok = stmt.split_whitespace().next().unwrap_or("");
-        if !cells.contains(&first_tok) {
+        let first_tok = stmt
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('\\');
+        if first_tok.is_empty()
+            || matches!(
+                first_tok,
+                "module"
+                    | "endmodule"
+                    | "input"
+                    | "output"
+                    | "inout"
+                    | "wire"
+                    | "reg"
+                    | "parameter"
+                    | "localparam"
+                    | "always"
+                    | "function"
+                    | "endfunction"
+            )
+        {
             continue;
         }
+
+        // Classify cell into PDK family + normalized canonical cell name (lowercase)
+        let (family, canon): (PdkFamily, String) =
+            if first_tok.starts_with("$_") && first_tok.ends_with('_') {
+                (PdkFamily::YosysGeneric, first_tok.to_ascii_lowercase())
+            } else if let Some(rest) = first_tok
+                .strip_prefix("sky130_fd_sc_hd__")
+                .or_else(|| first_tok.strip_prefix("sky130_fd_sc_hs__"))
+                .or_else(|| first_tok.strip_prefix("sky130_fd_sc_ms__"))
+                .or_else(|| first_tok.strip_prefix("sky130_fd_sc_ls__"))
+            {
+                (
+                    PdkFamily::Sky130,
+                    strip_drive_suffix(rest).to_ascii_lowercase(),
+                )
+            } else if let Some(rest) = first_tok.strip_prefix("sg13g2_") {
+                (
+                    PdkFamily::IhpSg13g2,
+                    strip_drive_suffix(rest).to_ascii_lowercase(),
+                )
+            } else if matches!(
+                first_tok,
+                "BUF_X1"
+                    | "INV_X1"
+                    | "AND2_X1"
+                    | "NAND2_X1"
+                    | "OR2_X1"
+                    | "NOR2_X1"
+                    | "XOR2_X1"
+                    | "XNOR2_X1"
+                    | "MUX2_X1"
+                    | "DFF_X1"
+                    | "DFFR_X1"
+            ) {
+                (
+                    PdkFamily::ThermoCmos5,
+                    strip_drive_suffix(first_tok).to_ascii_lowercase(),
+                )
+            } else if let Some(idx) = first_tok.find("_ASAP7_") {
+                let base = strip_drive_suffix(&first_tok[..idx]);
+                (PdkFamily::NangateAsap7, base.to_ascii_lowercase())
+            } else if first_tok.contains("_X") {
+                let base = strip_drive_suffix(first_tok);
+                (PdkFamily::NangateAsap7, base.to_ascii_lowercase())
+            } else {
+                continue;
+            };
+
         let Some(open_p) = stmt.find('(') else {
             continue;
         };
@@ -470,71 +678,397 @@ fn try_parse_yosys_liberty(clean: &str, nl: &mut CircuitNetlist) -> usize {
             }
         }
 
-        let ensure_const = |w: &str, nl: &mut CircuitNetlist| -> String {
-            if let Some(cv) = parse_const_bit(w) {
-                let cname = if cv { "__CONST_1" } else { "__CONST_0" }.to_string();
-                nl.nodes.insert(cname.clone(), GateOp::Const(cv));
-                cname
-            } else {
-                w.to_string()
-            }
-        };
+        let mut matched = false;
+        let out_pin = pin_any(&pins, &["Y", "X", "Z", "ZN", "Q"]);
 
-        match first_tok {
-            "BUF_X1" => {
-                if let (Some(a), Some(y)) = (pins.get("A"), pins.get("Y")) {
-                    let a = ensure_const(a, nl);
-                    nl.nodes.insert(y.clone(), GateOp::Buf(a));
-                    cell_count += 1;
+        // 1. Tie-high / Tie-low constant cells
+        if matches!(
+            canon.as_str(),
+            "conb" | "tiehi" | "tielo" | "logic1" | "logic0"
+        ) {
+            if let Some(hi) = pin_any(&pins, &["HI", "L_HI", "Z", "Y"])
+                && canon != "tielo"
+                && canon != "logic0"
+            {
+                nl.nodes.insert(hi, GateOp::Const(true));
+                matched = true;
+            }
+            if let Some(lo) = pin_any(&pins, &["LO", "L_LO", "Z", "Y"])
+                && canon != "tiehi"
+                && canon != "logic1"
+            {
+                nl.nodes.insert(lo, GateOp::Const(false));
+                matched = true;
+            }
+        }
+        // 2. Flip-Flops (all PDKs — mandatory glitch barriers!)
+        else if canon.starts_with("$_dff")
+            || canon.starts_with("$_sdff")
+            || canon.starts_with("$_aldff")
+            || canon.starts_with("df")
+            || canon.starts_with("edf")
+            || canon.starts_with("sdf")
+            || canon.starts_with("async_dff")
+            || canon.starts_with("dlh")
+        {
+            if let Some(d_raw) = pin_any(&pins, &["D", "d"]) {
+                let d = ensure_const(&d_raw, nl);
+                if let Some(q) = pin_any(&pins, &["Q", "q"]) {
+                    nl.nodes.insert(q.clone(), GateOp::Dff { d: d.clone() });
+                    matched = true;
+                    if let Some(qn) = pin_any(&pins, &["Q_N", "QN", "qn"]) {
+                        nl.nodes.insert(qn, GateOp::Not(q));
+                    }
+                } else if let Some(qn) = pin_any(&pins, &["Q_N", "QN", "qn"]) {
+                    let q_int = mk_tmp(nl, GateOp::Dff { d });
+                    nl.nodes.insert(qn, GateOp::Not(q_int));
+                    matched = true;
                 }
             }
-            "INV_X1" => {
-                if let (Some(a), Some(y)) = (pins.get("A"), pins.get("Y")) {
-                    let a = ensure_const(a, nl);
-                    nl.nodes.insert(y.clone(), GateOp::Not(a));
-                    cell_count += 1;
-                }
+        }
+        // 3. Buffers & Inverters
+        else if matches!(
+            canon.as_str(),
+            "$_buf_" | "buf" | "clkbuf" | "bufbuf" | "dlygate" | "dlymetal" | "dlygate4sd3"
+        ) {
+            if let (Some(a_r), Some(y)) = (pin_any(&pins, &["A", "I"]), out_pin) {
+                let a = ensure_const(&a_r, nl);
+                nl.nodes.insert(y, GateOp::Buf(a));
+                matched = true;
             }
-            "AND2_X1" | "NAND2_X1" | "OR2_X1" | "NOR2_X1" | "XOR2_X1" | "XNOR2_X1" => {
-                if let (Some(a), Some(b_w), Some(y)) = (pins.get("A"), pins.get("B"), pins.get("Y"))
-                {
-                    let a = ensure_const(a, nl);
-                    let b_w = ensure_const(b_w, nl);
-                    let op = match first_tok {
-                        "AND2_X1" => GateOp::And(a, b_w),
-                        "NAND2_X1" => GateOp::Nand(a, b_w),
-                        "OR2_X1" => GateOp::Or(a, b_w),
-                        "NOR2_X1" => GateOp::Nor(a, b_w),
-                        "XOR2_X1" => GateOp::Xor(a, b_w),
-                        _ => GateOp::Xnor(a, b_w),
+        } else if matches!(
+            canon.as_str(),
+            "$_not_" | "inv" | "clkinv" | "einvp" | "einvn"
+        ) {
+            if let (Some(a_r), Some(y)) = (pin_any(&pins, &["A", "I"]), out_pin) {
+                let a = ensure_const(&a_r, nl);
+                nl.nodes.insert(y, GateOp::Not(a));
+                matched = true;
+            }
+        }
+        // 4. 2-Input Primitive Gates (incl. Yosys $_ANDNOT_, $_ORNOT_, Sky130 and2b/nand2b/or2b/nor2b)
+        else if matches!(
+            canon.as_str(),
+            "$_and_"
+                | "and2"
+                | "$_nand_"
+                | "nand2"
+                | "$_or_"
+                | "or2"
+                | "$_nor_"
+                | "nor2"
+                | "$_xor_"
+                | "xor2"
+                | "$_xnor_"
+                | "xnor2"
+                | "$_andnot_"
+                | "$_ornot_"
+                | "and2b"
+                | "nand2b"
+                | "or2b"
+                | "nor2b"
+        ) {
+            let a_opt = pin_any(&pins, &["A", "A1", "A_N"]);
+            let b_opt = pin_any(&pins, &["B", "A2", "B_N"]);
+            if let (Some(a_r), Some(b_r), Some(y)) = (a_opt, b_opt, out_pin) {
+                let a = ensure_const(&a_r, nl);
+                let b_w = ensure_const(&b_r, nl);
+                let op = match canon.as_str() {
+                    "$_and_" | "and2" => GateOp::And(a, b_w),
+                    "$_nand_" | "nand2" => GateOp::Nand(a, b_w),
+                    "$_or_" | "or2" => GateOp::Or(a, b_w),
+                    "$_nor_" | "nor2" => GateOp::Nor(a, b_w),
+                    "$_xor_" | "xor2" => GateOp::Xor(a, b_w),
+                    "$_xnor_" | "xnor2" => GateOp::Xnor(a, b_w),
+                    "$_andnot_" => {
+                        let nb = mk_tmp(nl, GateOp::Not(b_w));
+                        GateOp::And(a, nb)
+                    }
+                    "$_ornot_" => {
+                        let nb = mk_tmp(nl, GateOp::Not(b_w));
+                        GateOp::Or(a, nb)
+                    }
+                    "and2b" => {
+                        let na = mk_tmp(nl, GateOp::Not(a));
+                        GateOp::And(na, b_w)
+                    }
+                    "nand2b" => {
+                        let na = mk_tmp(nl, GateOp::Not(a));
+                        GateOp::Nand(na, b_w)
+                    }
+                    "or2b" => {
+                        let nb = mk_tmp(nl, GateOp::Not(b_w));
+                        GateOp::Or(a, nb)
+                    }
+                    _ => {
+                        // nor2b
+                        let nb = mk_tmp(nl, GateOp::Not(b_w));
+                        GateOp::Nor(a, nb)
+                    }
+                };
+                nl.nodes.insert(y, op);
+                matched = true;
+            }
+        }
+        // 5. 3- and 4-Input Gates (AND3/4, NAND3/4, OR3/4, NOR3/4, XOR3, XNOR3, and3b/nand3b/or3b/nor3b)
+        else if matches!(
+            canon.as_str(),
+            "and3"
+                | "and4"
+                | "nand3"
+                | "nand4"
+                | "or3"
+                | "or4"
+                | "nor3"
+                | "nor4"
+                | "xor3"
+                | "xnor3"
+                | "and3b"
+                | "and4b"
+                | "nand3b"
+                | "nand4b"
+                | "or3b"
+                | "or4b"
+                | "nor3b"
+                | "nor4b"
+        ) {
+            let mut ins = Vec::new();
+            if let Some(a_r) = pin_any(&pins, &["A", "A1", "A_N"]) {
+                let mut w = ensure_const(&a_r, nl);
+                if pins.contains_key("A_N") {
+                    w = mk_tmp(nl, GateOp::Not(w));
+                }
+                ins.push(w);
+            }
+            if let Some(b_r) = pin_any(&pins, &["B", "A2"]) {
+                ins.push(ensure_const(&b_r, nl));
+            }
+            if let Some(c_r) = pin_any(&pins, &["C", "A3", "C_N"]) {
+                let mut w = ensure_const(&c_r, nl);
+                if pins.contains_key("C_N") {
+                    w = mk_tmp(nl, GateOp::Not(w));
+                }
+                ins.push(w);
+            }
+            if let Some(d_r) = pin_any(&pins, &["D", "A4", "D_N"]) {
+                let mut w = ensure_const(&d_r, nl);
+                if pins.contains_key("D_N") {
+                    w = mk_tmp(nl, GateOp::Not(w));
+                }
+                ins.push(w);
+            }
+            if ins.len() >= 2
+                && let Some(y) = out_pin
+            {
+                let is_and = canon.starts_with("and") || canon.starts_with("nand");
+                let is_xor = canon.starts_with("xor") || canon.starts_with("xnor");
+                let is_inv = canon.starts_with("nand")
+                    || canon.starts_with("nor")
+                    || canon.starts_with("xnor");
+                let mut acc = ins[0].clone();
+                for nxt in &ins[1..] {
+                    let op = if is_and {
+                        GateOp::And(acc, nxt.clone())
+                    } else if is_xor {
+                        GateOp::Xor(acc, nxt.clone())
+                    } else {
+                        GateOp::Or(acc, nxt.clone())
                     };
-                    nl.nodes.insert(y.clone(), op);
-                    cell_count += 1;
+                    acc = mk_tmp(nl, op);
                 }
-            }
-            "MUX2_X1" => {
-                if let (Some(a), Some(b_w), Some(s), Some(y)) =
-                    (pins.get("A"), pins.get("B"), pins.get("S"), pins.get("Y"))
-                {
-                    let a = ensure_const(a, nl);
-                    let b_w = ensure_const(b_w, nl);
-                    let s = ensure_const(s, nl);
-                    nl.nodes
-                        .insert(y.clone(), GateOp::Mux { sel: s, a, b: b_w });
-                    cell_count += 1;
+                if is_inv {
+                    nl.nodes.insert(y, GateOp::Not(acc));
+                } else {
+                    nl.nodes.insert(y, GateOp::Buf(acc));
                 }
+                matched = true;
             }
-            "DFF_X1" | "DFFR_X1" => {
-                if let (Some(d), Some(q)) = (pins.get("D"), pins.get("Q")) {
-                    let d = ensure_const(d, nl);
-                    nl.nodes.insert(q.clone(), GateOp::Dff { d });
-                    cell_count += 1;
+        }
+        // 6. 2:1 Multiplexers (MUX2, MUX2I, $_MUX_, $_NMUX_)
+        else if matches!(canon.as_str(), "$_mux_" | "$_nmux_" | "mux2" | "mux2i") {
+            let a_opt = pin_any(&pins, &["A0", "A"]);
+            let b_opt = pin_any(&pins, &["A1", "B"]);
+            let s_opt = pin_any(&pins, &["S", "SEL"]);
+            if let (Some(a_r), Some(b_r), Some(s_r), Some(y)) = (a_opt, b_opt, s_opt, out_pin) {
+                let a = ensure_const(&a_r, nl);
+                let b_w = ensure_const(&b_r, nl);
+                let sel = ensure_const(&s_r, nl);
+                if matches!(canon.as_str(), "$_nmux_" | "mux2i") {
+                    let m = mk_tmp(nl, GateOp::Mux { sel, a, b: b_w });
+                    nl.nodes.insert(y, GateOp::Not(m));
+                } else {
+                    nl.nodes.insert(y, GateOp::Mux { sel, a, b: b_w });
                 }
+                matched = true;
             }
-            _ => {}
+        }
+        // 7. Compound AOI / OAI / AO / OA Cells (Yosys $_AOI3/4_, $_OAI3/4_, Sky130 a21oi/a22oi/o21ai/..., Nangate/ASAP7 AOI21/AOI22/OAI21/OAI22)
+        else if matches!(
+            canon.as_str(),
+            "$_aoi3_"
+                | "$_oai3_"
+                | "$_aoi4_"
+                | "$_oai4_"
+                | "aoi21"
+                | "aoi22"
+                | "oai21"
+                | "oai22"
+                | "a21o"
+                | "a21oi"
+                | "a22o"
+                | "a22oi"
+                | "a211o"
+                | "a211oi"
+                | "a31o"
+                | "a31oi"
+                | "a21bo"
+                | "a21boi"
+                | "o21a"
+                | "o21ai"
+                | "o22a"
+                | "o22ai"
+                | "o211a"
+                | "o211ai"
+                | "o31a"
+                | "o31ai"
+                | "o21ba"
+                | "o21bai"
+        ) && let Some(y) = out_pin
+        {
+            let is_aoi = canon.starts_with("$_aoi")
+                || canon.starts_with("aoi")
+                || canon.starts_with("a2")
+                || canon.starts_with("a3");
+            let is_inv = canon.ends_with("oi")
+                || canon.ends_with("ai")
+                || canon.starts_with("$_aoi")
+                || canon.starts_with("$_oai")
+                || canon.starts_with("aoi")
+                || canon.starts_with("oai");
+
+            let a1 = pin_any(&pins, &["A1", "A"]).map(|w| ensure_const(&w, nl));
+            let a2 = pin_any(&pins, &["A2", "B"]).map(|w| ensure_const(&w, nl));
+            let a3 = pin_any(&pins, &["A3"]).map(|w| ensure_const(&w, nl));
+            let b1 = pin_any(&pins, &["B1", "C", "B1_N"]).map(|w| {
+                let mut x = ensure_const(&w, nl);
+                if pins.contains_key("B1_N") {
+                    x = mk_tmp(nl, GateOp::Not(x));
+                }
+                x
+            });
+            let b2 = pin_any(&pins, &["B2", "D"]).map(|w| ensure_const(&w, nl));
+            let c1 = pin_any(&pins, &["C1"]).map(|w| ensure_const(&w, nl));
+
+            // Handle Nangate45 AOI21/OAI21 pin ordering where `A` is single pin and `B1,B2` is pair
+            let (grp_a, grp_b) = if pins.contains_key("A")
+                && pins.contains_key("B1")
+                && pins.contains_key("B2")
+                && !pins.contains_key("A2")
+            {
+                let g1 = vec![ensure_const(&pins["B1"], nl), ensure_const(&pins["B2"], nl)];
+                let g2 = vec![ensure_const(&pins["A"], nl)];
+                (g1, g2)
+            } else {
+                let mut g1 = Vec::new();
+                if let Some(x) = a1 {
+                    g1.push(x);
+                }
+                if let Some(x) = a2 {
+                    g1.push(x);
+                }
+                if let Some(x) = a3 {
+                    g1.push(x);
+                }
+                let mut g2 = Vec::new();
+                if let Some(x) = b1 {
+                    g2.push(x);
+                }
+                if let Some(x) = b2 {
+                    g2.push(x);
+                }
+                (g1, g2)
+            };
+
+            if grp_a.len() >= 2 && !grp_b.is_empty() {
+                let mut inner_a = grp_a[0].clone();
+                for nxt in &grp_a[1..] {
+                    inner_a = mk_tmp(
+                        nl,
+                        if is_aoi {
+                            GateOp::And(inner_a, nxt.clone())
+                        } else {
+                            GateOp::Or(inner_a, nxt.clone())
+                        },
+                    );
+                }
+                let mut inner_b = grp_b[0].clone();
+                for nxt in &grp_b[1..] {
+                    inner_b = mk_tmp(
+                        nl,
+                        if is_aoi {
+                            GateOp::And(inner_b, nxt.clone())
+                        } else {
+                            GateOp::Or(inner_b, nxt.clone())
+                        },
+                    );
+                }
+                let mut comb = mk_tmp(
+                    nl,
+                    if is_aoi {
+                        GateOp::Or(inner_a, inner_b)
+                    } else {
+                        GateOp::And(inner_a, inner_b)
+                    },
+                );
+                if let Some(cx) = c1 {
+                    comb = mk_tmp(
+                        nl,
+                        if is_aoi {
+                            GateOp::Or(comb, cx)
+                        } else {
+                            GateOp::And(comb, cx)
+                        },
+                    );
+                }
+                if is_inv {
+                    nl.nodes.insert(y, GateOp::Not(comb));
+                } else {
+                    nl.nodes.insert(y, GateOp::Buf(comb));
+                }
+                matched = true;
+            }
+        }
+
+        if matched {
+            cell_count += 1;
+            match family {
+                PdkFamily::ThermoCmos5 => saw_cmos5 = true,
+                PdkFamily::Sky130 => saw_sky130 = true,
+                PdkFamily::IhpSg13g2 => saw_ihp = true,
+                PdkFamily::NangateAsap7 => saw_ng_asap = true,
+                PdkFamily::YosysGeneric => saw_yosys_gen = true,
+            }
         }
     }
-    cell_count
+
+    let families = [saw_cmos5, saw_sky130, saw_ihp, saw_ng_asap, saw_yosys_gen]
+        .into_iter()
+        .filter(|&b| b)
+        .count();
+    let mode = if saw_sky130 && families == 1 {
+        "sky130-hd"
+    } else if saw_ihp && families == 1 {
+        "ihp-sg13g2"
+    } else if saw_yosys_gen && families == 1 {
+        "yosys-generic-rtlil"
+    } else if saw_ng_asap && families == 1 {
+        "nangate45-asap7"
+    } else if saw_cmos5 && families == 1 {
+        "yosys-liberty-5nm"
+    } else {
+        "multi-pdk-gate-netlist"
+    };
+    (cell_count, mode)
 }
 
 /// Recursive-descent boolean expression parser for behavioral Verilog RTL (`|`, `^`, `&`, `~`, `(...)`).
@@ -651,20 +1185,460 @@ impl<'a> ExprParser<'a> {
     }
 }
 
-/// Parse behavioral Verilog (`wire ... = ...`, `assign ... = ...`, and `always @(posedge clk)` `<=`)
-/// on bit-slice 0 (representing every uniform bit-lane of vector gadgets!).
+#[derive(Debug, Clone)]
+struct VerilogFunction {
+    name: String,
+    ret_width: usize,
+    params: Vec<(String, usize)>,
+    body_stmts: Vec<(String, String)>,
+}
+
+fn parse_verilog_literal_bits(tok: &str) -> Option<Vec<bool>> {
+    let t = tok.trim().replace('_', "");
+    let (w_str, rest) = t.split_once('\'')?;
+    let width: usize = if w_str.is_empty() {
+        1
+    } else {
+        w_str.parse().ok()?
+    };
+    let mut chars = rest.chars();
+    let base = chars.next()?.to_ascii_lowercase();
+    let digits: String = chars.collect();
+    let val: u128 = match base {
+        'b' => u128::from_str_radix(&digits, 2).ok()?,
+        'h' => u128::from_str_radix(&digits, 16).ok()?,
+        'd' => digits.parse::<u128>().ok()?,
+        'o' => u128::from_str_radix(&digits, 8).ok()?,
+        _ => return None,
+    };
+    let mut bits = Vec::with_capacity(width.clamp(1, 64));
+    for i in 0..width.clamp(1, 64) {
+        bits.push(((val >> i) & 1) != 0);
+    }
+    Some(bits)
+}
+
+/// Extract IEEE 1364-2001 `function [msb:lsb] fname; input ...; begin ... end endfunction` blocks
+/// and return `(functions_map, module_body_without_functions)`.
+fn extract_verilog_functions(clean: &str) -> (HashMap<String, VerilogFunction>, String) {
+    let mut fns = HashMap::new();
+    let mut stripped = String::with_capacity(clean.len());
+    let mut rest = clean;
+
+    while let Some(fpos) = rest.find("function ") {
+        // Verify word boundary before `function`
+        let prev_ok = fpos == 0
+            || !(rest.as_bytes()[fpos - 1].is_ascii_alphanumeric()
+                || rest.as_bytes()[fpos - 1] == b'_');
+        if !prev_ok {
+            stripped.push_str(&rest[..fpos + 9]);
+            rest = &rest[fpos + 9..];
+            continue;
+        }
+        stripped.push_str(&rest[..fpos]);
+        let after_fn = &rest[fpos + 9..];
+        let Some(end_pos) = after_fn.find("endfunction") else {
+            stripped.push_str(&rest[fpos..]);
+            rest = "";
+            break;
+        };
+        let fn_block = &after_fn[..end_pos];
+        rest = &after_fn[end_pos + 11..];
+
+        // Parse header up to first `;`
+        if let Some((hdr_raw, body_all)) = fn_block.split_once(';') {
+            let mut hdr = hdr_raw.trim();
+            for kw in ["automatic ", "signed ", "wire ", "reg "] {
+                if let Some(s) = hdr.strip_prefix(kw) {
+                    hdr = s.trim_start();
+                }
+            }
+            let mut ret_width = 1usize;
+            if let Some(after_lb) = hdr.strip_prefix('[')
+                && let Some(rb) = after_lb.find(']')
+            {
+                if let Some((a, b)) = after_lb[..rb].split_once(':')
+                    && let (Ok(msb), Ok(lsb)) =
+                        (a.trim().parse::<usize>(), b.trim().parse::<usize>())
+                {
+                    ret_width = msb.max(lsb) - msb.min(lsb) + 1;
+                }
+                hdr = after_lb[rb + 1..].trim_start();
+            }
+            let fn_name: String = hdr
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if fn_name.is_empty() {
+                continue;
+            }
+            let mut params = Vec::new();
+            let mut body_stmts = Vec::new();
+            let mut in_begin = false;
+            for stmt_raw in body_all.split(';') {
+                let mut s = stmt_raw.trim();
+                if s.is_empty() {
+                    continue;
+                }
+                if let Some(after_b) = s.strip_prefix("begin") {
+                    in_begin = true;
+                    s = after_b.trim();
+                    if s.is_empty() {
+                        continue;
+                    }
+                }
+                if s == "end" || s.starts_with("end ") {
+                    continue;
+                }
+                if !in_begin {
+                    if let Some(after_in) = s.strip_prefix("input ") {
+                        let mut ib = after_in.trim_start();
+                        for kw in ["wire ", "reg ", "signed "] {
+                            if let Some(x) = ib.strip_prefix(kw) {
+                                ib = x.trim_start();
+                            }
+                        }
+                        let mut pw = 1usize;
+                        if let Some(after_lb) = ib.strip_prefix('[')
+                            && let Some(rb) = after_lb.find(']')
+                        {
+                            if let Some((a, b)) = after_lb[..rb].split_once(':')
+                                && let (Ok(msb), Ok(lsb)) =
+                                    (a.trim().parse::<usize>(), b.trim().parse::<usize>())
+                            {
+                                pw = msb.max(lsb) - msb.min(lsb) + 1;
+                            }
+                            ib = after_lb[rb + 1..].trim_start();
+                        }
+                        for pn in ib.split(',') {
+                            let n = norm_wire(pn);
+                            if !n.is_empty() {
+                                params.push((n, pw));
+                            }
+                        }
+                    }
+                } else {
+                    let s = s.trim_start_matches("begin").trim();
+                    let s = s.strip_suffix("end").unwrap_or(s).trim();
+                    if let Some((lhs, rhs)) = s.split_once('=') {
+                        let l = norm_wire(lhs);
+                        let r = rhs.trim().to_string();
+                        if !l.is_empty() && !r.is_empty() {
+                            body_stmts.push((l, r));
+                        }
+                    }
+                }
+            }
+            fns.insert(
+                fn_name.clone(),
+                VerilogFunction {
+                    name: fn_name,
+                    ret_width,
+                    params,
+                    body_stmts,
+                },
+            );
+        }
+    }
+    stripped.push_str(rest);
+    (fns, stripped)
+}
+
+/// Multi-bit vector expression bit-blaster supporting `|`, `^`, `&`, `~`, `(...)`,
+/// concatenations `{a, b}`, bit/range slices `x[3:2]` / `x[0]`, literals `4'b1010`,
+/// and nested Verilog `function` calls! Returns LSB-first `Vec<String>` of bit node IDs.
+struct VecExprParser<'a> {
+    s: &'a str,
+    pos: usize,
+    tmp_id: &'a mut usize,
+    nl: &'a mut CircuitNetlist,
+    fns: &'a HashMap<String, VerilogFunction>,
+    locals: &'a HashMap<String, Vec<String>>,
+    call_depth: usize,
+}
+
+impl<'a> VecExprParser<'a> {
+    fn skip_ws(&mut self) {
+        let b = self.s.as_bytes();
+        while self.pos < b.len() && b[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<u8> {
+        self.skip_ws();
+        self.s.as_bytes().get(self.pos).copied()
+    }
+
+    fn new_tmp(&mut self, op: GateOp) -> String {
+        let id = *self.tmp_id;
+        *self.tmp_id += 1;
+        let name = format!("__vexpr_{id}");
+        self.nl.nodes.insert(name.clone(), op);
+        name
+    }
+
+    fn align_binop(
+        &mut self,
+        lhs: Vec<String>,
+        rhs: Vec<String>,
+        make_op: impl Fn(String, String) -> GateOp,
+    ) -> Vec<String> {
+        let w = lhs.len().max(rhs.len());
+        let zero = || "__CONST_0".to_string();
+        if w > lhs.len() || w > rhs.len() {
+            self.nl
+                .nodes
+                .entry("__CONST_0".to_string())
+                .or_insert(GateOp::Const(false));
+        }
+        let mut out = Vec::with_capacity(w);
+        for i in 0..w {
+            let a = lhs.get(i).cloned().unwrap_or_else(zero);
+            let b = rhs.get(i).cloned().unwrap_or_else(zero);
+            out.push(self.new_tmp(make_op(a, b)));
+        }
+        out
+    }
+
+    fn parse_or(&mut self) -> Option<Vec<String>> {
+        let mut lhs = self.parse_xor()?;
+        while self.peek() == Some(b'|') {
+            self.pos += 1;
+            let rhs = self.parse_xor()?;
+            lhs = self.align_binop(lhs, rhs, GateOp::Or);
+        }
+        Some(lhs)
+    }
+
+    fn parse_xor(&mut self) -> Option<Vec<String>> {
+        let mut lhs = self.parse_and()?;
+        while self.peek() == Some(b'^') {
+            self.pos += 1;
+            let rhs = self.parse_and()?;
+            lhs = self.align_binop(lhs, rhs, GateOp::Xor);
+        }
+        Some(lhs)
+    }
+
+    fn parse_and(&mut self) -> Option<Vec<String>> {
+        let mut lhs = self.parse_unary()?;
+        while self.peek() == Some(b'&') {
+            self.pos += 1;
+            let rhs = self.parse_unary()?;
+            lhs = self.align_binop(lhs, rhs, GateOp::And);
+        }
+        Some(lhs)
+    }
+
+    fn parse_unary(&mut self) -> Option<Vec<String>> {
+        if self.peek() == Some(b'~') || self.peek() == Some(b'!') {
+            self.pos += 1;
+            let inner = self.parse_unary()?;
+            return Some(
+                inner
+                    .into_iter()
+                    .map(|b| self.new_tmp(GateOp::Not(b)))
+                    .collect(),
+            );
+        }
+        if self.peek() == Some(b'(') {
+            self.pos += 1;
+            let inner = self.parse_or()?;
+            if self.peek() == Some(b')') {
+                self.pos += 1;
+            }
+            return Some(inner);
+        }
+        // Concatenation `{msb_expr, ..., lsb_expr}` (Verilog MSB-first -> internal LSB-first!)
+        if self.peek() == Some(b'{') {
+            self.pos += 1;
+            let mut parts: Vec<Vec<String>> = Vec::new();
+            loop {
+                if self.peek() == Some(b'}') {
+                    self.pos += 1;
+                    break;
+                }
+                let part = self.parse_or()?;
+                parts.push(part);
+                if self.peek() == Some(b',') {
+                    self.pos += 1;
+                } else {
+                    if self.peek() == Some(b'}') {
+                        self.pos += 1;
+                    }
+                    break;
+                }
+            }
+            let mut lsb_first = Vec::new();
+            for p in parts.into_iter().rev() {
+                lsb_first.extend(p);
+            }
+            return Some(lsb_first);
+        }
+        self.parse_atom()
+    }
+
+    fn resolve_signal_vec(&mut self, name: &str) -> Vec<String> {
+        if let Some(v) = self.locals.get(name) {
+            return v.clone();
+        }
+        if let Some(&w) = self.nl.signal_widths.get(name) {
+            return (0..w).map(|b| format!("{name}[{b}]")).collect();
+        }
+        // Check if scalar exists directly
+        if self.nl.inputs.contains_key(name)
+            || self.nl.nodes.contains_key(name)
+            || self.nl.outputs.contains(name)
+        {
+            return vec![name.to_string()];
+        }
+        vec![format!("{name}[0]")]
+    }
+
+    fn parse_atom(&mut self) -> Option<Vec<String>> {
+        self.skip_ws();
+        let start = self.pos;
+        let b = self.s.as_bytes();
+        while self.pos < b.len()
+            && (b[self.pos].is_ascii_alphanumeric() || matches!(b[self.pos], b'_' | b'\''))
+        {
+            self.pos += 1;
+        }
+        if self.pos == start {
+            return None;
+        }
+        let tok = &self.s[start..self.pos];
+        if let Some(bits) = parse_verilog_literal_bits(tok) {
+            return Some(
+                bits.into_iter()
+                    .map(|cv| self.new_tmp(GateOp::Const(cv)))
+                    .collect(),
+            );
+        }
+        if let Some(cv) = parse_const_bit(tok) {
+            return Some(vec![self.new_tmp(GateOp::Const(cv))]);
+        }
+
+        // Function call `fname(arg0, arg1, ...)`
+        if self.peek() == Some(b'(')
+            && self.call_depth < 16
+            && let Some(fdef) = self.fns.get(tok).cloned()
+        {
+            self.pos += 1; // consume '('
+            let mut args: Vec<Vec<String>> = Vec::new();
+            loop {
+                if self.peek() == Some(b')') {
+                    self.pos += 1;
+                    break;
+                }
+                let arg = self.parse_or()?;
+                args.push(arg);
+                if self.peek() == Some(b',') {
+                    self.pos += 1;
+                } else {
+                    if self.peek() == Some(b')') {
+                        self.pos += 1;
+                    }
+                    break;
+                }
+            }
+            let mut fn_locals: HashMap<String, Vec<String>> = HashMap::new();
+            for ((pname, pwidth), mut aval) in fdef.params.into_iter().zip(args) {
+                while aval.len() < pwidth {
+                    aval.push(self.new_tmp(GateOp::Const(false)));
+                }
+                aval.truncate(pwidth);
+                fn_locals.insert(pname, aval);
+            }
+            for (lhs_var, rhs_expr) in &fdef.body_stmts {
+                let mut sub = VecExprParser {
+                    s: rhs_expr,
+                    pos: 0,
+                    tmp_id: self.tmp_id,
+                    nl: self.nl,
+                    fns: self.fns,
+                    locals: &fn_locals,
+                    call_depth: self.call_depth + 1,
+                };
+                if let Some(val) = sub.parse_or() {
+                    fn_locals.insert(lhs_var.clone(), val);
+                }
+            }
+            if let Some(mut ret) = fn_locals.remove(&fdef.name) {
+                while ret.len() < fdef.ret_width {
+                    ret.push(self.new_tmp(GateOp::Const(false)));
+                }
+                ret.truncate(fdef.ret_width);
+                return Some(ret);
+            }
+            return None;
+        }
+
+        let base_vec = self.resolve_signal_vec(tok);
+
+        // Optional bit-index `[i]` or slice `[hi:lo]`
+        if self.peek() == Some(b'[') {
+            self.pos += 1;
+            let idx_start = self.pos;
+            while self.pos < b.len() && b[self.pos] != b']' {
+                self.pos += 1;
+            }
+            let inner = self.s[idx_start..self.pos].trim();
+            if self.pos < b.len() && b[self.pos] == b']' {
+                self.pos += 1;
+            }
+            if let Some((hi_s, lo_s)) = inner.split_once(':')
+                && let (Ok(hi), Ok(lo)) =
+                    (hi_s.trim().parse::<usize>(), lo_s.trim().parse::<usize>())
+            {
+                let a = lo.min(hi);
+                let z = lo.max(hi);
+                let mut sliced = Vec::with_capacity(z - a + 1);
+                for bit in a..=z {
+                    sliced.push(
+                        base_vec
+                            .get(bit)
+                            .cloned()
+                            .unwrap_or_else(|| self.new_tmp(GateOp::Const(false))),
+                    );
+                }
+                return Some(sliced);
+            } else if let Ok(bit) = inner.parse::<usize>() {
+                let bnode = base_vec
+                    .get(bit)
+                    .cloned()
+                    .unwrap_or_else(|| self.new_tmp(GateOp::Const(false)));
+                return Some(vec![bnode]);
+            }
+        }
+
+        Some(base_vec)
+    }
+}
+
+/// Parse behavioral Verilog (`wire ... = ...`, `assign ... = ...`, `function ... endfunction`,
+/// and `always @(posedge clk)` `<=`) — automatically using full multi-bit vector bit-blasting
+/// when functions, bit-slices, or concatenations are present!
 fn parse_behavioral_verilog(clean: &str, nl: &mut CircuitNetlist) {
+    let (fns, body_src) = extract_verilog_functions(clean);
+    let use_vector_mode = !fns.is_empty() || body_src.contains('{');
     let mut tmp_id = 0usize;
     let mut in_reset_branch = false;
     let mut brace_depth_reset = 0i32;
+    let empty_locals: HashMap<String, Vec<String>> = HashMap::new();
 
     // Extract active-clock statements (skip reset `if (!rst_n) begin ... end` assignments)
-    for raw_line in clean.lines() {
+    for raw_line in body_src.lines() {
         let line = raw_line.trim();
         if line.is_empty() {
             continue;
         }
         if line.contains("if (!rst_n)") || line.contains("if (rst)") {
+            // Single-line reset statement (e.g. Yosys `if (!rst_n) a_q[0] <= 1'h0;`): skip just this line!
+            if !line.contains("begin") && line.ends_with(';') {
+                continue;
+            }
             in_reset_branch = true;
             brace_depth_reset = 0;
         }
@@ -672,18 +1646,23 @@ fn parse_behavioral_verilog(clean: &str, nl: &mut CircuitNetlist) {
             if line.contains("begin") {
                 brace_depth_reset += 1;
             }
-            if line.contains("end else") || line.contains("else begin") {
+            if line.contains("end else") || line.contains("else begin") || line.starts_with("else ")
+            {
                 in_reset_branch = false;
+                if !line.starts_with("else ") {
+                    continue;
+                }
+            } else {
+                if line.contains("end") && brace_depth_reset > 0 {
+                    brace_depth_reset -= 1;
+                    if brace_depth_reset == 0 {
+                        in_reset_branch = false;
+                    }
+                }
                 continue;
             }
-            if line.contains("end") && brace_depth_reset > 0 {
-                brace_depth_reset -= 1;
-                if brace_depth_reset == 0 {
-                    in_reset_branch = false;
-                }
-            }
-            continue;
         }
+        let line = line.strip_prefix("else ").unwrap_or(line).trim();
 
         for part in line.split(';') {
             let s = part.trim();
@@ -700,11 +1679,50 @@ fn parse_behavioral_verilog(clean: &str, nl: &mut CircuitNetlist) {
                 {
                     continue;
                 }
-                let lhs_vec = format!("{lhs_base}[0]");
-                let lhs = if nl.outputs.contains(&lhs_vec) || nl.nodes.contains_key(&lhs_vec) {
-                    lhs_vec
+                if use_vector_mode {
+                    let mut vparser = VecExprParser {
+                        s: rhs_raw.trim(),
+                        pos: 0,
+                        tmp_id: &mut tmp_id,
+                        nl,
+                        fns: &fns,
+                        locals: &empty_locals,
+                        call_depth: 0,
+                    };
+                    if let Some(bits) = vparser.parse_or() {
+                        let w = nl
+                            .signal_widths
+                            .get(&lhs_base)
+                            .copied()
+                            .unwrap_or(bits.len())
+                            .min(64);
+                        if w == 1 && !nl.signal_widths.contains_key(&lhs_base) {
+                            let target = if lhs_base.contains('[') {
+                                lhs_base
+                            } else {
+                                format!("{lhs_base}[0]")
+                            };
+                            if let Some(d_node) = bits.first() {
+                                nl.nodes.insert(target, GateOp::Dff { d: d_node.clone() });
+                            }
+                        } else {
+                            for (bi, d_node) in bits.into_iter().take(w).enumerate() {
+                                nl.nodes
+                                    .insert(format!("{lhs_base}[{bi}]"), GateOp::Dff { d: d_node });
+                            }
+                        }
+                    }
+                    continue;
+                }
+                let lhs = if lhs_base.contains('[') {
+                    lhs_base
                 } else {
-                    format!("{lhs_base}[0]")
+                    let lhs_vec = format!("{lhs_base}[0]");
+                    if nl.outputs.contains(&lhs_vec) || nl.nodes.contains_key(&lhs_vec) {
+                        lhs_vec
+                    } else {
+                        format!("{lhs_base}[0]")
+                    }
                 };
                 let mut parser = ExprParser {
                     s: rhs_raw.trim(),
@@ -736,6 +1754,36 @@ fn parse_behavioral_verilog(clean: &str, nl: &mut CircuitNetlist) {
                     .map(norm_wire)
                     .unwrap_or_default();
                 if lhs_tok.is_empty() {
+                    continue;
+                }
+                if use_vector_mode {
+                    let mut vparser = VecExprParser {
+                        s: rhs_raw.trim(),
+                        pos: 0,
+                        tmp_id: &mut tmp_id,
+                        nl,
+                        fns: &fns,
+                        locals: &empty_locals,
+                        call_depth: 0,
+                    };
+                    if let Some(bits) = vparser.parse_or() {
+                        if lhs_tok.contains('[') {
+                            if let Some(b0) = bits.first() {
+                                nl.nodes.insert(lhs_tok, GateOp::Buf(b0.clone()));
+                            }
+                        } else {
+                            let w = nl
+                                .signal_widths
+                                .get(&lhs_tok)
+                                .copied()
+                                .unwrap_or(bits.len())
+                                .min(64);
+                            for (bi, bnode) in bits.into_iter().take(w).enumerate() {
+                                nl.nodes
+                                    .insert(format!("{lhs_tok}[{bi}]"), GateOp::Buf(bnode));
+                            }
+                        }
+                    }
                     continue;
                 }
                 let lhs = if lhs_tok.contains('[') {
@@ -1218,9 +2266,9 @@ pub fn verify_verilog_probing_security(
     let mut nl = CircuitNetlist::default();
     parse_ports_and_module_name(&clean, &mut nl);
 
-    let cell_count = try_parse_yosys_liberty(&clean, &mut nl);
+    let (cell_count, pdk_mode) = try_parse_multi_pdk_cells(&clean, &mut nl);
     if cell_count > 0 {
-        nl.parser_mode = "yosys-liberty-5nm".to_string();
+        nl.parser_mode = pdk_mode.to_string();
     } else {
         nl.parser_mode = "behavioral-verilog".to_string();
         parse_behavioral_verilog(&clean, &mut nl);
@@ -1675,5 +2723,146 @@ mod tests {
             "behavioral DOM Keccak MUST pass: {:?}",
             r_kdom.findings
         );
+    }
+
+    #[test]
+    fn test_multi_pdk_sky130_ihp_nangate_asap7_yosys_generic_and_fn_inlining() {
+        use crate::formal::opentitan_aes_dom_rtl::{
+            emit_opentitan_aes_dom_gf2p4_unreg_verilog, emit_opentitan_aes_dom_gf2p4_verilog,
+        };
+
+        // 1. SkyWater 130nm HD (`sky130_fd_sc_hd__*`) — Naive FAIL vs. DOM PASS
+        let sky130_naive = "module sky130_naive(input a0, input a1, input b0, input b1, input z0, output c0, output c1);\n\
+            wire d00, d01, d10, d11, t01, t10;\n\
+            sky130_fd_sc_hd__and2_1 u0 (.A(a0), .B(b0), .X(d00));\n\
+            sky130_fd_sc_hd__and2_2 u1 (.A(a0), .B(b1), .X(d01));\n\
+            sky130_fd_sc_hd__and2_1 u2 (.A(a1), .B(b0), .X(d10));\n\
+            sky130_fd_sc_hd__and2_1 u3 (.A(a1), .B(b1), .X(d11));\n\
+            sky130_fd_sc_hd__xor2_1 u4 (.A(d01), .B(z0), .X(t01));\n\
+            sky130_fd_sc_hd__xor2_1 u5 (.A(d10), .B(z0), .X(t10));\n\
+            sky130_fd_sc_hd__xor2_2 u6 (.A(d00), .B(t01), .X(c0));\n\
+            sky130_fd_sc_hd__xor2_2 u7 (.A(d11), .B(t10), .X(c1));\n\
+            endmodule\n";
+        let r_sky_n = verify_verilog_probing_security(sky130_naive, 1).unwrap();
+        assert_eq!(r_sky_n.parser_mode, "sky130-hd");
+        assert!(!r_sky_n.probing_secure);
+        assert!(r_sky_n.max_tvd > 0.99);
+
+        let sky130_dom = "module sky130_dom(input clk, input rst_n, input a0, input a1, input b0, input b1, input z0, output c0, output c1);\n\
+            wire d00, d01, d10, d11, t01, t10, d00_q, d11_q, t01_q, t10_q;\n\
+            sky130_fd_sc_hd__and2_1  u0 (.A(a0), .B(b0), .X(d00));\n\
+            sky130_fd_sc_hd__and2_1  u1 (.A(a0), .B(b1), .X(d01));\n\
+            sky130_fd_sc_hd__and2_1  u2 (.A(a1), .B(b0), .X(d10));\n\
+            sky130_fd_sc_hd__and2_1  u3 (.A(a1), .B(b1), .X(d11));\n\
+            sky130_fd_sc_hd__xor2_1  u4 (.A(d01), .B(z0), .X(t01));\n\
+            sky130_fd_sc_hd__xor2_1  u5 (.A(d10), .B(z0), .X(t10));\n\
+            sky130_fd_sc_hd__dfrtp_1 r0 (.CLK(clk), .RESET_B(rst_n), .D(d00), .Q(d00_q));\n\
+            sky130_fd_sc_hd__dfrtp_1 r1 (.CLK(clk), .RESET_B(rst_n), .D(d11), .Q(d11_q));\n\
+            sky130_fd_sc_hd__dfrtp_1 r2 (.CLK(clk), .RESET_B(rst_n), .D(t01), .Q(t01_q));\n\
+            sky130_fd_sc_hd__dfrtp_1 r3 (.CLK(clk), .RESET_B(rst_n), .D(t10), .Q(t10_q));\n\
+            sky130_fd_sc_hd__xor2_2  u6 (.A(d00_q), .B(t01_q), .X(c0));\n\
+            sky130_fd_sc_hd__xor2_2  u7 (.A(d11_q), .B(t10_q), .X(c1));\n\
+            endmodule\n";
+        let r_sky_d = verify_verilog_probing_security(sky130_dom, 1).unwrap();
+        assert_eq!(r_sky_d.parser_mode, "sky130-hd");
+        assert!(
+            r_sky_d.probing_secure,
+            "sky130 DOM must pass: {:?}",
+            r_sky_d.findings
+        );
+        assert_eq!(r_sky_d.total_registers, 4);
+
+        // 2. IHP 130nm SG13G2 (`sg13g2_*`) — DOM PASS
+        let ihp_dom = "module ihp_dom(input clk, input rst_n, input a0, input a1, input b0, input b1, input z0, output c0, output c1);\n\
+            wire d00, d01, d10, d11, t01, t10, d00_q, d11_q, t01_q, t10_q;\n\
+            sg13g2_and2_1   u0 (.A(a0), .B(b0), .X(d00));\n\
+            sg13g2_and2_1   u1 (.A(a0), .B(b1), .X(d01));\n\
+            sg13g2_and2_1   u2 (.A(a1), .B(b0), .X(d10));\n\
+            sg13g2_and2_1   u3 (.A(a1), .B(b1), .X(d11));\n\
+            sg13g2_xor2_1   u4 (.A(d01), .B(z0), .X(t01));\n\
+            sg13g2_xor2_1   u5 (.A(d10), .B(z0), .X(t10));\n\
+            sg13g2_dfrbpq_1 r0 (.CLK(clk), .RESET_B(rst_n), .D(d00), .Q(d00_q));\n\
+            sg13g2_dfrbpq_1 r1 (.CLK(clk), .RESET_B(rst_n), .D(d11), .Q(d11_q));\n\
+            sg13g2_dfrbpq_1 r2 (.CLK(clk), .RESET_B(rst_n), .D(t01), .Q(t01_q));\n\
+            sg13g2_dfrbpq_1 r3 (.CLK(clk), .RESET_B(rst_n), .D(t10), .Q(t10_q));\n\
+            sg13g2_xor2_1   u6 (.A(d00_q), .B(t01_q), .X(c0));\n\
+            sg13g2_xor2_1   u7 (.A(d11_q), .B(t10_q), .X(c1));\n\
+            endmodule\n";
+        let r_ihp = verify_verilog_probing_security(ihp_dom, 1).unwrap();
+        assert_eq!(r_ihp.parser_mode, "ihp-sg13g2");
+        assert!(
+            r_ihp.probing_secure,
+            "IHP SG13G2 DOM must pass: {:?}",
+            r_ihp.findings
+        );
+
+        // 3. ASAP7 (`*_ASAP7_75t_R`) — DOM PASS
+        let asap7_dom = "module asap7_dom(input clk, input a0, input a1, input b0, input b1, input z0, output c0, output c1);\n\
+            wire d00, d01, d10, d11, t01, t10, d00_q, d11_q, t01_q, t10_q;\n\
+            AND2x2_ASAP7_75t_R   u0 (.A(a0), .B(b0), .Y(d00));\n\
+            AND2x2_ASAP7_75t_R   u1 (.A(a0), .B(b1), .Y(d01));\n\
+            AND2x2_ASAP7_75t_R   u2 (.A(a1), .B(b0), .Y(d10));\n\
+            AND2x2_ASAP7_75t_R   u3 (.A(a1), .B(b1), .Y(d11));\n\
+            XOR2x1_ASAP7_75t_R   u4 (.A(d01), .B(z0), .Y(t01));\n\
+            XOR2x1_ASAP7_75t_R   u5 (.A(d10), .B(z0), .Y(t10));\n\
+            DFFHQNx1_ASAP7_75t_R r0 (.CLK(clk), .D(d00), .QN(d00_q));\n\
+            DFFHQNx1_ASAP7_75t_R r1 (.CLK(clk), .D(d11), .QN(d11_q));\n\
+            DFFHQNx1_ASAP7_75t_R r2 (.CLK(clk), .D(t01), .QN(t01_q));\n\
+            DFFHQNx1_ASAP7_75t_R r3 (.CLK(clk), .D(t10), .QN(t10_q));\n\
+            XOR2x1_ASAP7_75t_R   u6 (.A(d00_q), .B(t01_q), .Y(c0));\n\
+            XOR2x1_ASAP7_75t_R   u7 (.A(d11_q), .B(t10_q), .Y(c1));\n\
+            endmodule\n";
+        let r_asap = verify_verilog_probing_security(asap7_dom, 1).unwrap();
+        assert_eq!(r_asap.parser_mode, "nangate45-asap7");
+        assert!(
+            r_asap.probing_secure,
+            "ASAP7 DOM must pass: {:?}",
+            r_asap.findings
+        );
+
+        // 4. Yosys Generic (`$_*`) — DOM PASS
+        let yosys_gen = "module ygen_dom(input clk, input rst_n, input a0, input a1, input b0, input b1, input z0, output c0, output c1);\n\
+            wire d00, d01, d10, d11, t01, t10, d00_q, d11_q, t01_q, t10_q;\n\
+            $_AND_     u0 (.A(a0), .B(b0), .Y(d00));\n\
+            $_AND_     u1 (.A(a0), .B(b1), .Y(d01));\n\
+            $_AND_     u2 (.A(a1), .B(b0), .Y(d10));\n\
+            $_AND_     u3 (.A(a1), .B(b1), .Y(d11));\n\
+            $_XOR_     u4 (.A(d01), .B(z0), .Y(t01));\n\
+            $_XOR_     u5 (.A(d10), .B(z0), .Y(t10));\n\
+            $_DFF_PN0_ r0 (.C(clk), .R(rst_n), .D(d00), .Q(d00_q));\n\
+            $_DFF_PN0_ r1 (.C(clk), .R(rst_n), .D(d11), .Q(d11_q));\n\
+            $_DFF_PN0_ r2 (.C(clk), .R(rst_n), .D(t01), .Q(t01_q));\n\
+            $_DFF_PN0_ r3 (.C(clk), .R(rst_n), .D(t10), .Q(t10_q));\n\
+            $_XOR_     u6 (.A(d00_q), .B(t01_q), .Y(c0));\n\
+            $_XOR_     u7 (.A(d11_q), .B(t10_q), .Y(c1));\n\
+            endmodule\n";
+        let r_ygen = verify_verilog_probing_security(yosys_gen, 1).unwrap();
+        assert_eq!(r_ygen.parser_mode, "yosys-generic-rtlil");
+        assert!(
+            r_ygen.probing_secure,
+            "Yosys generic DOM must pass: {:?}",
+            r_ygen.findings
+        );
+
+        // 5. Behavioral Verilog `function` inlining directly on raw upstream OpenTitan GF(2^4) RTL!
+        let r_ot_unreg =
+            verify_verilog_probing_security(&emit_opentitan_aes_dom_gf2p4_unreg_verilog(), 1)
+                .unwrap();
+        assert_eq!(r_ot_unreg.parser_mode, "behavioral-verilog");
+        assert!(
+            !r_ot_unreg.probing_secure,
+            "Raw behavioral opentitan_aes_dom_gf2p4_unreg.v MUST FAIL d=1 probing"
+        );
+        assert!(r_ot_unreg.max_tvd > 0.99);
+
+        let r_ot_dom =
+            verify_verilog_probing_security(&emit_opentitan_aes_dom_gf2p4_verilog(), 1).unwrap();
+        assert_eq!(r_ot_dom.parser_mode, "behavioral-verilog");
+        assert!(
+            r_ot_dom.probing_secure,
+            "Raw behavioral opentitan_aes_dom_gf2p4.v MUST PASS d=1 probing: {:?}",
+            r_ot_dom.findings
+        );
+        assert_eq!(r_ot_dom.max_tvd, 0.0);
     }
 }
