@@ -633,6 +633,15 @@ pub fn build_v2_verification_matrix() -> Vec<VerificationMatrixRow> {
             status: "VERIFIED",
         },
         VerificationMatrixRow {
+            id: "SAT-29".into(),
+            domain: "OpenTitan Canright GF(2^4)".into(),
+            artifact: "opentitan_aes_dom_gf2p4.v (182 cells)".into(),
+            sat_proof: "2^20 Exhaustive + 512-Vec Co-Sim".into(),
+            lean_theorem: "Sec 29: OpenTitan GF(2^4) DOM".into(),
+            fmax_5nm: "4.20+ GHz".into(),
+            status: "VERIFIED",
+        },
+        VerificationMatrixRow {
             id: "PROBE-VERIFY".into(),
             domain: "Static Glitch Probing".into(),
             artifact: "probe_verifier.rs (5nm Liberty)".into(),

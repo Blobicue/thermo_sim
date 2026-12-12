@@ -2424,7 +2424,212 @@ theorem asconDomChi_share_uniform (p0_1 p1_2 t : Bool) :
   cases p0_1 <;> cases p1_2 <;> cases t <;> decide
 
 
-/-! ## 29. Witness Guards - Fails Compilation if Any Assertion Breaks -/
+/-! ## 29. Upstream lowRISC OpenTitan Canright GF(2^4) DOM Multiplier (`v3.6.0`)
+
+Machine-checked proofs for the exact upstream OpenTitan normal-basis `GF(2^4)`
+multiplier `aes_dom_indep_mul_gf2pn` (`lowRISC/opentitan @ a56bfa7`, Apache-2.0,
+`artifacts/foundry/opentitan_aes_dom_gf2p4.v`, `SAT-29`):
+1. `opentitanMulGf2p2_left_distributive` & `opentitanMulGf2p2_right_distributive`
+2. `opentitanMulGf2p4_comm` & `opentitanMulGf2p4_one_left` (normal-basis identity `0xF`)
+3. `opentitanMulGf2p4_left_distributive` & `opentitanMulGf2p4_right_distributive`
+4. `opentitanDomMulGf2p4_correct`: 2-share DOM recombination `(a_q ^^^ b_q) = mul(a_x ^^^ b_x, a_y ^^^ b_y)`
+5. `opentitanDomMulGf2p4_cross_uniform`: unique fresh mask `z0` realizes any Stage-1 register target `t` -/
+
+/-- Exact upstream OpenTitan Canright normal-basis `GF(2^2)` multiply (`[Omega^2, Omega]`) -/
+def opentitanMulGf2p2 (g d : Bool × Bool) : Bool × Bool :=
+  let a := g.1 && d.1
+  let b := (xor g.1 g.2) && (xor d.1 d.2)
+  let c := g.2 && d.2
+  (xor a b, xor c b)
+
+/-- Exact upstream OpenTitan scale by `Omega^2` in `GF(2^2)` normal basis -/
+def opentitanScaleW2 (g : Bool × Bool) : Bool × Bool :=
+  (g.2, xor g.1 g.2)
+
+/-- Componentwise XOR on `GF(2^2)` elements -/
+def gf2p2Xor (u v : Bool × Bool) : Bool × Bool :=
+  (xor u.1 v.1, xor u.2 v.2)
+
+/-- Exact upstream OpenTitan Canright normal-basis `GF(2^4)` multiply (`[alpha^8, alpha^2]`) -/
+def opentitanMulGf2p4 (gamma delta : (Bool × Bool) × (Bool × Bool)) : (Bool × Bool) × (Bool × Bool) :=
+  let a := opentitanMulGf2p2 gamma.1 delta.1
+  let b := opentitanMulGf2p2 (gf2p2Xor gamma.1 gamma.2) (gf2p2Xor delta.1 delta.2)
+  let c := opentitanMulGf2p2 gamma.2 delta.2
+  let sb := opentitanScaleW2 b
+  (gf2p2Xor a sb, gf2p2Xor c sb)
+
+/-- Componentwise XOR on `GF(2^4)` elements -/
+def gf2p4Xor (u v : (Bool × Bool) × (Bool × Bool)) : (Bool × Bool) × (Bool × Bool) :=
+  (gf2p2Xor u.1 v.1, gf2p2Xor u.2 v.2)
+
+private theorem gf2p2Xor_comm (u v : Bool × Bool) : gf2p2Xor u v = gf2p2Xor v u := by
+  cases u; cases v; simp only [gf2p2Xor, Bool.xor_comm]
+
+private theorem gf2p2Xor_assoc (u v w : Bool × Bool) :
+    gf2p2Xor (gf2p2Xor u v) w = gf2p2Xor u (gf2p2Xor v w) := by
+  cases u; cases v; cases w; simp only [gf2p2Xor, Bool.xor_assoc]
+
+private theorem gf2p2Xor_self (u : Bool × Bool) : gf2p2Xor u u = (false, false) := by
+  cases u; simp only [gf2p2Xor, Bool.xor_self]
+
+private theorem gf2p2Xor_zero_right (u : Bool × Bool) : gf2p2Xor u (false, false) = u := by
+  cases u; simp only [gf2p2Xor, Bool.xor_false]
+
+private theorem gf2p2Xor_swap4 (a b c d : Bool × Bool) :
+    gf2p2Xor (gf2p2Xor a b) (gf2p2Xor c d) = gf2p2Xor (gf2p2Xor a c) (gf2p2Xor b d) := by
+  cases a; cases b; cases c; cases d
+  simp only [gf2p2Xor]
+  exact Prod.ext (xor_swap4 _ _ _ _) (xor_swap4 _ _ _ _)
+
+private theorem gf2p4Xor_comm (u v : (Bool × Bool) × (Bool × Bool)) :
+    gf2p4Xor u v = gf2p4Xor v u := by
+  cases u; cases v; simp only [gf2p4Xor, gf2p2Xor_comm]
+
+private theorem gf2p4Xor_assoc (u v w : (Bool × Bool) × (Bool × Bool)) :
+    gf2p4Xor (gf2p4Xor u v) w = gf2p4Xor u (gf2p4Xor v w) := by
+  cases u; cases v; cases w; simp only [gf2p4Xor, gf2p2Xor_assoc]
+
+private theorem gf2p4Xor_self (u : (Bool × Bool) × (Bool × Bool)) :
+    gf2p4Xor u u = ((false, false), (false, false)) := by
+  cases u; simp only [gf2p4Xor, gf2p2Xor_self]
+
+private theorem gf2p4Xor_zero_right (u : (Bool × Bool) × (Bool × Bool)) :
+    gf2p4Xor u ((false, false), (false, false)) = u := by
+  cases u; simp only [gf2p4Xor, gf2p2Xor_zero_right]
+
+private theorem gf2p4Xor_swap4 (a b c d : (Bool × Bool) × (Bool × Bool)) :
+    gf2p4Xor (gf2p4Xor a b) (gf2p4Xor c d) = gf2p4Xor (gf2p4Xor a c) (gf2p4Xor b d) := by
+  cases a; cases b; cases c; cases d
+  simp only [gf2p4Xor, gf2p2Xor_swap4]
+
+private theorem opentitanScaleW2_linear (u v : Bool × Bool) :
+    opentitanScaleW2 (gf2p2Xor u v) = gf2p2Xor (opentitanScaleW2 u) (opentitanScaleW2 v) := by
+  rcases u with ⟨u1, u0⟩
+  rcases v with ⟨v1, v0⟩
+  cases u1 <;> cases u0 <;> cases v1 <;> cases v0 <;> decide
+
+private theorem opentitanMulGf2p2_comm (g d : Bool × Bool) :
+    opentitanMulGf2p2 g d = opentitanMulGf2p2 d g := by
+  rcases g with ⟨g1, g0⟩
+  rcases d with ⟨d1, d0⟩
+  cases g1 <;> cases g0 <;> cases d1 <;> cases d0 <;> decide
+
+private theorem opentitanMulGf2p2_one_left (d : Bool × Bool) :
+    opentitanMulGf2p2 (true, true) d = d := by
+  rcases d with ⟨d1, d0⟩
+  cases d1 <;> cases d0 <;> decide
+
+/-- Machine-checked Canright `GF(2^2)` Left Distributivity Theorem -/
+theorem opentitanMulGf2p2_left_distributive (g0 g1 d : Bool × Bool) :
+    opentitanMulGf2p2 (gf2p2Xor g0 g1) d =
+      gf2p2Xor (opentitanMulGf2p2 g0 d) (opentitanMulGf2p2 g1 d) := by
+  rcases g0 with ⟨a1, a0⟩
+  rcases g1 with ⟨b1, b0⟩
+  rcases d with ⟨d1, d0⟩
+  cases a1 <;> cases a0 <;> cases b1 <;> cases b0 <;> cases d1 <;> cases d0 <;> decide
+
+/-- Machine-checked Canright `GF(2^2)` Right Distributivity Theorem -/
+theorem opentitanMulGf2p2_right_distributive (g d0 d1 : Bool × Bool) :
+    opentitanMulGf2p2 g (gf2p2Xor d0 d1) =
+      gf2p2Xor (opentitanMulGf2p2 g d0) (opentitanMulGf2p2 g d1) := by
+  rw [opentitanMulGf2p2_comm, opentitanMulGf2p2_left_distributive,
+      opentitanMulGf2p2_comm d0 g, opentitanMulGf2p2_comm d1 g]
+
+/-- Machine-checked OpenTitan Canright `GF(2^4)` Commutativity Theorem -/
+theorem opentitanMulGf2p4_comm (gamma delta : (Bool × Bool) × (Bool × Bool)) :
+    opentitanMulGf2p4 gamma delta = opentitanMulGf2p4 delta gamma := by
+  rcases gamma with ⟨gh, gl⟩
+  rcases delta with ⟨dh, dl⟩
+  simp only [opentitanMulGf2p4]
+  rw [opentitanMulGf2p2_comm gh dh, opentitanMulGf2p2_comm gl dl,
+      opentitanMulGf2p2_comm (gf2p2Xor gh gl) (gf2p2Xor dh dl)]
+
+/-- Machine-checked OpenTitan Canright `GF(2^4)` Normal-Basis Identity Theorem (`4'b1111 * x = x`) -/
+theorem opentitanMulGf2p4_one_left (delta : (Bool × Bool) × (Bool × Bool)) :
+    opentitanMulGf2p4 ((true, true), (true, true)) delta = delta := by
+  rcases delta with ⟨dh, dl⟩
+  simp only [opentitanMulGf2p4, opentitanMulGf2p2_one_left, gf2p2Xor_self]
+  have hzero : opentitanMulGf2p2 (false, false) (gf2p2Xor dh dl) = (false, false) := by
+    rcases dh with ⟨dh1, dh0⟩
+    rcases dl with ⟨dl1, dl0⟩
+    cases dh1 <;> cases dh0 <;> cases dl1 <;> cases dl0 <;> decide
+  rw [hzero]
+  simp only [opentitanScaleW2, Bool.xor_false, gf2p2Xor_zero_right]
+
+/-- Machine-checked OpenTitan Canright `GF(2^4)` Left Distributivity Theorem -/
+theorem opentitanMulGf2p4_left_distributive
+    (x0 x1 y : (Bool × Bool) × (Bool × Bool)) :
+    opentitanMulGf2p4 (gf2p4Xor x0 x1) y =
+      gf2p4Xor (opentitanMulGf2p4 x0 y) (opentitanMulGf2p4 x1 y) := by
+  rcases x0 with ⟨xh0, xl0⟩
+  rcases x1 with ⟨xh1, xl1⟩
+  rcases y with ⟨yh, yl⟩
+  simp only [opentitanMulGf2p4, gf2p4Xor]
+  have hmid :
+      opentitanMulGf2p2 (gf2p2Xor (gf2p2Xor xh0 xh1) (gf2p2Xor xl0 xl1)) (gf2p2Xor yh yl) =
+        gf2p2Xor
+          (opentitanMulGf2p2 (gf2p2Xor xh0 xl0) (gf2p2Xor yh yl))
+          (opentitanMulGf2p2 (gf2p2Xor xh1 xl1) (gf2p2Xor yh yl)) := by
+    rw [gf2p2Xor_swap4, opentitanMulGf2p2_left_distributive]
+  rw [hmid, opentitanScaleW2_linear,
+      opentitanMulGf2p2_left_distributive xh0 xh1 yh,
+      opentitanMulGf2p2_left_distributive xl0 xl1 yl]
+  exact Prod.ext (gf2p2Xor_swap4 _ _ _ _) (gf2p2Xor_swap4 _ _ _ _)
+
+/-- Machine-checked OpenTitan Canright `GF(2^4)` Right Distributivity Theorem -/
+theorem opentitanMulGf2p4_right_distributive
+    (x y0 y1 : (Bool × Bool) × (Bool × Bool)) :
+    opentitanMulGf2p4 x (gf2p4Xor y0 y1) =
+      gf2p4Xor (opentitanMulGf2p4 x y0) (opentitanMulGf2p4 x y1) := by
+  rw [opentitanMulGf2p4_comm, opentitanMulGf2p4_left_distributive,
+      opentitanMulGf2p4_comm y0 x, opentitanMulGf2p4_comm y1 x]
+
+/-- Upstream OpenTitan 2-share `aes_dom_indep_mul_gf2pn` (`NPower=4`) output shares `(a_q, b_q)` -/
+def opentitanDomMulGf2p4
+    (a_x b_x a_y b_y z0 : (Bool × Bool) × (Bool × Bool)) :
+    ((Bool × Bool) × (Bool × Bool)) × ((Bool × Bool) × (Bool × Bool)) :=
+  let mul_ax_ay := opentitanMulGf2p4 a_x a_y
+  let mul_bx_by := opentitanMulGf2p4 b_x b_y
+  let aq_z0 := gf2p4Xor (opentitanMulGf2p4 a_x b_y) z0
+  let bq_z0 := gf2p4Xor (opentitanMulGf2p4 b_x a_y) z0
+  (gf2p4Xor mul_ax_ay aq_z0, gf2p4Xor mul_bx_by bq_z0)
+
+/-- Machine-checked OpenTitan `aes_dom_indep_mul_gf2p4` Recombination Theorem (`SAT-29`):
+    for ALL 2^20 inputs `(a_x, b_x, a_y, b_y, z0)`, `(a_q ^ b_q) = aes_mul_gf2p4(a_x ^ b_x, a_y ^ b_y)` -/
+theorem opentitanDomMulGf2p4_correct
+    (a_x b_x a_y b_y z0 : (Bool × Bool) × (Bool × Bool)) :
+    let (a_q, b_q) := opentitanDomMulGf2p4 a_x b_x a_y b_y z0
+    gf2p4Xor a_q b_q = opentitanMulGf2p4 (gf2p4Xor a_x b_x) (gf2p4Xor a_y b_y) := by
+  simp only [opentitanDomMulGf2p4]
+  rw [opentitanMulGf2p4_left_distributive, opentitanMulGf2p4_right_distributive,
+      opentitanMulGf2p4_right_distributive]
+  rw [gf2p4Xor_swap4, gf2p4Xor_swap4 (opentitanMulGf2p4 a_x b_y) z0 (opentitanMulGf2p4 b_x a_y) z0,
+      gf2p4Xor_self, gf2p4Xor_zero_right, gf2p4Xor_swap4,
+      gf2p4Xor_comm (opentitanMulGf2p4 b_x b_y) (opentitanMulGf2p4 b_x a_y)]
+
+/-- Machine-checked OpenTitan Stage-1 Cross-Domain Share Uniformity Theorem:
+    for ANY `(a_x, b_y)` and ANY 4-bit target `t`, there exists a UNIQUE fresh mask `z0`
+    realizing `aq_z0 = t`, proving zero 1st-order leakage on registered Stage-1 cones -/
+theorem opentitanDomMulGf2p4_cross_uniform
+    (a_x b_y t : (Bool × Bool) × (Bool × Bool)) :
+    ∃ z0 : (Bool × Bool) × (Bool × Bool),
+      gf2p4Xor (opentitanMulGf2p4 a_x b_y) z0 = t ∧
+      ∀ z0' : (Bool × Bool) × (Bool × Bool),
+        gf2p4Xor (opentitanMulGf2p4 a_x b_y) z0' = t → z0' = z0 := by
+  refine ⟨gf2p4Xor (opentitanMulGf2p4 a_x b_y) t, ?_, ?_⟩
+  · rw [← gf2p4Xor_assoc, gf2p4Xor_self, gf2p4Xor_comm, gf2p4Xor_zero_right]
+  · intro z0' hz
+    calc z0'
+      _ = gf2p4Xor ((false, false), (false, false)) z0' := by
+          rw [gf2p4Xor_comm, gf2p4Xor_zero_right]
+      _ = gf2p4Xor (gf2p4Xor (opentitanMulGf2p4 a_x b_y) (opentitanMulGf2p4 a_x b_y)) z0' := by
+          rw [gf2p4Xor_self]
+      _ = gf2p4Xor (opentitanMulGf2p4 a_x b_y) (gf2p4Xor (opentitanMulGf2p4 a_x b_y) z0') := by
+          rw [gf2p4Xor_assoc]
+      _ = gf2p4Xor (opentitanMulGf2p4 a_x b_y) t := by rw [hz]
+
+
+/-! ## 30. Witness Guards - Fails Compilation if Any Assertion Breaks -/
 
 #guard (5 + 1 + 7) % 8 == 5 % 8
 #guard (xor (xor false (true && true)) (true && true)) == false
@@ -2494,5 +2699,7 @@ theorem asconDomChi_share_uniform (p0_1 p1_2 t : Bool) :
 #guard (asconSboxFin ⟨0, by decide⟩).val == 4
 #guard (asconSboxFin ⟨1, by decide⟩).val == 11
 #guard (let (c0, c1) := asconDomChiLane true false false true true false true; xor c0 c1 == true)
+#guard opentitanMulGf2p4 ((true, true), (true, true)) ((true, false), (false, true)) == ((true, false), (false, true))
+#guard (let (aq, bq) := opentitanDomMulGf2p4 ((true, false), (true, true)) ((false, true), (true, false)) ((true, true), (false, true)) ((false, false), (true, true)) ((true, false), (false, true)); gf2p4Xor aq bq == opentitanMulGf2p4 (gf2p4Xor ((true, false), (true, true)) ((false, true), (true, false))) (gf2p4Xor ((true, true), (false, true)) ((false, false), (true, true))))
 
 end FormalLean

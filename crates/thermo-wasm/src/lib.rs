@@ -2742,15 +2742,17 @@ mod tests {
         assert!(j_up.contains("\"format\":\"trs\""));
         assert!(j_up.contains("\"overall_pass\":true"));
 
-        // Verify v3.5.0 Public Open-Source Silicon Leakage Benchmark ABI
+        // Verify v3.6.0 Public Open-Source Silicon Leakage Benchmark ABI (8 cores incl. upstream OpenTitan GF(2^4))
         assert_eq!(run_silicon_benchmark_json(400), 0);
         let j_bench = unsafe {
             let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
             std::str::from_utf8(s).unwrap().to_string()
         };
         assert!(j_bench.contains("\"mode\":\"silicon_benchmark\""));
-        assert!(j_bench.contains("\"vulnerable_caught\":3"));
-        assert!(j_bench.contains("\"hardened_verified\":3"));
+        assert!(j_bench.contains("\"total_cores\":8"));
+        assert!(j_bench.contains("\"vulnerable_caught\":4"));
+        assert!(j_bench.contains("\"hardened_verified\":4"));
+        assert!(j_bench.contains("opentitan_gf2p4_dom_reg"));
         assert!(j_bench.contains("\"all_expectations_met\":true"));
     }
 }

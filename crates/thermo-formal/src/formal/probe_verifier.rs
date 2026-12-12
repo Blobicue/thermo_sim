@@ -186,6 +186,19 @@ fn classify_port_name(base_name: &str, bit_suffix: Option<usize>) -> InputRole {
 
     let suffix = bit_suffix.map(|b| format!("[{b}]")).unwrap_or_default();
 
+    // Pattern 0: OpenTitan DOM 2-share naming (`a_x`, `b_x`, `a_y`, `b_y`, `a_data`, `b_data`, `*_i`)
+    if let Some((head, tail)) = lower.split_once('_')
+        && matches!(head, "a" | "b")
+        && matches!(tail, "x" | "y" | "x_i" | "y_i" | "data" | "data_i")
+    {
+        let share_idx = if head == "a" { 0 } else { 1 };
+        let clean_tail = tail.strip_suffix("_i").unwrap_or(tail);
+        return InputRole::SecretShare {
+            secret_key: format!("{clean_tail}{suffix}"),
+            share_idx,
+        };
+    }
+
     // Pattern 1: `<prefix><share_digit>_<lane>` e.g. `a0_1`, `a1_2`, `s0_3`
     if let Some((head, tail)) = base_name.split_once('_')
         && head.len() >= 2
@@ -884,6 +897,139 @@ fn eval_node(
     val
 }
 
+/// Exact maskVerif-style **Semantic One-Time-Pad Leaf Reduction**:
+/// If a fresh independent uniform mask bit `z ∈ FreshMask` appears in the primary support of
+/// leaf `L_j` AND in ZERO other leaves `L_k != L_j`, and `L_j(other, z=0) ^ L_j(other, z=1) == 1`
+/// for EVERY assignment to `PrimarySupport(L_j) \ {z}` (proven exhaustively when `|support| <= 12`,
+/// or structurally via a single linear `Buf/Not/Xor/Xnor/Dff` chain), then `L_j` is statistically
+/// `Uniform({0, 1})` independent of all secrets and all other leaves in `obs_leaves`.
+/// Removing `L_j` preserves the exact joint distribution and Total Variation Distance!
+fn is_exact_otp_masked_by(
+    nl: &CircuitNetlist,
+    leaf: &str,
+    leaf_primaries: &BTreeSet<String>,
+    mask_wire: &str,
+) -> bool {
+    let other_primaries: Vec<String> = leaf_primaries
+        .iter()
+        .filter(|p| p.as_str() != mask_wire)
+        .cloned()
+        .collect();
+
+    // Exact exhaustive semantic verification when leaf has <= 12 primary inputs (<= 2^11 = 2048 pairs).
+    // Works regardless of how Yosys/ABC synthesized the XOR (XOR2_X1, XNOR2_X1, MUX2_X1, NAND tree, etc.)!
+    if other_primaries.len() <= 11 {
+        let num_states = 1usize << other_primaries.len();
+        let mut env: HashMap<String, bool> = HashMap::with_capacity(leaf_primaries.len());
+        let mut memo: HashMap<String, bool> = HashMap::new();
+        for bits in 0..num_states {
+            env.clear();
+            for (i, p) in other_primaries.iter().enumerate() {
+                env.insert(p.clone(), ((bits >> i) & 1) != 0);
+            }
+            env.insert(mask_wire.to_string(), false);
+            memo.clear();
+            let v0 = eval_node(nl, leaf, &env, &mut memo, 0);
+
+            env.insert(mask_wire.to_string(), true);
+            memo.clear();
+            let v1 = eval_node(nl, leaf, &env, &mut memo, 0);
+
+            if v0 == v1 {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Structural exact fallback for wide (> 12 input) cones: verify `mask_wire` reaches `leaf`
+    // along an unbranched linear chain (Buf / Not / Xor / Xnor / Dff) with the sibling branch
+    // completely independent of `mask_wire`.
+    fn linear_path_check(nl: &CircuitNetlist, cur: &str, mask_wire: &str, depth: usize) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        if cur == mask_wire {
+            return true;
+        }
+        match nl.nodes.get(cur) {
+            Some(GateOp::Buf(a) | GateOp::Not(a) | GateOp::Dff { d: a }) => {
+                linear_path_check(nl, a, mask_wire, depth + 1)
+            }
+            Some(GateOp::Xor(a, b) | GateOp::Xnor(a, b)) => {
+                let mut vis_a = BTreeSet::new();
+                let mut sup_a = BTreeSet::new();
+                collect_primary_support(nl, a, &mut vis_a, &mut sup_a);
+                let mut vis_b = BTreeSet::new();
+                let mut sup_b = BTreeSet::new();
+                collect_primary_support(nl, b, &mut vis_b, &mut sup_b);
+                let in_a = sup_a.contains(mask_wire);
+                let in_b = sup_b.contains(mask_wire);
+                if in_a && !in_b {
+                    linear_path_check(nl, a, mask_wire, depth + 1)
+                } else if in_b && !in_a {
+                    linear_path_check(nl, b, mask_wire, depth + 1)
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        }
+    }
+
+    linear_path_check(nl, leaf, mask_wire, 0)
+}
+
+fn reduce_otp_masked_leaves(nl: &CircuitNetlist, obs_leaves: &[String]) -> Vec<String> {
+    let mut active: Vec<(String, BTreeSet<String>)> = obs_leaves
+        .iter()
+        .map(|leaf| {
+            let mut vis = BTreeSet::new();
+            let mut sup = BTreeSet::new();
+            collect_primary_support(nl, leaf, &mut vis, &mut sup);
+            (leaf.clone(), sup)
+        })
+        .collect();
+
+    loop {
+        let mut mask_counts: HashMap<String, usize> = HashMap::new();
+        for (_, sup) in &active {
+            for p in sup {
+                if matches!(nl.inputs.get(p), Some(InputRole::FreshMask)) {
+                    *mask_counts.entry(p.clone()).or_insert(0) += 1;
+                }
+            }
+        }
+
+        let mut remove_idx: Option<usize> = None;
+        for (idx, (leaf, sup)) in active.iter().enumerate() {
+            // Do not reduce a bare primary-input FreshMask leaf here (it has no secret support anyway)
+            if matches!(nl.nodes.get(leaf), Some(GateOp::Input(_))) {
+                continue;
+            }
+            for p in sup {
+                if mask_counts.get(p).copied() == Some(1)
+                    && is_exact_otp_masked_by(nl, leaf, sup, p)
+                {
+                    remove_idx = Some(idx);
+                    break;
+                }
+            }
+            if remove_idx.is_some() {
+                break;
+            }
+        }
+
+        if let Some(idx) = remove_idx {
+            active.remove(idx);
+        } else {
+            break;
+        }
+    }
+
+    active.into_iter().map(|(leaf, _)| leaf).collect()
+}
+
 /// Evaluate exact **Total Variation Distance** (`TVD ∈ [0, 1]`) of the observed glitch-extended
 /// tuple `obs_leaves` across ALL secret assignments marginalized over ALL random shares & fresh masks!
 ///
@@ -892,6 +1038,39 @@ fn evaluate_tuple_probing_tvd(nl: &CircuitNetlist, obs_leaves: &[String]) -> (f6
     if obs_leaves.is_empty() {
         return (0.0, String::new());
     }
+    // Step 1: Exact Semantic One-Time-Pad Leaf Reduction (sound across arbitrary bit-widths & Yosys/ABC netlists)
+    let reduced_leaves = reduce_otp_masked_leaves(nl, obs_leaves);
+    let obs_leaves = reduced_leaves.as_slice();
+    if obs_leaves.is_empty() {
+        return (0.0, String::new());
+    }
+
+    // Step 2: Fast exact leak check — if ALL shares of any secret appear directly as exposed
+    // primary-input leaves in `obs_leaves` (classic unregistered glitch cone!), TVD = 1.0 identically!
+    let mut direct_shares: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    for leaf in obs_leaves {
+        if let Some(InputRole::SecretShare {
+            secret_key,
+            share_idx,
+        }) = nl.inputs.get(leaf)
+        {
+            direct_shares
+                .entry(secret_key.clone())
+                .or_default()
+                .insert(*share_idx);
+        }
+    }
+    let mut direct_leaked: Vec<String> = Vec::new();
+    for (skey, shares_seen) in &direct_shares {
+        let total_shares = nl.secret_shares.get(skey).map(|s| s.len()).unwrap_or(1);
+        if shares_seen.len() >= total_shares {
+            direct_leaked.push(skey.clone());
+        }
+    }
+    if !direct_leaked.is_empty() {
+        return (1.0, direct_leaked.join(", "));
+    }
+
     // Collect primary inputs feeding all observed leaves
     let mut primaries = BTreeSet::new();
     for leaf in obs_leaves {
