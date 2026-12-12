@@ -13,9 +13,17 @@ use thermo_formal::formal::ascon_dom_chi_rtl::{
     emit_ascon_dom_glitch_vcd_tb_verilog, emit_ascon_dom_sat_verilog,
     emit_ascon_unmasked_chi_verilog,
 };
+use thermo_formal::formal::caliptra_kmac_dom_rtl::{
+    emit_caliptra_kmac_dom_keccak_tb_verilog, emit_caliptra_kmac_dom_keccak_verilog,
+    emit_caliptra_kmac_dom_sat_verilog, emit_caliptra_kmac_unmasked_keccak_verilog,
+};
 use thermo_formal::formal::opentitan_aes_dom_rtl::{
     emit_opentitan_aes_dom_gf2p4_sat_verilog, emit_opentitan_aes_dom_gf2p4_tb_verilog,
     emit_opentitan_aes_dom_gf2p4_unreg_verilog, emit_opentitan_aes_dom_gf2p4_verilog,
+};
+use thermo_formal::formal::opentitan_aes_sbox_dom_8bit_rtl::{
+    emit_opentitan_aes_sbox_dom_8bit_sat_verilog, emit_opentitan_aes_sbox_dom_8bit_tb_verilog,
+    emit_opentitan_aes_sbox_dom_8bit_unreg_verilog, emit_opentitan_aes_sbox_dom_8bit_verilog,
 };
 use thermo_formal::formal::silicon_benchmark::{
     benchmark_report_to_html, benchmark_report_to_json, benchmark_report_to_markdown,
@@ -104,8 +112,41 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             p.join("sat").join("thermo_opentitan_aes_dom_sat.v"),
             emit_opentitan_aes_dom_gf2p4_sat_verilog(),
         )?;
+        fs::write(
+            p.join("opentitan_aes_sbox_dom_8bit_unreg.v"),
+            emit_opentitan_aes_sbox_dom_8bit_unreg_verilog(),
+        )?;
+        fs::write(
+            p.join("opentitan_aes_sbox_dom_8bit.v"),
+            emit_opentitan_aes_sbox_dom_8bit_verilog(),
+        )?;
+        fs::write(
+            p.join("tb").join("opentitan_aes_sbox_dom_8bit_tb.v"),
+            emit_opentitan_aes_sbox_dom_8bit_tb_verilog(),
+        )?;
+        fs::write(
+            p.join("sat")
+                .join("thermo_opentitan_aes_sbox_dom_8bit_sat.v"),
+            emit_opentitan_aes_sbox_dom_8bit_sat_verilog(),
+        )?;
+        fs::write(
+            p.join("caliptra_kmac_unmasked_keccak.v"),
+            emit_caliptra_kmac_unmasked_keccak_verilog(),
+        )?;
+        fs::write(
+            p.join("caliptra_kmac_dom_keccak.v"),
+            emit_caliptra_kmac_dom_keccak_verilog(),
+        )?;
+        fs::write(
+            p.join("tb").join("caliptra_kmac_dom_keccak_tb.v"),
+            emit_caliptra_kmac_dom_keccak_tb_verilog(),
+        )?;
+        fs::write(
+            p.join("sat").join("thermo_caliptra_kmac_dom_sat.v"),
+            emit_caliptra_kmac_dom_sat_verilog(),
+        )?;
         println!(
-            "[+] Emitted 9 Ascon-128a (SAT-28) & upstream OpenTitan Canright GF(2^4) DOM (SAT-29) RTL / TB / SAT artifacts into {}",
+            "[+] Emitted 17 Ascon-128a (SAT-28), OpenTitan GF(2^4) (SAT-29), Full 8-Bit OpenTitan AES S-Box (SAT-30) & KMAC/Caliptra Keccak (SAT-31) artifacts into {}",
             dir
         );
     }

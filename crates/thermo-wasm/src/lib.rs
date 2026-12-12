@@ -2846,17 +2846,20 @@ mod tests {
         assert!(j_up.contains("\"format\":\"trs\""));
         assert!(j_up.contains("\"overall_pass\":true"));
 
-        // Verify v3.6.0 Public Open-Source Silicon Leakage Benchmark ABI (8 cores incl. upstream OpenTitan GF(2^4))
+        // Verify v3.9.0 Public Open-Source Silicon Leakage Benchmark ABI (12 cores incl. 8-bit OpenTitan + KMAC + Sky130 + IHP)
         assert_eq!(run_silicon_benchmark_json(400), 0);
         let j_bench = unsafe {
             let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
             std::str::from_utf8(s).unwrap().to_string()
         };
         assert!(j_bench.contains("\"mode\":\"silicon_benchmark\""));
-        assert!(j_bench.contains("\"total_cores\":8"));
-        assert!(j_bench.contains("\"vulnerable_caught\":4"));
-        assert!(j_bench.contains("\"hardened_verified\":4"));
-        assert!(j_bench.contains("opentitan_gf2p4_dom_reg"));
+        assert!(j_bench.contains("\"total_cores\":12"));
+        assert!(j_bench.contains("\"vulnerable_caught\":6"));
+        assert!(j_bench.contains("\"hardened_verified\":6"));
+        assert!(j_bench.contains("opentitan_aes_sbox_8bit_dom"));
+        assert!(j_bench.contains("caliptra_kmac_keccak_dom"));
+        assert!(j_bench.contains("sky130-hd"));
+        assert!(j_bench.contains("ihp-sg13g2"));
         assert!(j_bench.contains("\"all_expectations_met\":true"));
 
         // Verify v3.7.0 Client Audit Pack WASM ABI (used directly in thermo_vault E2EE rooms)

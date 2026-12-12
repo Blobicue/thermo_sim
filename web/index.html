@@ -519,7 +519,7 @@
         <!-- v3.6.0 Public Open-Source Silicon Leakage Benchmark Controls -->
         <div id="benchmarkControls" style="display:none;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
-            <strong>thermo_sim v3.6.0 Public Silicon Leakage Leaderboard</strong> — Runs live static <code class="mono">d=1</code> glitch-extended probing + 5nm delay-annotated VCD TVLA across 8 open-source cores, featuring the real upstream <strong>lowRISC OpenTitan <code class="mono">aes_dom_indep_mul_gf2p4</code></strong> (<code class="mono">a56bfa7</code>, SAT-29), <strong>NIST SP 800-232 Ascon-128a</strong> (SAT-28), and <strong>FIPS 202 Keccak-f[1600]</strong>.
+            <strong>thermo_sim v3.9.0 Public Silicon Leakage Leaderboard</strong> — Runs live static <code class="mono">d=1</code> glitch-extended probing + 5nm delay-annotated VCD TVLA across 12 open-source cores spanning 4 PDKs, featuring the full 8-bit upstream <strong>lowRISC OpenTitan <code class="mono">aes_sbox_dom</code></strong> (SAT-30), <strong>OpenTitan KMAC / Caliptra <code class="mono">keccak_2share</code></strong> (SAT-31), <strong>SkyWater 130nm HD</strong>, <strong>IHP 130nm SG13G2</strong>, and <strong>5nm FinFET</strong>.
           </div>
           <div>
             <label class="field-label" for="benchmarkTracesSlider"><span>Glitch VCD Traces / Core</span><span id="benchmarkTracesVal" class="mono">600 traces</span></label>
@@ -1140,7 +1140,7 @@
                 <span class="chart-title" style="color:var(--amber)">5nm Gate-Level Glitch VCD max |t1| vs. FIPS 140-3 &plusmn;4.5</span>
                 <span class="chart-meta mono">Vulnerable vs. Registered DOM</span>
               </div>
-              <svg id="plotBenchmarkTvla" class="plot" viewBox="0 0 460 205"></svg>
+              <svg id="plotBenchmarkTvla" class="plot" viewBox="0 0 460 295"></svg>
             </div>
             <div class="chart-card">
               <div class="chart-head">

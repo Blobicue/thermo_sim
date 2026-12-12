@@ -1,0 +1,404 @@
+\ifdefined\XeTeXversion\else\pdfoutput=1\fi
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.72in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{2em}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+
+\newcommand{\GF}{\mathrm{GF}}
+\newcommand{\TVD}{\mathrm{TVD}}
+\newcommand{\Prb}{\Pr}
+\newcommand{\Supp}{\mathrm{Supp}}
+\newcommand{\Cone}{\mathrm{Cone}}
+\newcommand{\Lean}[1]{\texttt{#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{Exact Semantic One-Time-Pad Leaf Reduction, $\GF(2)$ Nullspace Elimination, and Pipeline-Frontier Unfolding for Glitch-Extended Probing Verification of Multi-PDK Synthesized Masked Netlists}}
+
+\author{
+  Owen Cruise\\
+  \textit{Blobicue Hardware Security Research} \\
+  \small ORCID: \href{https://orcid.org/0009-0004-2597-8942}{0009-0004-2597-8942} \quad|\quad
+  \href{https://github.com/Blobicue/thermo_sim}{github.com/Blobicue/thermo\_sim}
+}
+
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Glitch-extended robust probing verification of post-synthesis masked hardware netlists faces two practical barriers: logic synthesis rewrites masked XOR gates into arbitrary standard-cell networks (NAND, NOR, AOI, OAI, MUX) that defeat syntactic mask trackers, while full cryptographic pipelines such as 8-bit Domain-Oriented Masking (DOM) AES S-Boxes carry 28 to 40 fresh mask bits whose joint truth tables exceed exhaustive enumeration. We present a sound, zero-dependency, fail-closed static verifier implemented in Rust and WebAssembly (\code{thermo\_sim v3.9.0}) built on three algebraic reductions whose soundness we machine-check in Lean 4 (zero \code{sorry}): (1) \emph{Exact Semantic One-Time-Pad (OTP) Leaf Reduction with Stage-Local Composition}, which proves fresh-mask bijectivity semantically across arbitrary standard-cell decompositions and multi-stage pipelines; (2) \emph{$\GF(2)$ Linear-OTP Basis and Shared-Cut Nullspace Elimination}, which resolves cross-leaf fresh-mask reuse introduced by shared tower-field terms such as OpenTitan's Canright Stage-2 square-scale register; and (3) \emph{Compositional Pipeline-Frontier Unfolding}, which applies the data-processing inequality across flip-flop boundaries when intra-domain products absorb downstream masks. Combined with native Multi-PDK cell normalization (5nm Liberty, SkyWater 130nm HD, IHP 130nm SG13G2, Nangate45/ASAP7, Yosys generic \code{\$\_*}, and behavioral Verilog) and cone-level memoization, our verifier proves complete 5nm Yosys+ABC synthesized upstream lowRISC OpenTitan 8-bit \code{aes\_sbox\_dom} (783 gates, 173 DFFs, 529 glitch cones) in 98.9\,ms and OpenTitan KMAC/Caliptra \code{keccak\_2share} (608 gates, 459 DFFs, 698 cones) in 38.4\,ms with $\TVD = 0.0000$, while pinpointing all 6/6 vulnerable baselines ($\TVD = 1.0000$) in a 12-core multi-PDK benchmark.
+\end{abstract}
+
+\section{Introduction}
+Boolean masking~\cite{isw2003} protects cryptographic integrated circuits against differential power analysis (DPA) by splitting every secret bit $s \in \GF(2)$ into $d+1$ additive shares $(s_0, \dots, s_d)$ with $\bigoplus_{i=0}^{d} s_i = s$. In physical CMOS silicon, however, unequal combinational propagation delays create transient \emph{glitches} that temporarily recombine shares entering the same combinational logic cone, breaking first-order security even when the steady-state Boolean function is provably uniform~\cite{faust2018robust}. Domain-Oriented Masking (DOM)~\cite{gross2016dom} and related glitch-resistant gadgets enforce non-interference by inserting flip-flop (DFF) barriers between cross-domain multiplication and domain recombination.
+
+In practice, pre-tapeout verification of masked silicon remains fragile for three engineering reasons:
+\begin{enumerate}[leftmargin=1.3em,itemsep=2pt]
+  \item \textbf{Synthesis Rewriting Breaks Syntactic Trackers.} Commercial and open-source synthesis engines (e.g., Yosys+ABC) aggressively rewrite \code{XOR} trees into inverted \code{XNOR}, \code{NAND}/\code{NOR}, compound \code{AOI}/\code{OAI}, and \code{MUX} networks, and cancel shared intermediate sub-expressions across distinct flip-flop cones. A verifier that only looks for syntactic \code{XOR(expr, z)} gates produces false alarms on secure synthesized netlists.
+  \item \textbf{State-Space Explosion in Multi-Stage Pipelines.} Full 8-bit masked primitives---such as the lowRISC OpenTitan Canright normal-basis \code{aes\_sbox\_dom}~\cite{canright2005,opentitan_a56bfa7} with 5 pipeline stages, 16 input share bits, and 28 fresh mask bits---generate single combinational cones whose primary-input support spans up to 36 bits, rendering naive $2^{36}$ exact distribution evaluation intractable.
+  \item \textbf{PDK Fragmentation and Proprietary IP Constraints.} Open-silicon and commercial teams synthesize to heterogeneous libraries (SkyWater 130nm \code{sky130\_fd\_sc\_hd}, IHP 130nm \code{sg13g2}, Nangate45, ASAP7, Yosys RTLIL \code{\$\_*}, and custom foundry Liberty decks), while confidentiality rules often prohibit uploading pre-tapeout netlists to external cloud verification servers.
+\end{enumerate}
+
+\paragraph{Contributions.} We address all three gaps in \code{thermo\_sim v3.9.0}, a zero-dependency Rust and WebAssembly hardware verification workspace:
+\begin{itemize}[leftmargin=1.3em,itemsep=2pt]
+  \item \textbf{Three Machine-Checked Sound Reductions (Section~\ref{sec:theory}).} We formalize and prove in Lean 4 (zero \code{sorry}) the soundness of Exact Semantic OTP Leaf Reduction with Stage-Local Composition (Theorem~\ref{thm:otp}), $\GF(2)$ Linear-OTP Basis and Shared-Cut Nullspace Elimination (Theorem~\ref{thm:gf2}), and Compositional Pipeline-Frontier Unfolding via the data-processing inequality (Theorem~\ref{thm:dpi}). All three are strictly fail-closed: any unreduced wide cone conservatively reports $\TVD = 1.0$.
+  \item \textbf{Native Multi-PDK Normalization and Memoization (Section~\ref{sec:pdk}).} We normalize five standard-cell PDK families plus behavioral Verilog \code{function} inlining into a single canonical gate graph, and show that cone-level support/OTP memoization yields a $61.9\times$ speedup on 5nm synthesized 8-bit OpenTitan \code{aes\_sbox\_dom} ($6{,}119.5\text{\,ms} \to 98.9\text{\,ms}$).
+  \item \textbf{Full Upstream Silicon Teardown and 12-Core Benchmark (Section~\ref{sec:eval}).} We verify unmodified algorithmic architectures pinned to \code{lowRISC/opentitan @ a56bfa7}---full 8-bit \code{aes\_sbox\_dom} (256/256 NIST FIPS 197 co-sim, compositional exhaustive \code{SAT-30}, Lean 4 kernel-checked 256/256 FIPS 197 proof) and KMAC/Caliptra \code{keccak\_2share} (512/512 co-sim, \code{SAT-31})---across 5nm Liberty, Yosys generic \code{\$\_*}, and behavioral Verilog, alongside a 12-core benchmark spanning Sky130 HD, IHP SG13G2, and 5nm FinFET.
+  \item \textbf{Zero-Upload Browser WASM and CI Gate (Section~\ref{sec:repro}).} The entire verifier compiles with zero external crate dependencies to a single WebAssembly binary running sub-100\,ms audits client-side in the browser and in GitHub Actions CI.
+\end{itemize}
+
+\section{Glitch-Extended Probing Model}
+\label{sec:model}
+
+Let a synchronous Boolean circuit netlist $\mathcal{C} = (V, E, \mathcal{I}, \mathcal{R}, \mathcal{O})$ consist of combinational gates $V \setminus (\mathcal{I} \cup \mathcal{R})$, primary inputs $\mathcal{I} = \mathcal{I}_{\text{sec}} \sqcup \mathcal{I}_{\text{mask}} \sqcup \mathcal{I}_{\text{ctrl}}$, flip-flop outputs $\mathcal{R}$ (each $r \in \mathcal{R}$ driven by a combinational input wire $D(r)$), and primary outputs $\mathcal{O}$. Every logical secret bit $s_k$ ($k \in \{1,\dots,m\}$) is partitioned into $n_k \ge 1$ additive Boolean shares $\{a_{k,0}, \dots, a_{k,n_k-1}\} \subseteq \mathcal{I}_{\text{sec}}$ such that:
+\begin{equation}
+  a_{k,0} = s_k \oplus \bigoplus_{j=1}^{n_k - 1} a_{k,j}, \quad a_{k,j} \stackrel{\text{i.i.d.}}{\sim} \mathrm{Uniform}(\{0,1\}) \text{ for } j \ge 1.
+\end{equation}
+Every fresh mask bit $z \in \mathcal{I}_{\text{mask}}$ is drawn i.i.d.\ uniformly from $\{0,1\}$, mutually independent of all secrets $\mathbf{s} = (s_1,\dots,s_m)$ and share randomness $\mathbf{r}$.
+
+\begin{definition}[Glitch-Extended Combinational Cone]
+Under the robust $d$-probing model with glitches~\cite{faust2018robust}, placing a physical probe on a combinational wire $w$ exposes the entire tuple of stable register and primary-input leaves that feed $w$ without crossing a flip-flop barrier:
+\begin{equation}
+  \Cone(w) = \begin{cases}
+    \{w\} & \text{if } w \in \mathcal{I} \cup \mathcal{R}, \\
+    \bigcup_{u \in \mathrm{fanin}(w)} \Cone(u) & \text{otherwise.}
+  \end{cases}
+\end{equation}
+For a flip-flop $r \in \mathcal{R}$, probing the register's input wire $D(r)$ exposes $\Cone(D(r))$ prior to clock-edge sampling.
+\end{definition}
+
+For a $d$-tuple of probes $(w_1, \dots, w_d)$, let $O = \bigcup_{i=1}^{d} \Cone(w_i) = (L_1, \dots, L_p)$ be the deduplicated tuple of exposed leaves, viewed as a random vector over $\{0,1\}^p$ induced by uniform $(\mathbf{r}, \mathbf{z})$ for fixed secret $\mathbf{s}$.
+
+\begin{definition}[Exact Probing Total Variation Distance]
+The $d$-th order glitch-extended probing leakage of tuple $O$ is the maximum Total Variation Distance across all pairs of secret assignments $\mathbf{s}, \mathbf{s}' \in \{0,1\}^m$:
+\begin{equation}
+  \TVD(O) = \max_{\mathbf{s}, \mathbf{s}'} \frac{1}{2} \sum_{\mathbf{y} \in \{0,1\}^p} \bigl| \Prb[O = \mathbf{y} \mid \mathbf{s}] - \Prb[O = \mathbf{y} \mid \mathbf{s}'] \bigr|.
+\end{equation}
+The circuit $\mathcal{C}$ is \emph{$d$-order glitch-extended robust probing secure} if and only if $\TVD(O) = 0$ for every $d$-probe observation tuple $O$.
+\end{definition}
+
+Direct enumeration of $\TVD(O)$ requires evaluating $O$ across $2^{|\Supp(O)|}$ primary-input states, where $\Supp(O) \subseteq \mathcal{I}$ denotes the transitive primary-input support through all upstream flip-flops. In our verifier, exact truth-table evaluation runs in under 1\,ms whenever $|\Supp(O)| \le 12$ and $|O| \le 16$. When $|\Supp(O)| > 12$, our verifier must either reduce $O$ via sound algebraic transformations or fail closed ($\TVD = 1.0$).
+
+\section{Three Sound Algebraic Reductions}
+\label{sec:theory}
+
+Figure~\ref{fig:pipeline} summarizes the verification pipeline implemented in \code{probe\_verifier.rs}. We prove the soundness of each reduction stage and link each theorem directly to its machine-checked proof in \code{formal\_lean/FormalLean.lean} (Section 30).
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.35cm,
+  box/.style={rectangle, draw=black!75, fill=blue!5, rounded corners=2pt, align=center, font=\footnotesize, minimum height=0.72cm, text width=3.55cm},
+  pass/.style={rectangle, draw=green!50!black, fill=green!8, rounded corners=2pt, align=center, font=\footnotesize\bfseries, minimum height=0.62cm, text width=1.95cm},
+  fail/.style={rectangle, draw=red!60!black, fill=red!8, rounded corners=2pt, align=center, font=\footnotesize\bfseries, minimum height=0.62cm, text width=1.95cm},
+  arr/.style={-{Stealth[length=2mm]}, thick}
+]
+  \node[box] (cone) {1. Glitch Cone Extraction\\$O = \Cone(w)$ (stop at DFFs)};
+  \node[box, below=of cone] (otp) {2. Semantic OTP Leaf Reduction\\(Thm.~\ref{thm:otp}, cascading passes)};
+  \node[box, below=of otp] (gf2) {3. $\GF(2)$ Linear-OTP Basis \&\\Shared-Cut Nullspace (Thm.~\ref{thm:gf2})};
+  \node[box, below=of gf2] (fast) {4. Incomplete-Share Fast Check\\or Exact $2^{|\Supp|}$ TVD ($|\Supp|\le 12$)};
+  \node[box, below=of fast] (dpi) {5. Pipeline-Frontier Unfolding\\$O' \mapsto \bigcup \Cone(D(r))$ (Thm.~\ref{thm:dpi})};
+
+  \node[pass, right=1.15cm of fast] (ok) {PASS\\$\TVD = 0.0$};
+  \node[fail, right=1.15cm of dpi] (leak) {FAIL CLOSED\\$\TVD = 1.0$};
+
+  \draw[arr] (cone) -- (otp);
+  \draw[arr] (otp) -- (gf2);
+  \draw[arr] (gf2.west) -- ++(-0.45,0) |- node[pos=0.25, left, font=\scriptsize] {reduced} (otp.west);
+  \draw[arr] (gf2) -- (fast);
+  \draw[arr] (fast) -- node[above=2pt, font=\scriptsize] {$\TVD=0$} (ok);
+  \draw[arr] (fast) -- node[right=2pt, font=\scriptsize] {$|\Supp|>12$} (dpi);
+  \draw[arr] (dpi.west) -- ++(-0.65,0) |- node[pos=0.25, left, font=\scriptsize, align=right] {unfold\\(depth $\le 4$)} (otp.west);
+  \draw[arr] (dpi) -- node[above=2pt, font=\scriptsize] {unreduced} (leak);
+\end{tikzpicture}%
+}
+\caption{Fail-closed glitch-extended probing verification pipeline in \code{thermo\_sim v3.9.0}. Every reduction step preserves or upper-bounds $\TVD(O)$, guaranteeing zero false passes.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Theorem 1: Exact Semantic OTP Leaf Reduction}
+
+\begin{definition}[Semantic OTP Sensitivity]
+A leaf wire $L \in O$ is \emph{semantically one-time-pad masked} by a fresh mask input $z \in \mathcal{I}_{\text{mask}}$ if, viewing $L = f(e, z)$ as a Boolean function of $z$ and all remaining primary inputs $e \in \{0,1\}^{|\Supp(L)|-1}$,
+\begin{equation}
+  \forall e \in \{0,1\}^{|\Supp(L)|-1}, \quad f(e, 0) \neq f(e, 1).
+\end{equation}
+Equivalently, $f(e, z) = g(e) \oplus z$ for some deterministic function $g$ independent of $z$, regardless of how logic synthesis implements the gate cone of $L$.
+\end{definition}
+
+\begin{theorem}[Soundness of Semantic OTP Leaf Reduction]
+\label{thm:otp}
+Let $O = (L_1, \dots, L_p)$ be an observed leaf tuple. Suppose there exists a leaf $L_i$ and a fresh mask $z \in \mathcal{I}_{\text{mask}}$ such that: (a) $z \notin \Supp(L_j)$ for all $j \neq i$ (i.e., $z$ is private to $L_i$ within $O$), and (b) $L_i$ is semantically OTP masked by $z$. Then for every secret assignment $\mathbf{s}$, $L_i \sim \mathrm{Uniform}(\{0,1\})$ is conditionally independent of $(O \setminus \{L_i\}, \mathbf{s})$, and hence
+\begin{equation}
+  \TVD(O) = \TVD(O \setminus \{L_i\}).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Fix any secret $\mathbf{s}$ and any realization of all share randomness $\mathbf{r}$ and all fresh masks $\mathbf{z}' = \mathbf{z} \setminus \{z\}$, which fixes the environment $e$ of $L_i$ and fixes every remaining leaf $O_{-i} = O \setminus \{L_i\}$. By semantic OTP sensitivity, $f(e, 0) \neq f(e, 1)$, so for any target bit $t \in \{0,1\}$ there exists a unique $z \in \{0,1\}$ satisfying $f(e, z) = t$ (machine-checked in Lean 4 as \Lean{semanticOtpLeaf\_unique\_mask}). Marginalizing over uniform $z \in \{0,1\}$ yields $\Prb[L_i = t \mid O_{-i}, \mathbf{s}] = \frac{1}{2}$ identically (\Lean{semanticOtpLeaf\_zero\_contrast}). Thus $\Prb[O = (\mathbf{y}_{-i}, t) \mid \mathbf{s}] = \frac{1}{2}\Prb[O_{-i} = \mathbf{y}_{-i} \mid \mathbf{s}]$, which cancels identically in the $\ell_1$ sum defining $\TVD(O)$.
+\end{proof}
+
+\paragraph{Cascading Multi-Pass Elimination.} Removing $L_i$ from $O$ decrements the active usage count of every other fresh mask $z' \in \Supp(L_i)$. In OpenTitan's Formula-12 dependent multiplier \code{aes\_dom\_dep\_mul\_gf2pn}~\cite{gross2016dom,opentitan_a56bfa7}, Stage 2 observes both $a_{xz_0,z_1} = (a_x \cdot z_0) \oplus z_1$ and $b_{yz_0} = b_y \oplus z_0$. Initially $z_0$ appears in two leaves, whereas $z_1$ is private to $a_{xz_0,z_1}$. Pass 1 eliminates $a_{xz_0,z_1}$ via $z_1$, which renders $z_0$ private to $b_{yz_0}$; Pass 2 then eliminates $b_{yz_0}$ via $z_0$, collapsing the cone to single-domain Share-0 leaves.
+
+\paragraph{Deciding Semantic OTP Sensitivity Across Wide Cones.} To prove $f(e,0) \neq f(e,1)$ rapidly on synthesized netlists of arbitrary width, our predicate \code{is\_exact\_otp\_masked\_by} tries three sound checks in ascending cost order (caching results in \code{ProbeMemo}):
+\begin{enumerate}[leftmargin=1.3em,itemsep=1pt]
+  \item \emph{$O(\text{depth})$ Linear-Chain Check}: Walks backward from $L$ through \code{Buf}/\code{Not}/\code{Xor}/\code{Xnor}/\code{Dff} gates, verifying $z$ enters exactly one branch at every two-input gate.
+  \item \emph{Exact Exhaustive Check ($|\Supp(L)| \le 12$)}: Evaluates all $2^{|\Supp(L)|-1} \le 2{,}048$ pairs $(e, 0)$ vs.\ $(e, 1)$, proving OTP sensitivity even when ABC decomposes an XOR into NAND/NOR/AOI/MUX cells.
+  \item \emph{Stage-Local Recursive Composition}: For a deep pipeline register $L = \mathrm{DFF}(d)$ with $|\Supp(L)| > 12$, extracts the single-stage leaves $F = \Cone(d)$. If $|F| \le 12$, exactly one stage leaf $u \in F$ depends on $z$, $d$ is strictly sensitive to $u$ over all $2^{|F|-1}$ assignments to $F \setminus \{u\}$, and $u$ recursively satisfies OTP sensitivity to $z$, then $L$ is proven OTP masked by $z$ in $O(1)$ per pipeline stage.
+\end{enumerate}
+
+\subsection{Theorem 2: $\GF(2)$ Linear-OTP Basis and Shared-Cut Nullspace Elimination}
+
+Single-leaf OTP reduction alone is incomplete whenever multiple observed registers linearly share the same fresh masks. A canonical real-world instance occurs in Stage 2$\to$3 of the full 8-bit upstream OpenTitan \code{aes\_sbox\_dom}~\cite{opentitan_a56bfa7}. Stage 1 computes $\gamma_a = (a_{y_1} \oplus a_{y_0})^2 \nu \oplus (a_{y_1} \cdot (a_{y_0} \oplus b_{y_0} \oplus z_{1,0})) \oplus a_{xz_0,z_1}$, linearly masked by the 4-bit fresh mask $z_{1,1} \in \{0,1\}^4$. Stage 2 then registers \emph{six} bits into the Stage 2$\to$3 cone of $\omega_a$:
+\begin{equation}
+  a_{g_1} = \gamma_a[3{:}2], \quad a_{g_0} = \gamma_a[1{:}0], \quad a_{g,\text{ss}} = \omega^2 (a_{g_1} \oplus a_{g_0})^2.
+\end{equation}
+Because $a_{g,\text{ss}}[1] = a_{g_1}[0] \oplus a_{g_0}[0]$ and $a_{g,\text{ss}}[0] = a_{g_1}[1] \oplus a_{g_0}[1] \oplus a_{g_1}[0] \oplus a_{g_0}[0]$ are linear functions of $(a_{g_1}, a_{g_0})$, every bit of $z_{1,1}[3{:}0]$ appears in at least two leaves, halting single-leaf OTP elimination. Furthermore, when Yosys+ABC synthesizes this block to 5nm standard cells, it factors a shared wire \code{\_0318\_} out of \code{a\_gamma[3]} and \code{a\_gamma[1]} so that \code{a\_g\_ss\_s2[1]} bypasses \code{\_0318\_} entirely (\code{XNOR(\_0313\_, \_0345\_)}).
+
+\begin{theorem}[$\GF(2)$ Linear-OTP Nullspace \& Basis Elimination]
+\label{thm:gf2}
+Let $Z = \{z_1, \dots, z_k\} \subseteq \mathcal{I}_{\text{mask}}$ be fresh masks that (i) do not appear as raw primary-input leaves in $O$, and (ii) enter every active leaf $L_r \in O$ touching them strictly linearly (via Theorem~\ref{thm:otp}). Define the binary incidence matrix $M \in \GF(2)^{|O| \times k}$ with $M_{r,c} = 1 \iff z_c \in \Supp(L_r)$, so $L_r = g_r(\mathbf{x}) \oplus \bigoplus_{c=1}^{k} M_{r,c} z_c$ with $g_r$ independent of $Z$.
+\begin{enumerate}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{Nullspace Subsumption:} If row $r$ is a $\GF(2)$-linear combination of pivot rows $P \subseteq \{1,\dots,|O|\} \setminus \{r\}$ and the combinational XOR $L_r \oplus \bigoplus_{q \in P} L_q \equiv c$ is identically constant ($c \in \{0,1\}$), then $L_r = c \oplus \bigoplus_{q \in P} L_q$ is deterministically determined by $\{L_q\}_{q \in P}$ (\Lean{gf2LinearOtp\_nullspace\_deterministic}), so $\TVD(O) = \TVD(O \setminus \{L_r\})$.
+  \item \textbf{Full-Rank Block Elimination:} If all rows $T = \{r : M_{r,\cdot} \neq \mathbf{0}\}$ are $\GF(2)$-linearly independent ($\mathrm{rank}(M_T) = |T|$), then the linear map $Z \mapsto M_T Z$ is surjective onto $\GF(2)^{|T|}$ with uniform fiber size $2^{k - |T|}$, so $\{L_r\}_{r \in T} \sim \mathrm{Uniform}(\{0,1\}^{|T|})$ independent of $(O \setminus T, \mathbf{s})$, yielding $\TVD(O) = \TVD(O \setminus T)$.
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Sound Shared-Cut Constant Equivalence.} To test whether $L_r \oplus \bigoplus_{q \in P} L_q \equiv c$ without expanding to primary inputs, we trace each DFF root's combinational input $D(L)$ backward to the \emph{highest shared internal cut} $C$: we stop at any internal wire (including any root itself) visited by $\ge 2$ distinct root cones, or at prior-stage DFFs/inputs. On 5nm synthesized OpenTitan Stage 2, the 5-root nullspace combination $\{a_{g,\text{ss}}[0], a_{g_0}[0], a_{g_0}[1], a_{g_1}[0], a_{g_1}[1]\}$ yields a minimal shared cut of only 5 internal wires (\code{\{a\_gamma[0], a\_gamma[2], \_0313\_, \_0318\_, \_0345\_\}}), verified identically constant in $2^5 = 32$ evaluations. Because assigning arbitrary free Boolean values to $C$ strictly over-approximates reachable circuit states, proving constancy on $C$ guarantees constancy on all primary inputs. Eliminating $a_{g,\text{ss}}[0..1]$ leaves the 4 rank-4 pivot rows $(a_{g_1}[1{:}0], a_{g_0}[1{:}0])$, which Step 2 eliminates as jointly $\mathrm{Uniform}(\{0,1\}^4)$.
+
+\subsection{Theorem 3: Compositional Pipeline-Frontier Unfolding}
+
+A third phenomenon arises in Stage 4$\to$5 of full 8-bit OpenTitan \code{aes\_sbox\_dom}. Stage 4 performs two $\GF(2^4)$ DOM-indep multipliers reconstructing $\theta \cdot y_0$ and $y_1 \cdot \theta$. Probing the recombination wire \code{b\_inv\_lo[3]} exposes two Stage-4 registers: $\{m_{\text{lo},baz}[3], m_{\text{lo},bb}[3]\}$. Theorem~\ref{thm:otp} immediately eliminates the cross-domain term $m_{\text{lo},baz}[3]$ via its private fresh mask $z_{4,1}[3]$. However, the remaining intra-domain register $m_{\text{lo},bb}[3] = (\mathrm{mul}_{\GF(2^4)}(b_{y_1,s3}, b_{\theta}))[3]$ multiplies Share-B data $b_{y_1,s3}$ with Share-B inverse $b_{\theta}$: its primary support spans 36 bits, and $b_{\theta}$'s fresh masks ($z_{3,1}, z_{3,3}$) enter \emph{nonlinearly} (vanishing when $b_{y_1,s3} = 0$), so neither Theorem~\ref{thm:otp} nor Theorem~\ref{thm:gf2} applies directly at Stage 4.
+
+\begin{theorem}[Compositional Pipeline-Frontier Unfolding]
+\label{thm:dpi}
+Let $O' = (L_1, \dots, L_q)$ be an unreduced observation tuple containing at least one flip-flop leaf $r \in \mathcal{R}$. Define the one-stage unfolded frontier
+\begin{equation}
+  O_{\text{unfold}} = \bigcup_{r \in O' \cap \mathcal{R}} \Cone(D(r)) \;\cup\; (O' \setminus \mathcal{R}).
+\end{equation}
+Since $O' = g(O_{\text{unfold}})$ is a deterministic function of $O_{\text{unfold}}$, the data-processing inequality gives
+\begin{equation}
+  \TVD(O') \le \TVD(O_{\text{unfold}}).
+\end{equation}
+In particular, $\TVD(O_{\text{unfold}}) = 0 \implies \TVD(O') = 0$ (machine-checked in Lean 4 as \Lean{dataProcessing\_secret\_indep}).
+\end{theorem}
+
+\paragraph{Effect on OpenTitan Stage 4.} Unfolding $m_{\text{lo},bb}[3]$ one stage back to Stage 3 exposes $\{b_{y_1,s3}, b_{g_1,s3}, b_{g_0,s3}, b_{\omega,s3}, a_{g_0z_0,s3}, a_{\omega z_2,s3}, b_{\omega z_0,z_1,s3}, b_{g_1z_2,z_3,s3}\}$. Re-running Theorem~\ref{thm:otp} eliminates all seven $\theta$-related registers via cascading private fresh masks ($z_{3,1}, z_{3,3} \to z_{3,0}, z_{3,2} \to z_{2,1} \to z_{1,1}$), leaving \emph{only} $\{b_{y_1,s3}[3{:}0]\}$---which depends exclusively on Share-B ($b_{\text{data}}$) and zero bits of Share-A ($a_{\text{data}}$), immediately proving $\TVD = 0.0000$. Because unfolding is invoked only when a cone would otherwise fail closed ($|\Supp| > 12$), it never introduces false passes and is bounded to recursion depth $\le 4$.
+
+\begin{algorithm}[t]
+\caption{Exact Fail-Closed Glitch-Probing Verifier}
+\label{alg:verify}
+\small
+\begin{algorithmic}[1]
+\Require Canonical netlist $\mathcal{C}$, probing order $d \in \{1, 2\}$
+\State Deduplicate cones $\mathcal{K} \gets \{ \Cone(w) \mid w \in \mathcal{C} \}$
+\State Initialize memoization table $\mathcal{M}$ (\code{prim\_support}, \code{otp\_masked})
+\ForAll{$O \in \mathcal{K}$ (and pairs $O_i \cup O_j$ if $d=2$)}
+  \State $\text{tvd} \gets \textsc{EvalTVD}(\mathcal{C}, O, 0, \mathcal{M})$
+  \If{$\text{tvd} > 10^{-6}$} \textbf{record leak} $(O, \text{tvd})$ \EndIf
+\EndFor
+\Function{EvalTVD}{$\mathcal{C}, O, \text{depth}, \mathcal{M}$}
+  \Repeat \Comment{Fixed-point OTP + $\GF(2)$ reduction}
+    \State Eliminate single-use semantic OTP leaves (Thm.~\ref{thm:otp})
+    \State Eliminate $\GF(2)$ nullspace \& full-rank blocks (Thm.~\ref{thm:gf2})
+  \Until{no leaf eliminated}
+  \If{all shares of some secret appear raw in $O$} \Return $1.0$ \EndIf
+  \If{no secret has all shares in $\Supp(O)$} \Return $0.0$ \EndIf
+  \If{$|\Supp(O)| \le 12$ \textbf{and} $|O| \le 16$}
+    \State \Return exact truth-table $\TVD(O)$
+  \EndIf
+  \If{$\text{depth} < 4$ \textbf{and} $O \cap \mathcal{R} \neq \emptyset$}
+    \State $O_{\text{unfold}} \gets \bigcup_{r \in O \cap \mathcal{R}} \Cone(D(r)) \cup (O \setminus \mathcal{R})$
+    \If{$\textsc{EvalTVD}(\mathcal{C}, O_{\text{unfold}}, \text{depth}+1, \mathcal{M}) = 0$}
+      \State \Return $0.0$ \Comment{Sound by DPI (Thm.~\ref{thm:dpi})}
+    \EndIf
+  \EndIf
+  \State \Return $1.0$ \Comment{Fail-closed conservative bound}
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\section{Multi-PDK Normalization and Formal Equivalence Closure}
+\label{sec:pdk}
+
+To support drop-in pre-tapeout audits across open-source and commercial synthesis flows without external EDA dependencies, \code{probe\_verifier.rs} normalizes six distinct Verilog dialects into a uniform canonical gate graph (\code{Buf}, \code{Not}, \code{And}, \code{Nand}, \code{Or}, \code{Nor}, \code{Xor}, \code{Xnor}, \code{Mux}, \code{Dff}):
+
+\begin{table}[t]
+\centering
+\caption{Multi-PDK Standard-Cell \& Behavioral Verilog Dialects Normalized by \code{thermo\_sim v3.9.0}.}
+\label{tab:pdks}
+\resizebox{\columnwidth}{!}{%
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parser Mode} & \textbf{Cell Naming / Dialect} & \textbf{Mapped Primitives} \\
+\midrule
+\code{yosys-liberty-5nm} & \code{AND2\_X1}, \code{DFFR\_X1} & 2-in gates, DFFR/DFF \\
+\code{sky130-hd} & \code{sky130\_fd\_sc\_hd\_\_*} & \code{and/or/xor/a21oi/dfrtp} \\
+\code{ihp-sg13g2} & \code{sg13g2\_*} & \code{inv/and2/xor2/mux2/dfrbp} \\
+\code{nangate45-asap7} & \code{AND2\_X1}, \code{AOI21x1\_ASAP7} & 2/3/4-in, AOI/OAI, DFF \\
+\code{yosys-generic-rtlil} & \code{\$\_AND\_}, \code{\$\_DFF\_PN0\_} & Escaped Yosys \code{\$\_*} cells \\
+\code{behavioral-verilog} & IEEE 1364-2001 RTL & Multi-bit \code{function} bit-blast \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Compound cells such as Sky130 \code{a21oi}/\code{o21ai}, Nangate45/ASAP7 \code{AOI21}/\code{OAI22}, and Yosys \code{\$\_AOI3\_}/\code{\$\_OAI4\_} expand deterministically into internal gate trees with exact pin polarity (handling inverted pins such as \code{A\_N}, \code{B1\_N}, and \code{Q\_N}), while escaped Yosys RTLIL identifiers (\code{\textbackslash\$\_AND\_}) are stripped prior to matching. For pre-synthesis behavioral RTL, the parser parses multi-bit \code{function} declarations, inlines calls with argument substitution, and bit-blasts vector operators (\code{\^}, \code{\&}, \code{|}, \code{\~}, concatenations, bit/part-selects, and single- or multi-line \code{always @(posedge clk)} DFF assignments).
+
+\paragraph{End-to-End Functional Equivalence Closure.} Security verification is meaningful only if the masked RTL computes the exact cryptographic specification. Alongside static probing, \code{thermo\_sim v3.9.0} closes functional correctness via three independent engines:
+\begin{itemize}[leftmargin=1.3em,itemsep=1pt]
+  \item \textbf{Icarus Verilog Co-Simulation:} Exhaustive 256/256 NIST FIPS 197 byte co-simulation on \code{opentitan\_aes\_sbox\_dom\_8bit.v} and 512/512 co-simulation on \code{caliptra\_kmac\_dom\_keccak.v}.
+  \item \textbf{Exhaustive Yosys SAT Miters (\code{SAT-01..31}):} \code{SAT-30} compositionally proves 8-bit Canright S-Box equivalence to the NIST FIPS 197 ROM across all 256 bytes, Formula-12 \code{aes\_dom\_dep\_mul\_gf2p4} across all $2^{24}$ inputs, \code{aes\_dom\_dep\_mul\_gf2p2} across all $2^{12}$ inputs, and exact share linearity of \code{A2X}/\code{X2S}/square-scale; \code{SAT-31} exhaustively proves KMAC/Caliptra 2-share Theta+DOM-Chi+Iota equivalence.
+  \item \textbf{Lean 4 Kernel Proofs (217 Theorems, 75 \code{\#guard}s, 0 \code{sorry}):} Section 30 proves \Lean{opentitanInvGf2p4\_mul\_self}, \Lean{opentitanDomDepMulGf2p4\_correct}, \Lean{opentitanSbox8\_fips197\_exact} (all 256 bytes via pure Lean kernel \code{decide}), \Lean{caliptraKmacDomChiBit\_correct}, and Theorems~\ref{thm:otp}--\ref{thm:dpi}.
+\end{itemize}
+
+\section{Empirical Evaluation}
+\label{sec:eval}
+
+All measurements below were executed natively on a 12-core ARM64 host (Snapdragon X Elite, Windows 11, Rust 1.94 release build, OSS CAD Suite Yosys+ABC, Lean 4 v4.33.0) with zero mocks and zero synthetic timings.
+
+\subsection{Upstream OpenTitan 8-Bit AES S-Box and KMAC/Caliptra Synthesis Teardown}
+
+We synthesized both full 8-bit \code{opentitan\_aes\_sbox\_dom\_8bit} (5 pipeline stages, 28 fresh mask bits) and \code{caliptra\_kmac\_dom\_keccak} (5-lane 2-share Theta+DOM-Chi+Iota, 40 fresh mask bits), along with their unregistered/unmasked baselines, through Yosys+ABC targeting both our 5nm Liberty library (\code{thermo\_cmos5.lib}, strict 238.0\,ps / 4.20\,GHz timing closure) and Yosys generic RTLIL (\code{write\_verilog -noattr -noexpr}).
+
+\begin{table*}[t]
+\centering
+\caption{Live Verification of Full 8-Bit Upstream OpenTitan \code{aes\_sbox\_dom} (\code{a56bfa7}, \code{SAT-30}) and OpenTitan KMAC/Caliptra \code{keccak\_2share} (\code{SAT-31}) Across Real Yosys+ABC 5nm, Yosys Generic \code{\$\_*}, and Behavioral Verilog.}
+\label{tab:synthesis}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\begin{tabular}{@{}llrrrrrrl@{}}
+\toprule
+\textbf{Design (lowRISC/opentitan @ \code{a56bfa7})} & \textbf{Parser / PDK} & \textbf{Gates} & \textbf{DFFs} & \textbf{Area ($\mu\text{m}^2$)} & \textbf{Cones} & \textbf{Time (ms)} & \textbf{Max TVD} & \textbf{Verdict} \\
+\midrule
+\code{opentitan\_aes\_sbox\_dom\_8bit\_unreg} & \code{yosys-liberty-5nm} & 1,170 & 0 & --- & 256 & 73.4 & 1.0000 & \textbf{FAIL} \\
+\code{opentitan\_aes\_sbox\_dom\_8bit} (5-stage) & \code{yosys-liberty-5nm} & 783 & 173 & 80.67 & 529 & \textbf{98.9} & \textbf{0.0000} & \textbf{PASS} \\
+\code{opentitan\_aes\_sbox\_dom\_8bit} (5-stage) & \code{yosys-generic-rtlil} & 618 & 173 & --- & 554 & 107.5 & \textbf{0.0000} & \textbf{PASS} \\
+\code{opentitan\_aes\_sbox\_dom\_8bit} (5-stage) & \code{behavioral-verilog} & 822 & 172 & --- & 488 & 95.7 & \textbf{0.0000} & \textbf{PASS} \\
+\midrule
+\code{caliptra\_kmac\_unmasked\_keccak} & \code{yosys-liberty-5nm} & 192 & 0 & --- & 160 & 19.2 & 1.0000 & \textbf{FAIL} \\
+\code{caliptra\_kmac\_dom\_keccak} (2-share) & \code{yosys-liberty-5nm} & 608 & 459 & 142.11 & 698 & \textbf{38.4} & \textbf{0.0000} & \textbf{PASS} \\
+\code{caliptra\_kmac\_dom\_keccak} (2-share) & \code{yosys-generic-rtlil} & 648 & 459 & --- & 698 & 98.1 & \textbf{0.0000} & \textbf{PASS} \\
+\code{caliptra\_kmac\_dom\_keccak} (2-share) & \code{behavioral-verilog} & 728 & 458 & --- & 697 & 44.4 & \textbf{0.0000} & \textbf{PASS} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+Table~\ref{tab:synthesis} reports the exact results. Every single reduction stage proved essential on the 5nm synthesized OpenTitan 8-bit S-Box (783 gates, 173 \code{DFFR\_X1}, 80.67\,$\mu\text{m}^2$, meeting 238.0\,ps / 4.20\,GHz timing closure):
+\begin{itemize}[leftmargin=1.3em,itemsep=1pt]
+  \item Without Theorem~\ref{thm:gf2}, 6 cones in Stage 2$\to$3 (\code{\_0004\_[0..1]}, \code{\_0005\_[1]}, \code{\_0020\_[0..1]}, \code{\_0021\_[1]}) fail closed due to shared $z_{1,1}$ masks across \code{a\_g1\_s2}, \code{a\_g0\_s2}, and \code{a\_g\_ss\_s2}. Enabling $\GF(2)$ shared-cut nullspace elimination resolves all 6 cones cleanly.
+  \item Without Theorem~\ref{thm:dpi}, Stage 4$\to$5 recombination wires (\code{\_0414\_}--\code{\_0419\_}) fail closed on the intra-domain product \code{m\_lo\_bb\_s4}. Enabling 1-stage pipeline-frontier unfolding proves $\TVD = 0.0000$ across all 529 unique cones.
+  \item Enabling \code{ProbeMemo} caching of primary supports and \code{is\_exact\_otp\_masked\_by} (with $O(\text{depth})$ linear-path checking ahead of $2^{11}$ truth-table enumeration) reduces 5nm \code{opentitan\_aes\_sbox\_dom\_8bit} runtime from $6{,}119.5\text{\,ms}$ to $98.9\text{\,ms}$---a \textbf{$61.9\times$ speedup}---and 5nm \code{caliptra\_kmac\_dom\_keccak} from $176.2\text{\,ms}$ to $38.4\text{\,ms}$ ($4.6\times$).
+\end{itemize}
+
+\subsection{12-Core Multi-PDK Open-Source Silicon Leakage Benchmark}
+
+Table~\ref{tab:benchmark} summarizes the complete 12-core benchmark emitted by \code{thermo benchmark --traces 800}, combining live static $d=1$ glitch-extended probing with delay-annotated 5nm gate-level glitch VCD TVLA ($N=800$ traces per core, FIPS 140-3 $|t| < 4.5$ pass bound). The verifier achieves 100\% separation across all four PDK dialects: 6/6 vulnerable baselines are pinpointed at exact leaking wires with $\TVD = 1.00$ and $|t_1| \in [9.87, 11.40]$, while 6/6 DOM-hardened cores pass with 0 leaking wires, $\TVD = 0.00$, and $|t_1| \in [0.32, 0.99]$.
+
+\begin{table*}[t]
+\centering
+\caption{12-Core Multi-PDK Open-Source Silicon Leakage Benchmark (\code{thermo benchmark --traces 800}, FIPS 140-3 $|t| < 4.5$).}
+\label{tab:benchmark}
+\resizebox{\textwidth}{!}{%
+\footnotesize
+\begin{tabular}{@{}lllrrrrrl@{}}
+\toprule
+\textbf{Benchmark Core} & \textbf{PDK / Standard} & \textbf{Protection} & \textbf{Gates} & \textbf{DFFs} & \textbf{TVD} & \textbf{Leaks} & \textbf{max $|t_1|$} & \textbf{Verdict} \\
+\midrule
+OpenTitan 8-bit \code{aes\_sbox\_dom} (Unreg) & FIPS 197 / RTL & Flattened (0 DFF, 28 masks) & 830 & 0 & 1.00 & 16 & 10.95 & \textbf{FAIL} \\
+OpenTitan 8-bit \code{aes\_sbox\_dom} (DOM) & FIPS 197 / RTL & 5-Stage DOM (28 masks) & 822 & 172 & 0.00 & 0 & 0.99 & \textbf{PASS} \\
+OpenTitan KMAC/Caliptra (Unmasked) & FIPS 202 / RTL & Unmasked Theta+Chi+Iota & 328 & 0 & 1.00 & 16 & 10.40 & \textbf{FAIL} \\
+OpenTitan KMAC/Caliptra \code{keccak\_2share} & FIPS 202 / RTL & 2-Share DOM (40 masks) & 728 & 458 & 0.00 & 0 & 0.54 & \textbf{PASS} \\
+OpenTitan \code{aes\_dom\_indep\_mul\_gf2p4} (Unreg) & 5nm Liberty & Flattened Canright $\GF(2^4)$ & 136 & 0 & 1.00 & 8 & 10.55 & \textbf{FAIL} \\
+OpenTitan \code{aes\_dom\_indep\_mul\_gf2p4} (DOM) & 5nm Liberty & \code{Pipeline=1} + \code{DFFR\_X1} & 136 & 16 & 0.00 & 0 & 0.58 & \textbf{PASS} \\
+Sky130 HD OpenTitan Canright (Unreg) & \code{sky130-hd} & Naive 2-Share (0 DFF) & 8 & 0 & 1.00 & 2 & 11.40 & \textbf{FAIL} \\
+Sky130 HD OpenTitan Canright (DOM) & \code{sky130-hd} & DOM + \code{dfrtp\_1} & 8 & 4 & 0.00 & 0 & 0.95 & \textbf{PASS} \\
+IHP130 SG13G2 Ascon-128a S-Box (Unmasked) & \code{ihp-sg13g2} & Unmasked \code{sg13g2} CMOS & 9 & 0 & 1.00 & 2 & 9.87 & \textbf{FAIL} \\
+IHP130 SG13G2 Ascon-128a S-Box (DOM) & \code{ihp-sg13g2} & 2-Share DOM + \code{dfrbp\_1} & 11 & 6 & 0.00 & 0 & 0.32 & \textbf{PASS} \\
+Keccak-f[1600] Chi Layer (Unmasked) & 5nm Liberty & Unmasked CMOS & 3 & 0 & 1.00 & 1 & 10.63 & \textbf{FAIL} \\
+Keccak-f[1600] Chi Layer (DOM) & 5nm Liberty & 2-Share DOM + \code{DFFR\_X1} & 11 & 6 & 0.00 & 0 & 0.33 & \textbf{PASS} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\section{Zero-Upload Browser WASM, CI Gates, and Reproducibility}
+\label{sec:repro}
+
+Because \code{thermo-formal} has zero external crate dependencies (pure Rust \code{std}), it compiles directly to \code{wasm32-unknown-unknown} and executes inside both our 20-tab browser playground (\href{https://blobicue.github.io/thermo_sim/#tab=benchmark}{blobicue.github.io/thermo\_sim}) and end-to-end encrypted pre-tapeout audit rooms (\code{thermo\_vault}), allowing hardware teams to drop proprietary post-synthesis Verilog netlists and oscilloscope \code{.npy}/\code{.trs}/\code{.csv} traces into a browser tab with zero server-side plaintext upload.
+
+Every result in Tables~\ref{tab:synthesis}--\ref{tab:benchmark} and all 217 Lean 4 theorems / 31 Yosys SAT proofs can be reproduced from source in four commands:
+\begin{verbatim}
+cargo test --workspace
+cd formal_lean && lake build
+thermo benchmark --traces 800 --markdown
+thermo probe-verify <netlist.v> --order 1
+\end{verbatim}
+The verifier is also packaged as a reusable GitHub Action (\code{uses: Blobicue/thermo\_sim@v3.9.0}) emitting SARIF v2.1.0 security alerts, HMAC-sealed HTML FIPS 140-3 certificates, and 1-command client audit packs (\code{thermo audit-pack}).
+
+\section{Related Work and Limitations}
+\label{sec:related}
+
+Formal glitch-extended probing verification has been pioneered by maskVerif~\cite{barthe2016maskverif} (language-level symbolic rules), SILVER~\cite{knichel2020silver} (exact ROBDD-based statistical independence on flattened gate netlists), COCO~\cite{gigerl2021coco} (CPU-scale co-verification of masked software on netlists), and PROLEAD~\cite{muller2022prolead} (simulation-based statistical leakage detection on large designs). Our work complements these tools by targeting fast, zero-dependency, browser-deployable exact verification of multi-stage synthesized netlists via algebraic OTP/$\GF(2)$/DPI reductions whose soundness is machine-checked in Lean 4.
+
+\paragraph{Limitations.} Three boundaries merit clear disclosure: (1) Our model verifies \emph{glitch-extended} probing security (combinational propagation stopped at DFF barriers), not physical register-transition or capacitive inter-wire coupling leakage, which requires post-layout parasitic extraction. (2) Our $d=2$ pairwise check evaluates bounded pairs of reduced cones; general higher-order ($d \ge 2$) symbolic reduction for multi-stage 8-bit S-Boxes remains future work. (3) Because the verifier is strictly fail-closed, an unorthodox masking scheme whose internal fresh masks cancel nonlinearly across $>12$ primary inputs without a linear OTP structure will be conservatively rejected ($\TVD = 1.0$) rather than falsely passed.
+
+\section{Conclusion}
+We demonstrated that combining three lightweight, Lean 4 machine-checked algebraic reductions---Exact Semantic OTP Leaf Reduction, $\GF(2)$ Linear-OTP Shared-Cut Nullspace Elimination, and Compositional Pipeline-Frontier Unfolding---enables exact, fail-closed glitch-extended probing verification of real multi-stage post-synthesis cryptographic hardware in under 100\,ms. Across Yosys+ABC 5nm Liberty, Yosys generic \code{\$\_*}, SkyWater 130nm HD, IHP 130nm SG13G2, and behavioral Verilog, \code{thermo\_sim v3.9.0} proves complete 8-bit upstream OpenTitan \code{aes\_sbox\_dom} and KMAC/Caliptra \code{keccak\_2share} secure while catching 100\% of synthesis-flattening and unmasked baselines, both natively in CI and client-side in WebAssembly.
+
+\begin{thebibliography}{10}
+\small
+
+\bibitem{isw2003}
+Y.~Ishai, A.~Sahai, and D.~Wagner, ``Private circuits: Securing hardware against probing attacks,'' in \emph{CRYPTO 2003}, LNCS 2729, pp.~463--481, Springer, 2003.
+
+\bibitem{faust2018robust}
+S.~Faust, V.~Grosso, S.~Merino Del Pozo, C.~Paglialonga, and F.-X.~Standaert, ``Composable masking schemes in the presence of physical defaults \& the robust probing model,'' \emph{IACR TCHES}, vol.~2018, no.~3, pp.~89--120, 2018.
+
+\bibitem{gross2016dom}
+H.~Gross, S.~Mangard, and T.~Korak, ``Domain-oriented masking: Compact masked hardware implementations with arbitrary protection order,'' in \emph{ACM TIS / CCS Workshop}, pp.~3--13, 2016.
+
+\bibitem{canright2005}
+D.~Canright, ``A very compact S-Box for AES,'' in \emph{CHES 2005}, LNCS 3659, pp.~441--455, Springer, 2005.
+
+\bibitem{opentitan_a56bfa7}
+lowRISC Contributors, ``OpenTitan: Open source silicon root of trust (\code{hw/ip/aes/rtl/aes\_sbox\_dom.sv} and \code{hw/ip/kmac/rtl/keccak\_2share.sv}),'' commit \code{a56bfa7287b75d217682f698cade1ee0003bff00}, Apache-2.0, \url{https://github.com/lowRISC/opentitan}.
+
+\bibitem{barthe2016maskverif}
+G.~Barthe, S.~Belaid, F.~Dupressoir, P.-A.~Fouque, B.~Gregoire, P.-Y.~Strub, and R.~Zucchini, ``Strong non-interference and type-directed higher-order masking,'' in \emph{ACM CCS 2016}, pp.~116--129, 2016.
+
+\bibitem{knichel2020silver}
+D.~Knichel, P.~Sasdrich, and A.~Moradi, ``SILVER -- Statistical independence and leakage verification,'' in \emph{ASIACRYPT 2020}, LNCS 12491, pp.~787--816, Springer, 2020.
+
+\bibitem{gigerl2021coco}
+B.~Gigerl, V.~Hadzic, R.~Primas, S.~Mangard, and R.~Bloem, ``Coco: Co-design and co-verification of masked software implementations on CPUs,'' in \emph{USENIX Security 2021}, pp.~1469--1486, 2021.
+
+\bibitem{muller2022prolead}
+N.~Muller and A.~Moradi, ``PROLEAD: A probing-based hardware leakage detection tool,'' \emph{IACR TCHES}, vol.~2022, no.~4, pp.~311--348, 2022.
+
+\bibitem{nist_standards}
+National Institute of Standards and Technology (NIST), ``FIPS 197 (AES), FIPS 202 (SHA-3), and SP 800-232 (Ascon-Based Lightweight Cryptography Standards),'' 2001--2025.
+
+\end{thebibliography}
+
+\end{document}

@@ -34,7 +34,7 @@ export function renderBenchmarkResults(r) {
   const kpi = document.getElementById("benchmarkKpiGrid");
   if (kpi) {
     kpi.innerHTML = [
-      { label: "Open-Source Cores Audited", val: `${r.total_cores}`, sub: "Upstream OpenTitan GF(2^4) · Ascon · Keccak", color: "var(--cyan)" },
+      { label: "Open-Source Cores Audited", val: `${r.total_cores}`, sub: "OpenTitan 8-bit · KMAC/Caliptra · Sky130 · IHP · 5nm", color: "var(--cyan)" },
       { label: "Vulnerable Baselines Caught", val: `${r.vulnerable_caught} / ${expVuln}`, sub: "TVD = 1.00 & |t1| > 4.5", color: "var(--rose)" },
       { label: "DOM Hardened Verified", val: `${r.hardened_verified} / ${expHard}`, sub: "0 leaking wires & |t1| < 4.5", color: "var(--emerald)" },
       { label: "Glitch VCD Traces / Core", val: `${r.traces_per_core}`, sub: "Live Rust WASM (0 mocks)", color: "var(--violet)" }

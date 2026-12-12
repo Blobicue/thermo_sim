@@ -1952,20 +1952,166 @@ fn eval_node(
 /// or structurally via a single linear `Buf/Not/Xor/Xnor/Dff` chain), then `L_j` is statistically
 /// `Uniform({0, 1})` independent of all secrets and all other leaves in `obs_leaves`.
 /// Removing `L_j` preserves the exact joint distribution and Total Variation Distance!
+/// Evaluate combinational logic stopping strictly at `stage_leaves` (each treated as an independent input).
+fn eval_stage_local(
+    nl: &CircuitNetlist,
+    wire: &str,
+    env: &HashMap<String, bool>,
+    memo: &mut HashMap<String, bool>,
+    depth: usize,
+) -> bool {
+    if depth > 64 {
+        return false;
+    }
+    if let Some(&v) = env.get(wire) {
+        return v;
+    }
+    if let Some(&v) = memo.get(wire) {
+        return v;
+    }
+    let val = match nl.nodes.get(wire) {
+        None => false,
+        Some(GateOp::Const(c)) => *c,
+        Some(GateOp::Input(name)) => *env.get(name).unwrap_or(&false),
+        Some(GateOp::Dff { .. }) => *env.get(wire).unwrap_or(&false),
+        Some(GateOp::Buf(a)) => eval_stage_local(nl, a, env, memo, depth + 1),
+        Some(GateOp::Not(a)) => !eval_stage_local(nl, a, env, memo, depth + 1),
+        Some(GateOp::And(a, b)) => {
+            eval_stage_local(nl, a, env, memo, depth + 1)
+                && eval_stage_local(nl, b, env, memo, depth + 1)
+        }
+        Some(GateOp::Nand(a, b)) => {
+            !(eval_stage_local(nl, a, env, memo, depth + 1)
+                && eval_stage_local(nl, b, env, memo, depth + 1))
+        }
+        Some(GateOp::Or(a, b)) => {
+            eval_stage_local(nl, a, env, memo, depth + 1)
+                || eval_stage_local(nl, b, env, memo, depth + 1)
+        }
+        Some(GateOp::Nor(a, b)) => {
+            !(eval_stage_local(nl, a, env, memo, depth + 1)
+                || eval_stage_local(nl, b, env, memo, depth + 1))
+        }
+        Some(GateOp::Xor(a, b)) => {
+            eval_stage_local(nl, a, env, memo, depth + 1)
+                ^ eval_stage_local(nl, b, env, memo, depth + 1)
+        }
+        Some(GateOp::Xnor(a, b)) => {
+            !(eval_stage_local(nl, a, env, memo, depth + 1)
+                ^ eval_stage_local(nl, b, env, memo, depth + 1))
+        }
+        Some(GateOp::Mux { sel, a, b }) => {
+            if eval_stage_local(nl, sel, env, memo, depth + 1) {
+                eval_stage_local(nl, b, env, memo, depth + 1)
+            } else {
+                eval_stage_local(nl, a, env, memo, depth + 1)
+            }
+        }
+    };
+    memo.insert(wire.to_string(), val);
+    val
+}
+
+#[derive(Default)]
+struct ProbeMemo {
+    prim_support: HashMap<String, BTreeSet<String>>,
+    otp_masked: HashMap<(String, String), bool>,
+}
+
+fn get_primary_support<'a>(
+    nl: &CircuitNetlist,
+    wire: &str,
+    memo: &'a mut ProbeMemo,
+) -> &'a BTreeSet<String> {
+    if !memo.prim_support.contains_key(wire) {
+        let mut vis = BTreeSet::new();
+        let mut sup = BTreeSet::new();
+        collect_primary_support(nl, wire, &mut vis, &mut sup);
+        memo.prim_support.insert(wire.to_string(), sup);
+    }
+    &memo.prim_support[wire]
+}
+
 fn is_exact_otp_masked_by(
     nl: &CircuitNetlist,
     leaf: &str,
     leaf_primaries: &BTreeSet<String>,
     mask_wire: &str,
+    pmemo: &mut ProbeMemo,
 ) -> bool {
+    is_exact_otp_masked_by_rec(nl, leaf, leaf_primaries, mask_wire, 0, pmemo)
+}
+
+fn is_exact_otp_masked_by_rec(
+    nl: &CircuitNetlist,
+    leaf: &str,
+    leaf_primaries: &BTreeSet<String>,
+    mask_wire: &str,
+    rec_depth: usize,
+    pmemo: &mut ProbeMemo,
+) -> bool {
+    if rec_depth > 16 {
+        return false;
+    }
+    if leaf == mask_wire {
+        return true;
+    }
+    let key = (leaf.to_string(), mask_wire.to_string());
+    if let Some(&cached) = pmemo.otp_masked.get(&key) {
+        return cached;
+    }
+
+    // 1. Fast O(depth) exact structural check first: verify `mask_wire` reaches `leaf` along an
+    //    unbranched linear chain (Buf / Not / Xor / Xnor / Dff) with every sibling strictly
+    //    independent of `mask_wire`. Avoids 2^11 enumeration whenever gates are already XOR/XNOR!
+    fn linear_path_check(
+        nl: &CircuitNetlist,
+        cur: &str,
+        mask_wire: &str,
+        depth: usize,
+        pmemo: &mut ProbeMemo,
+    ) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        if cur == mask_wire {
+            return true;
+        }
+        match nl.nodes.get(cur) {
+            Some(GateOp::Buf(a) | GateOp::Not(a) | GateOp::Dff { d: a }) => {
+                let a = a.clone();
+                linear_path_check(nl, &a, mask_wire, depth + 1, pmemo)
+            }
+            Some(GateOp::Xor(a, b) | GateOp::Xnor(a, b)) => {
+                let a = a.clone();
+                let b = b.clone();
+                let in_a = get_primary_support(nl, &a, pmemo).contains(mask_wire);
+                let in_b = get_primary_support(nl, &b, pmemo).contains(mask_wire);
+                if in_a && !in_b {
+                    linear_path_check(nl, &a, mask_wire, depth + 1, pmemo)
+                } else if in_b && !in_a {
+                    linear_path_check(nl, &b, mask_wire, depth + 1, pmemo)
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        }
+    }
+
+    if linear_path_check(nl, leaf, mask_wire, 0, pmemo) {
+        pmemo.otp_masked.insert(key, true);
+        return true;
+    }
+
     let other_primaries: Vec<String> = leaf_primaries
         .iter()
         .filter(|p| p.as_str() != mask_wire)
         .cloned()
         .collect();
 
-    // Exact exhaustive semantic verification when leaf has <= 12 primary inputs (<= 2^11 = 2048 pairs).
-    // Works regardless of how Yosys/ABC synthesized the XOR (XOR2_X1, XNOR2_X1, MUX2_X1, NAND tree, etc.)!
+    // 2. Exact exhaustive semantic verification when leaf has <= 12 primary inputs (<= 2^11 = 2048 pairs).
+    //    Works regardless of how Yosys/ABC synthesized the XOR (NAND/NOR/AOI/OAI/MUX tree, etc.)!
     if other_primaries.len() <= 11 {
         let num_states = 1usize << other_primaries.len();
         let mut env: HashMap<String, bool> = HashMap::with_capacity(leaf_primaries.len());
@@ -1984,57 +2130,431 @@ fn is_exact_otp_masked_by(
             let v1 = eval_node(nl, leaf, &env, &mut memo, 0);
 
             if v0 == v1 {
+                pmemo.otp_masked.insert(key, false);
                 return false;
             }
+        }
+        pmemo.otp_masked.insert(key, true);
+        return true;
+    }
+
+    // 3. Stage-Local Exact Semantic OTP Composition (handles multi-stage pipelines like 5-stage OpenTitan
+    //    8-bit AES S-Box after arbitrary Yosys/ABC NAND/NOR/AOI/MUX synthesis in O(1) per stage!):
+    if let Some(GateOp::Dff { d }) = nl.nodes.get(leaf) {
+        let d = d.clone();
+        let mut vis = BTreeSet::new();
+        let mut stage_leaves = BTreeSet::new();
+        collect_glitch_cone_leaves(nl, &d, &mut vis, &mut stage_leaves);
+        if !stage_leaves.is_empty() && stage_leaves.len() <= 12 {
+            let mut masked_stage_leaves: Vec<(String, BTreeSet<String>)> = Vec::new();
+            let mut other_stage_leaves: Vec<String> = Vec::new();
+            for sl in &stage_leaves {
+                let sp = get_primary_support(nl, sl, pmemo).clone();
+                if sp.contains(mask_wire) {
+                    masked_stage_leaves.push((sl.clone(), sp));
+                } else {
+                    other_stage_leaves.push(sl.clone());
+                }
+            }
+            if masked_stage_leaves.len() == 1 && other_stage_leaves.len() <= 11 {
+                let (u_mask, u_sup) = &masked_stage_leaves[0];
+                let num_states = 1usize << other_stage_leaves.len();
+                let mut env: HashMap<String, bool> = HashMap::with_capacity(stage_leaves.len());
+                let mut memo: HashMap<String, bool> = HashMap::new();
+                let mut locally_linear = true;
+                for bits in 0..num_states {
+                    env.clear();
+                    for (i, sl) in other_stage_leaves.iter().enumerate() {
+                        env.insert(sl.clone(), ((bits >> i) & 1) != 0);
+                    }
+                    env.insert(u_mask.clone(), false);
+                    memo.clear();
+                    let v0 = eval_stage_local(nl, &d, &env, &mut memo, 0);
+
+                    env.insert(u_mask.clone(), true);
+                    memo.clear();
+                    let v1 = eval_stage_local(nl, &d, &env, &mut memo, 0);
+
+                    if v0 == v1 {
+                        locally_linear = false;
+                        break;
+                    }
+                }
+                if locally_linear
+                    && is_exact_otp_masked_by_rec(
+                        nl,
+                        u_mask,
+                        u_sup,
+                        mask_wire,
+                        rec_depth + 1,
+                        pmemo,
+                    )
+                {
+                    pmemo.otp_masked.insert(key, true);
+                    return true;
+                }
+            }
+        }
+    }
+
+    pmemo.otp_masked.insert(key, false);
+    false
+}
+
+/// Check if the XOR of a set of leaves `combo_leaves` is identically constant (`0` or `1`)
+/// by finding the highest shared internal cut among their DFF `D` cones (stopping at any
+/// shared internal wire or DFF/input leaf) and exhaustively evaluating when `|cut| <= 12`.
+/// Sound over-approximation: if constant over free cut variables, it is identically constant
+/// over all reachable primary inputs!
+fn is_xor_combo_identically_constant(nl: &CircuitNetlist, combo_leaves: &[String]) -> bool {
+    if combo_leaves.is_empty() {
+        return true;
+    }
+    // Step 1: Resolve each DFF leaf to its `D` input (combinational expression); non-DFF stays as-is.
+    let roots: Vec<String> = combo_leaves
+        .iter()
+        .map(|w| match nl.nodes.get(w) {
+            Some(GateOp::Dff { d }) => d.clone(),
+            _ => w.clone(),
+        })
+        .collect();
+
+    // Count in how many distinct root cones each reachable node appears (stopping at previous DFFs
+    // and at any `stop_set` wires).
+    fn mark_cone(
+        nl: &CircuitNetlist,
+        cur: &str,
+        stop_set: &BTreeSet<String>,
+        seen: &mut BTreeSet<String>,
+    ) {
+        if !seen.insert(cur.to_string()) {
+            return;
+        }
+        if stop_set.contains(cur) {
+            return;
+        }
+        match nl.nodes.get(cur) {
+            None | Some(GateOp::Const(_) | GateOp::Input(_) | GateOp::Dff { .. }) => {}
+            Some(GateOp::Buf(a) | GateOp::Not(a)) => mark_cone(nl, a, stop_set, seen),
+            Some(
+                GateOp::And(a, b)
+                | GateOp::Nand(a, b)
+                | GateOp::Or(a, b)
+                | GateOp::Nor(a, b)
+                | GateOp::Xor(a, b)
+                | GateOp::Xnor(a, b),
+            ) => {
+                mark_cone(nl, a, stop_set, seen);
+                mark_cone(nl, b, stop_set, seen);
+            }
+            Some(GateOp::Mux { sel, a, b }) => {
+                mark_cone(nl, sel, stop_set, seen);
+                mark_cone(nl, a, stop_set, seen);
+                mark_cone(nl, b, stop_set, seen);
+            }
+        }
+    }
+
+    let empty_stop = BTreeSet::new();
+    let mut initial_counts: HashMap<String, usize> = HashMap::new();
+    for r in &roots {
+        let mut seen = BTreeSet::new();
+        mark_cone(nl, r, &empty_stop, &mut seen);
+        for w in seen {
+            *initial_counts.entry(w).or_insert(0) += 1;
+        }
+    }
+
+    // Any root that itself appears inside another root's cone becomes a direct cut variable
+    // so we never expand past it or mismatch its cut value against the other root.
+    let shared_roots: BTreeSet<String> = roots
+        .iter()
+        .filter(|r| initial_counts.get(*r).copied().unwrap_or(0) >= 2)
+        .cloned()
+        .collect();
+
+    let mut wire_root_count: HashMap<String, usize> = HashMap::new();
+    for r in &roots {
+        let mut seen = BTreeSet::new();
+        mark_cone(nl, r, &shared_roots, &mut seen);
+        for w in seen {
+            *wire_root_count.entry(w).or_insert(0) += 1;
+        }
+    }
+
+    // Collect minimal cut: stop at any wire shared by >= 2 roots (including shared roots themselves!),
+    // or at DFF / primary-input leaves.
+    fn collect_cut(
+        nl: &CircuitNetlist,
+        cur: &str,
+        shared_counts: &HashMap<String, usize>,
+        vis: &mut BTreeSet<String>,
+        cut: &mut BTreeSet<String>,
+    ) {
+        if !vis.insert(cur.to_string()) {
+            return;
+        }
+        if shared_counts.get(cur).copied().unwrap_or(0) >= 2 {
+            cut.insert(cur.to_string());
+            return;
+        }
+        match nl.nodes.get(cur) {
+            None | Some(GateOp::Const(_)) => {}
+            Some(GateOp::Input(_) | GateOp::Dff { .. }) => {
+                cut.insert(cur.to_string());
+            }
+            Some(GateOp::Buf(a) | GateOp::Not(a)) => {
+                collect_cut(nl, a, shared_counts, vis, cut);
+            }
+            Some(
+                GateOp::And(a, b)
+                | GateOp::Nand(a, b)
+                | GateOp::Or(a, b)
+                | GateOp::Nor(a, b)
+                | GateOp::Xor(a, b)
+                | GateOp::Xnor(a, b),
+            ) => {
+                collect_cut(nl, a, shared_counts, vis, cut);
+                collect_cut(nl, b, shared_counts, vis, cut);
+            }
+            Some(GateOp::Mux { sel, a, b }) => {
+                collect_cut(nl, sel, shared_counts, vis, cut);
+                collect_cut(nl, a, shared_counts, vis, cut);
+                collect_cut(nl, b, shared_counts, vis, cut);
+            }
+        }
+    }
+
+    let mut cut_set = BTreeSet::new();
+    for r in &roots {
+        let mut vis = BTreeSet::new();
+        collect_cut(nl, r, &wire_root_count, &mut vis, &mut cut_set);
+    }
+    let cut_vars: Vec<String> = cut_set.into_iter().collect();
+    if cut_vars.len() > 12 {
+        return false;
+    }
+
+    fn eval_with_cut(
+        nl: &CircuitNetlist,
+        cur: &str,
+        env: &HashMap<String, bool>,
+        memo: &mut HashMap<String, bool>,
+        depth: usize,
+    ) -> bool {
+        if depth > 64 {
+            return false;
+        }
+        if let Some(&v) = env.get(cur) {
+            return v;
+        }
+        if let Some(&v) = memo.get(cur) {
+            return v;
+        }
+        let val = match nl.nodes.get(cur) {
+            None => *env.get(cur).unwrap_or(&false),
+            Some(GateOp::Const(c)) => *c,
+            Some(GateOp::Input(name)) => *env.get(name).unwrap_or(&false),
+            Some(GateOp::Dff { .. }) => *env.get(cur).unwrap_or(&false),
+            Some(GateOp::Buf(a)) => eval_with_cut(nl, a, env, memo, depth + 1),
+            Some(GateOp::Not(a)) => !eval_with_cut(nl, a, env, memo, depth + 1),
+            Some(GateOp::And(a, b)) => {
+                eval_with_cut(nl, a, env, memo, depth + 1)
+                    && eval_with_cut(nl, b, env, memo, depth + 1)
+            }
+            Some(GateOp::Nand(a, b)) => {
+                !(eval_with_cut(nl, a, env, memo, depth + 1)
+                    && eval_with_cut(nl, b, env, memo, depth + 1))
+            }
+            Some(GateOp::Or(a, b)) => {
+                eval_with_cut(nl, a, env, memo, depth + 1)
+                    || eval_with_cut(nl, b, env, memo, depth + 1)
+            }
+            Some(GateOp::Nor(a, b)) => {
+                !(eval_with_cut(nl, a, env, memo, depth + 1)
+                    || eval_with_cut(nl, b, env, memo, depth + 1))
+            }
+            Some(GateOp::Xor(a, b)) => {
+                eval_with_cut(nl, a, env, memo, depth + 1)
+                    ^ eval_with_cut(nl, b, env, memo, depth + 1)
+            }
+            Some(GateOp::Xnor(a, b)) => {
+                !(eval_with_cut(nl, a, env, memo, depth + 1)
+                    ^ eval_with_cut(nl, b, env, memo, depth + 1))
+            }
+            Some(GateOp::Mux { sel, a, b }) => {
+                if eval_with_cut(nl, sel, env, memo, depth + 1) {
+                    eval_with_cut(nl, b, env, memo, depth + 1)
+                } else {
+                    eval_with_cut(nl, a, env, memo, depth + 1)
+                }
+            }
+        };
+        memo.insert(cur.to_string(), val);
+        val
+    }
+
+    let num_states = 1usize << cut_vars.len();
+    let mut env: HashMap<String, bool> = HashMap::with_capacity(cut_vars.len());
+    let mut memo: HashMap<String, bool> = HashMap::new();
+    let mut first_val: Option<bool> = None;
+
+    for bits in 0..num_states {
+        env.clear();
+        memo.clear();
+        for (i, cv) in cut_vars.iter().enumerate() {
+            env.insert(cv.clone(), ((bits >> i) & 1) != 0);
+        }
+        let mut acc = false;
+        for r in &roots {
+            acc ^= eval_with_cut(nl, r, &env, &mut memo, 0);
+        }
+        match first_val {
+            None => first_val = Some(acc),
+            Some(fv) if fv != acc => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Exact **GF(2) Linear-OTP Basis & Nullspace Elimination**:
+/// Given remaining non-input leaves `active`, finds fresh masks `Z` that enter EVERY leaf
+/// touching them strictly linearly (never nonlinearly anywhere in `active`). Performs GF(2)
+/// row-reduction on the leaf-vs-mask matrix `M`:
+/// - Any dependent row whose XOR with its pivot combination is identically constant (`0`/`1`,
+///   e.g. OpenTitan `a_g_ss_s2 = scale_w2(square(a_g1_s2 ^ a_g0_s2))`) is eliminated as
+///   deterministically subsumed!
+/// - Any full-rank pivot block whose masks appear exclusively within that block is jointly
+///   `Uniform({0,1}^r)` independent of all secrets and all other leaves, and is eliminated!
+fn try_gf2_linear_otp_elimination(
+    nl: &CircuitNetlist,
+    active: &mut Vec<(String, BTreeSet<String>)>,
+    pmemo: &mut ProbeMemo,
+) -> bool {
+    let m = active.len();
+    if m < 2 {
+        return false;
+    }
+
+    // Collect candidate fresh masks that appear in >= 2 non-input leaves (single-use handled earlier)
+    let mut mask_leaves: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (idx, (leaf, sup)) in active.iter().enumerate() {
+        if matches!(nl.nodes.get(leaf), Some(GateOp::Input(_))) {
+            continue;
+        }
+        for p in sup {
+            if matches!(nl.inputs.get(p), Some(InputRole::FreshMask)) {
+                mask_leaves.entry(p.clone()).or_default().push(idx);
+            }
+        }
+    }
+
+    // Keep only fresh masks that do NOT appear as raw input leaves AND enter EVERY leaf touching them linearly!
+    let raw_input_masks: BTreeSet<String> = active
+        .iter()
+        .filter_map(|(leaf, _)| {
+            if matches!(nl.nodes.get(leaf), Some(GateOp::Input(_)))
+                && matches!(nl.inputs.get(leaf), Some(InputRole::FreshMask))
+            {
+                Some(leaf.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    let mut linear_masks: Vec<String> = Vec::new();
+    let mut mask_col_rows: Vec<Vec<usize>> = Vec::new();
+    for (z, rows) in mask_leaves {
+        if raw_input_masks.contains(&z) || rows.is_empty() {
+            continue;
+        }
+        let all_linear = rows
+            .iter()
+            .all(|&r| is_exact_otp_masked_by(nl, &active[r].0, &active[r].1, &z, pmemo));
+        if all_linear {
+            linear_masks.push(z);
+            mask_col_rows.push(rows);
+        }
+    }
+    if linear_masks.is_empty() {
+        return false;
+    }
+
+    let k = linear_masks.len();
+    // Build row mask vectors `row_vec[r]` (k-bit Vec<bool>) and track row combinations `row_comb[r]` (m-bit Vec<bool>)
+    let mut row_vec: Vec<Vec<bool>> = vec![vec![false; k]; m];
+    for (col, rows) in mask_col_rows.iter().enumerate() {
+        for &r in rows {
+            row_vec[r][col] = true;
+        }
+    }
+
+    // Step A: Find any linearly dependent row `r` whose nullspace XOR combination is identically constant!
+    // Perform incremental GF(2) echelon insertion over rows with non-zero mask vectors.
+    let mut basis_vec: Vec<Vec<bool>> = Vec::new();
+    let mut basis_piv: Vec<usize> = Vec::new();
+    let mut basis_comb: Vec<Vec<usize>> = Vec::new();
+
+    for (r, rv) in row_vec.iter().enumerate() {
+        if !rv.iter().any(|&b| b) {
+            continue;
+        }
+        let mut v = rv.clone();
+        let mut comb = vec![r];
+        for (bi, &piv) in basis_piv.iter().enumerate() {
+            if v[piv] {
+                for c in 0..k {
+                    v[c] ^= basis_vec[bi][c];
+                }
+                for &orig_r in &basis_comb[bi] {
+                    if let Some(pos) = comb.iter().position(|&x| x == orig_r) {
+                        comb.remove(pos);
+                    } else {
+                        comb.push(orig_r);
+                    }
+                }
+            }
+        }
+        if let Some(piv) = v.iter().position(|&b| b) {
+            basis_vec.push(v);
+            basis_piv.push(piv);
+            basis_comb.push(comb);
+        } else {
+            // `comb` is a nullspace combination of leaves where all linear fresh masks cancel!
+            // If the XOR of those leaves is identically constant (0 or 1), row `r` is deterministically
+            // implied by the pivot rows and can be removed with zero information loss!
+            let combo_names: Vec<String> = comb.iter().map(|&idx| active[idx].0.clone()).collect();
+            if is_xor_combo_identically_constant(nl, &combo_names) {
+                active.remove(r);
+                return true;
+            }
+        }
+    }
+
+    // Step B: If ALL rows that touch ANY mask in `linear_masks` are linearly independent (full row rank!),
+    // then that entire group of leaves is jointly Uniform({0,1}^r) independent of all secrets & other leaves!
+    let touched_rows: Vec<usize> = (0..m).filter(|&r| row_vec[r].iter().any(|&b| b)).collect();
+    if !touched_rows.is_empty() && basis_piv.len() == touched_rows.len() {
+        for &r in touched_rows.iter().rev() {
+            active.remove(r);
         }
         return true;
     }
 
-    // Structural exact fallback for wide (> 12 input) cones: verify `mask_wire` reaches `leaf`
-    // along an unbranched linear chain (Buf / Not / Xor / Xnor / Dff) with the sibling branch
-    // completely independent of `mask_wire`.
-    fn linear_path_check(nl: &CircuitNetlist, cur: &str, mask_wire: &str, depth: usize) -> bool {
-        if depth > 64 {
-            return false;
-        }
-        if cur == mask_wire {
-            return true;
-        }
-        match nl.nodes.get(cur) {
-            Some(GateOp::Buf(a) | GateOp::Not(a) | GateOp::Dff { d: a }) => {
-                linear_path_check(nl, a, mask_wire, depth + 1)
-            }
-            Some(GateOp::Xor(a, b) | GateOp::Xnor(a, b)) => {
-                let mut vis_a = BTreeSet::new();
-                let mut sup_a = BTreeSet::new();
-                collect_primary_support(nl, a, &mut vis_a, &mut sup_a);
-                let mut vis_b = BTreeSet::new();
-                let mut sup_b = BTreeSet::new();
-                collect_primary_support(nl, b, &mut vis_b, &mut sup_b);
-                let in_a = sup_a.contains(mask_wire);
-                let in_b = sup_b.contains(mask_wire);
-                if in_a && !in_b {
-                    linear_path_check(nl, a, mask_wire, depth + 1)
-                } else if in_b && !in_a {
-                    linear_path_check(nl, b, mask_wire, depth + 1)
-                } else {
-                    false
-                }
-            }
-            _ => false,
-        }
-    }
-
-    linear_path_check(nl, leaf, mask_wire, 0)
+    false
 }
 
-fn reduce_otp_masked_leaves(nl: &CircuitNetlist, obs_leaves: &[String]) -> Vec<String> {
+fn reduce_otp_masked_leaves(
+    nl: &CircuitNetlist,
+    obs_leaves: &[String],
+    pmemo: &mut ProbeMemo,
+) -> Vec<String> {
     let mut active: Vec<(String, BTreeSet<String>)> = obs_leaves
         .iter()
         .map(|leaf| {
-            let mut vis = BTreeSet::new();
-            let mut sup = BTreeSet::new();
-            collect_primary_support(nl, leaf, &mut vis, &mut sup);
+            let sup = get_primary_support(nl, leaf, pmemo).clone();
             (leaf.clone(), sup)
         })
         .collect();
@@ -2057,7 +2577,7 @@ fn reduce_otp_masked_leaves(nl: &CircuitNetlist, obs_leaves: &[String]) -> Vec<S
             }
             for p in sup {
                 if mask_counts.get(p).copied() == Some(1)
-                    && is_exact_otp_masked_by(nl, leaf, sup, p)
+                    && is_exact_otp_masked_by(nl, leaf, sup, p, pmemo)
                 {
                     remove_idx = Some(idx);
                     break;
@@ -2070,9 +2590,13 @@ fn reduce_otp_masked_leaves(nl: &CircuitNetlist, obs_leaves: &[String]) -> Vec<S
 
         if let Some(idx) = remove_idx {
             active.remove(idx);
-        } else {
-            break;
+            continue;
         }
+
+        if try_gf2_linear_otp_elimination(nl, &mut active, pmemo) {
+            continue;
+        }
+        break;
     }
 
     active.into_iter().map(|(leaf, _)| leaf).collect()
@@ -2082,12 +2606,25 @@ fn reduce_otp_masked_leaves(nl: &CircuitNetlist, obs_leaves: &[String]) -> Vec<S
 /// tuple `obs_leaves` across ALL secret assignments marginalized over ALL random shares & fresh masks!
 ///
 /// Returns `(max_tvd, leaked_secret_description)` — `0.0` proves exact statistical independence!
-fn evaluate_tuple_probing_tvd(nl: &CircuitNetlist, obs_leaves: &[String]) -> (f64, String) {
+fn evaluate_tuple_probing_tvd(
+    nl: &CircuitNetlist,
+    obs_leaves: &[String],
+    pmemo: &mut ProbeMemo,
+) -> (f64, String) {
+    evaluate_tuple_probing_tvd_rec(nl, obs_leaves, 0, pmemo)
+}
+
+fn evaluate_tuple_probing_tvd_rec(
+    nl: &CircuitNetlist,
+    obs_leaves: &[String],
+    unfold_depth: usize,
+    pmemo: &mut ProbeMemo,
+) -> (f64, String) {
     if obs_leaves.is_empty() {
         return (0.0, String::new());
     }
     // Step 1: Exact Semantic One-Time-Pad Leaf Reduction (sound across arbitrary bit-widths & Yosys/ABC netlists)
-    let reduced_leaves = reduce_otp_masked_leaves(nl, obs_leaves);
+    let reduced_leaves = reduce_otp_masked_leaves(nl, obs_leaves, pmemo);
     let obs_leaves = reduced_leaves.as_slice();
     if obs_leaves.is_empty() {
         return (0.0, String::new());
@@ -2122,8 +2659,9 @@ fn evaluate_tuple_probing_tvd(nl: &CircuitNetlist, obs_leaves: &[String]) -> (f6
     // Collect primary inputs feeding all observed leaves
     let mut primaries = BTreeSet::new();
     for leaf in obs_leaves {
-        let mut vis = BTreeSet::new();
-        collect_primary_support(nl, leaf, &mut vis, &mut primaries);
+        for p in get_primary_support(nl, leaf, pmemo) {
+            primaries.insert(p.clone());
+        }
     }
 
     // Group touched primaries by secret key + fresh masks
@@ -2250,6 +2788,37 @@ fn evaluate_tuple_probing_tvd(nl: &CircuitNetlist, obs_leaves: &[String]) -> (f6
         return (max_tvd, complete_secrets.join(", "));
     }
 
+    // Compositional Pipeline-Frontier OTP Unfolding (Data-Processing Inequality):
+    // Any observed tuple O' = g(O_unfold) satisfies TVD(O' | S) <= TVD(O_unfold | S).
+    // When O' contains DFF leaves whose internal masks were multiplied with an intra-domain share
+    // (e.g. Stage 4 `m_lo_bb_s4 = mul(b_y1_s3, b_theta)` in OpenTitan 8-bit `aes_sbox_dom`),
+    // unfolding one pipeline stage back exposes the fresh OTP masks (`z3_1`, `z3_3`, ...) on
+    // `b_theta`, reducing the frontier strictly to Share-B-only (`b_y1_s3`) -> TVD = 0.0!
+    // Soundness: if `O_unfold` has TVD == 0.0, `O'` is guaranteed TVD == 0.0 (zero false passes).
+    if unfold_depth < 4
+        && obs_leaves
+            .iter()
+            .any(|w| matches!(nl.nodes.get(w), Some(GateOp::Dff { .. })))
+    {
+        let mut unfolded: BTreeSet<String> = BTreeSet::new();
+        for leaf in obs_leaves {
+            if let Some(GateOp::Dff { d }) = nl.nodes.get(leaf) {
+                let mut vis = BTreeSet::new();
+                collect_glitch_cone_leaves(nl, d, &mut vis, &mut unfolded);
+            } else {
+                unfolded.insert(leaf.clone());
+            }
+        }
+        let unfolded_vec: Vec<String> = unfolded.into_iter().collect();
+        if !unfolded_vec.is_empty() && unfolded_vec != obs_leaves {
+            let (u_tvd, _) =
+                evaluate_tuple_probing_tvd_rec(nl, &unfolded_vec, unfold_depth + 1, pmemo);
+            if u_tvd <= 1e-12 {
+                return (0.0, String::new());
+            }
+        }
+    }
+
     // Fail-closed structural fallback when cone exceeds 12 Boolean variables:
     // If all shares of a secret enter the same combinational cone without fresh masking, report TVD = 1.0.
     (1.0, complete_secrets.join(", "))
@@ -2340,9 +2909,10 @@ pub fn verify_verilog_probing_security(
     }
 
     // 1st-Order Glitch-Extended Probing Check (every unique combinational glitch cone)
+    let mut pmemo = ProbeMemo::default();
     let cones_checked = wire_cones.len();
     for (wire, leaves) in &wire_cones {
-        let (tvd, leaked) = evaluate_tuple_probing_tvd(&nl, leaves);
+        let (tvd, leaked) = evaluate_tuple_probing_tvd(&nl, leaves, &mut pmemo);
         if tvd > max_tvd {
             max_tvd = tvd;
         }
@@ -2397,7 +2967,7 @@ pub fn verify_verilog_probing_security(
                     union_set.insert(l.clone());
                 }
                 let union_leaves: Vec<String> = union_set.into_iter().collect();
-                let (tvd, leaked) = evaluate_tuple_probing_tvd(&nl, &union_leaves);
+                let (tvd, leaked) = evaluate_tuple_probing_tvd(&nl, &union_leaves, &mut pmemo);
                 if tvd > max_tvd {
                     max_tvd = tvd;
                 }
