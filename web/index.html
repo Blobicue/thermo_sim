@@ -442,6 +442,7 @@
           <span class="panel-title">Simulation Mode &amp; Workload</span>
           <div class="mode-bar">
             <button id="modeSocBtn" class="btn btn-tab active" type="button">Multi-Node SoC Tape-Out</button>
+            <button id="modeBenchmarkBtn" class="btn btn-tab" type="button">Silicon Leakage Benchmark</button>
             <button id="modeProbeLabBtn" class="btn btn-tab" type="button">Probing &amp; Real Trace Lab</button>
             <button id="modeSecAuditBtn" class="btn btn-tab" type="button">Security Audit SDK</button>
             <button id="modeHashFoundryBtn" class="btn btn-tab" type="button">PQC &amp; Hash Foundry</button>
@@ -513,6 +514,26 @@
             <button id="downloadSocDefBtn" class="btn" type="button" style="flex:1;justify-content:center;">DEF 5.8</button>
             <button id="downloadSocGdsBtn" class="btn" type="button" style="flex:1;justify-content:center;">GDSII .gds</button>
           </div>
+        </div>
+
+        <!-- v3.5.0 Public Open-Source Silicon Leakage Benchmark Controls -->
+        <div id="benchmarkControls" style="display:none;flex-direction:column;gap:0.65rem;">
+          <div class="panel-sub" style="line-height:1.45;">
+            <strong>thermo_sim v3.5.0 Public Silicon Leakage Leaderboard</strong> — Runs live static <code class="mono">d=1</code> glitch-extended probing + 5nm delay-annotated VCD TVLA across 6 open-source cores: <strong>OpenTitan Canright AES</strong>, <strong>NIST SP 800-232 Ascon-128a (SAT-28)</strong>, and <strong>FIPS 202 Keccak-f[1600]</strong>.
+          </div>
+          <div>
+            <label class="field-label" for="benchmarkTracesSlider"><span>Glitch VCD Traces / Core</span><span id="benchmarkTracesVal" class="mono">600 traces</span></label>
+            <input id="benchmarkTracesSlider" type="range" min="200" max="2000" step="200" value="600">
+          </div>
+          <div>
+            <label class="field-label" for="benchmarkCoreInspectSelect"><span>Inspect Benchmark 5nm Liberty Netlist</span><span class="mono">Verilog</span></label>
+            <select id="benchmarkCoreInspectSelect"></select>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.45rem;">
+            <button id="downloadBenchmarkMdBtn" class="btn" type="button" style="flex:1;justify-content:center;">Download Leaderboard (.md)</button>
+            <a class="btn" href="./silicon_benchmark.html" target="_blank" rel="noopener" style="flex:1;justify-content:center;">Standalone HTML Report &nearr;</a>
+          </div>
+          <a class="btn btn-primary" href="https://cal.com/blobicue" target="_blank" rel="noopener" style="justify-content:center;">Benchmark Your Custom RTL (Cal.com) &nearr;</a>
         </div>
 
         <!-- v3.4.0 Probing & Real Lab Trace Verification Lab Controls -->
@@ -1079,6 +1100,58 @@
 
       <!-- RIGHT COLUMN: Live 2x4 CCD Heatmap, A/B Comparison, Waveforms & Architectural State -->
       <div style="display:flex;flex-direction:column;gap:1rem;">
+        <!-- v3.5.0 Public Open-Source Silicon Leakage Benchmark View -->
+        <section id="benchmarkView" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="ab-banner" style="display:flex;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--cyan)">Pre-Tapeout Open-Source Silicon Leakage Leaderboard (OpenTitan AES · NIST Ascon-128a · FIPS 202 Keccak)</span>
+              <span id="benchmarkBadge" class="pill ready">BENCHMARK READY</span>
+            </div>
+            <div id="benchmarkKpiGrid" class="kpi-grid"></div>
+          </div>
+
+          <section class="panel" style="padding:0.9rem 1rem;">
+            <div class="panel-head" style="margin-bottom:0.55rem;">
+              <span class="panel-title" style="color:var(--emerald)">Live Static Glitch-Extended Probing (TVD) + 5nm VCD TVLA Matrix</span>
+              <span class="panel-sub mono">Zero-Mock Rust WASM · SAT-28 + Lean 4 Sec 28</span>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table" style="width:100%;font-size:0.78rem;">
+                <thead>
+                  <tr>
+                    <th>Open-Source Core</th>
+                    <th>Standard</th>
+                    <th>Masking</th>
+                    <th>Gates/DFF</th>
+                    <th>Max TVD</th>
+                    <th>Pinpointed Leak Wire</th>
+                    <th>VCD |t1|</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody id="benchmarkTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="charts-grid">
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--amber)">5nm Gate-Level Glitch VCD max |t1| vs. FIPS 140-3 &plusmn;4.5</span>
+                <span class="chart-meta mono">Vulnerable vs. Registered DOM</span>
+              </div>
+              <svg id="plotBenchmarkTvla" class="plot" viewBox="0 0 460 165"></svg>
+            </div>
+            <div class="chart-card">
+              <div class="chart-head">
+                <span class="chart-title" style="color:var(--violet)">Inspected Benchmark 5nm Liberty Netlist</span>
+                <span class="chart-meta mono">Parsed Live by probe_verifier</span>
+              </div>
+              <pre id="benchmarkNetlistPreview" class="scroll-box mono" style="margin:0;padding:0.65rem;font-size:0.71rem;max-height:165px;white-space:pre;"></pre>
+            </div>
+          </section>
+        </section>
+
         <!-- v3.4.0 Probing & Real Lab Trace Verification Lab View -->
         <section id="probeLabView" style="display:none;flex-direction:column;gap:1rem;">
           <div class="ab-banner" style="display:flex;">

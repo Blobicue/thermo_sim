@@ -71,6 +71,13 @@ export const GUIDED_DEMOS = [
     tag: ".npy/.trs · d=1/2 · SAT-27",
     hash: "#tab=probe_lab&fixture=0&traces=400&preset=0&order=1",
     watch: "Watch Unprotected AES .npy leak TVLA/SNR/CPA (recovering key 0x2B!) AND Static Probing catch Naive 5nm glitch cones (TVD=1.0), then switch to DOM-Registered 5nm + 3-share .trs to drop TVD to 0.0000!"
+  },
+  {
+    id: "silicon_benchmark",
+    title: "Open-Source Leakage Leaderboard",
+    tag: "OpenTitan · Ascon · SAT-28",
+    hash: "#tab=benchmark&traces=600",
+    watch: "Compare 6 real open-source masked/unmasked cores (OpenTitan Canright AES, NIST SP 800-232 Ascon-128a, FIPS 202 Keccak) live in browser WASM — catching 3/3 glitch leaks (TVD=1.0) and verifying 3/3 DOM cores clean!"
   }
 ];
 

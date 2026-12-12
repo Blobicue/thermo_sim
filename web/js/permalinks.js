@@ -3,6 +3,7 @@ import { state } from "./state.js";
 
 const MODE_TO_SLUG = {
   soc_tapeout: "soc",
+  benchmark: "benchmark",
   probe_lab: "probe_lab",
   sec_audit: "sec_audit",
   hash_foundry: "hash_foundry",
@@ -100,6 +101,8 @@ export function buildHashFromUi() {
     p.set("traces", document.getElementById("probeLabTracesSlider").value);
     p.set("preset", document.getElementById("probeLabPresetSelect").value);
     p.set("order", document.getElementById("probeLabOrderSelect").value);
+  } else if (m === "benchmark") {
+    p.set("traces", document.getElementById("benchmarkTracesSlider").value);
   }
   return "#" + p.toString();
 }
@@ -277,6 +280,12 @@ export function parseAndApplyHash(hashStr) {
     }
     if (p.has("order") && ["1", "2"].includes(p.get("order"))) {
       document.getElementById("probeLabOrderSelect").value = p.get("order");
+    }
+  } else if (mode === "benchmark") {
+    if (p.has("traces")) {
+      const n = Math.max(200, Math.min(2000, Number(p.get("traces")) || 600));
+      document.getElementById("benchmarkTracesSlider").value = String(n);
+      document.getElementById("benchmarkTracesVal").textContent = `${n} traces`;
     }
   }
 

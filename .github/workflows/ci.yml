@@ -279,6 +279,7 @@ jobs:
           cargo run --bin thermo -- trace-audit --demo dom2 --fips-gate
           cargo run --bin thermo -- probe-verify --demo naive --expect-fail
           cargo run --bin thermo -- probe-verify --demo dom --expect-pass
+          cargo run --bin thermo -- benchmark --traces 500
           cargo run --bin thermo -- audit
           cargo run --bin thermo -- report --check README.md
           cargo run --bin thermo -- compile examples/lang/arx_stream_checksum.th --spectre-shield
@@ -388,6 +389,13 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module mldsa_ntt_butterfly artifacts/foundry/mldsa_ntt_butterfly.v
           iverilog -t null -g2001 -Wall artifacts/foundry/mldsa_ntt_butterfly.v artifacts/foundry/sat/thermo_mldsa_ntt_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_mldsa_ntt_butterfly artifacts/foundry/mldsa_ntt_butterfly.v artifacts/foundry/sat/thermo_mldsa_ntt_sat.v
+          echo "Linting v3.5.0 NIST SP 800-232 Ascon-128a DOM S-Box & SAT-28 miter..."
+          iverilog -t null -g2001 -Wall artifacts/foundry/ascon_unmasked_chi.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/ascon_unmasked_chi.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/ascon_dom_chi.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/ascon_dom_chi.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_ascon_dom_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_ascon_dom_chi artifacts/foundry/sat/thermo_ascon_dom_sat.v
           iverilog -t null -g2001 -Wall examples/external_ci_demo/my_dom_core.v
           verilator --lint-only -Wall -Wno-DECLFILENAME examples/external_ci_demo/my_dom_core.v
           echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
@@ -1258,6 +1266,33 @@ jobs:
           vvp /tmp/gate_keccak_core_dom.vvp | grep -q "KECCAK_CORE_GLITCH_VCD_DONE:"
           cargo run --bin thermo -- tvla-vcd /tmp/gate_keccak_core_dom.vcd \
             --labels /tmp/gate_keccak_core_labels.txt --scope u_keccak_core_dom --period-ps 10000 --offset-ps 45000 --expect-pass
+
+          echo "=== v3.5.0 NIST SP 800-232 Ascon-128a DOM S-Box Co-Sim, SAT-28, 5nm Synthesis & Static Glitch Probing ==="
+          iverilog -g2001 -Wall -o /tmp/ascon_dom_tb.vvp \
+            artifacts/foundry/ascon_unmasked_chi.v \
+            artifacts/foundry/ascon_dom_chi.v \
+            artifacts/foundry/tb/ascon_dom_chi_tb.v
+          vvp /tmp/ascon_dom_tb.vvp | grep -q "PASS: ascon_dom_chi 512/512"
+          yosys -q -p "read_verilog artifacts/foundry/sat/thermo_ascon_dom_sat.v; prep -top miter_ascon_dom_chi; sat -prove eq_ok 1 -verify"
+          yosys -p "
+            read_verilog artifacts/foundry/ascon_unmasked_chi.v;
+            synth -top ascon_unmasked_chi;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/ascon_unmasked_5nm.v
+          " > /tmp/yosys_ascon_unm.log 2>&1 || { tail -n 60 /tmp/yosys_ascon_unm.log; exit 1; }
+          yosys -p "
+            read_verilog artifacts/foundry/ascon_dom_chi.v;
+            synth -top ascon_dom_chi;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean;
+            write_verilog -noattr /tmp/ascon_dom_5nm.v;
+            tee -q -o /tmp/yosys_ascon_dom_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_ascon_dom.log 2>&1 || { tail -n 60 /tmp/yosys_ascon_dom.log; exit 1; }
+          check_timing "ascon_dom_chi(NIST-SP800-232-DOM)" /tmp/yosys_ascon_dom.log /tmp/yosys_ascon_dom_stat.txt 238.1
+          cargo run --bin thermo -- probe-verify /tmp/ascon_unmasked_5nm.v --order 1 --expect-fail
+          cargo run --bin thermo -- probe-verify /tmp/ascon_dom_5nm.v --order 1 --expect-pass
       - name: Dogfood root reusable GitHub Action (uses ./ on live post-synthesis VCD & Gate-FI log)
         id: dogfood_vcd_action
         uses: ./
@@ -1315,7 +1350,7 @@ jobs:
           cargo run --bin thermo -- soc --pdk 5nm --scenario crypto-island --verify-spice
 
   web-e2e:
-    name: Headless Chromium E2E (All 19 WASM Tabs)
+    name: Headless Chromium E2E (All 20 WASM Tabs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1332,10 +1367,11 @@ jobs:
             --html /tmp/thermo_site/sample_audit_dossier.html \
             --sarif /tmp/thermo_site/sample_audit_dossier.sarif \
             --fips-gate
+          cargo run --bin thermo -- benchmark --traces 600 --html --out /tmp/thermo_site/silicon_benchmark.html
           cp web/index.html web/services.html web/social_card.svg web/examples.js /tmp/thermo_site/
           cp -r web/js /tmp/thermo_site/js
           cp target/wasm32-unknown-unknown/release/thermo_wasm.wasm /tmp/thermo_site/thermo_wasm.wasm
-      - name: Run Headless Chromium Playwright E2E across all 19 live interactive WASM tabs
+      - name: Run Headless Chromium Playwright E2E across all 20 live interactive WASM tabs
         run: |
           set -e
           mkdir -p /tmp/thermo_e2e
@@ -1366,6 +1402,7 @@ jobs:
 
               const tabs = [
                 ["#modeSocBtn", "#socKpiGrid"],
+                ["#modeBenchmarkBtn", "#benchmarkKpiGrid"],
                 ["#modeProbeLabBtn", "#probeLabKpiGrid"],
                 ["#modeSecAuditBtn", "#secAuditKpiGrid"],
                 ["#modeHashFoundryBtn", "#hashFoundryKpiGrid"],
@@ -1431,7 +1468,8 @@ jobs:
                 ["shuttle_spice", "tab=shuttle"],
                 ["sec_audit_sdk", "tab=sec_audit"],
                 ["pqc_hash_foundry", "tab=hash_foundry"],
-                ["probe_trace_lab", "tab=probe_lab"]
+                ["probe_trace_lab", "tab=probe_lab"],
+                ["silicon_benchmark", "tab=benchmark"]
               ]) {
                 await page.click("#demoBtn_" + demoId);
                 await page.waitForFunction((tok) => {
@@ -1520,13 +1558,21 @@ jobs:
               if (sarifResp.status() !== 200 || !(await sarifResp.text()).includes("2.1.0")) {
                 errors.push("SAMPLE_DOSSIER_SARIF_CHECK_FAILED");
               }
-              console.log("  [E2E PASS] Commercial funnel services.html, UTM capture, Scope Estimator & live Sample Audit Dossier verified");
+              const benchResp = await svcPage.request.get("http://127.0.0.1:8765/silicon_benchmark.html");
+              if (benchResp.status() !== 200 || !(await benchResp.text()).includes("Open-Source Silicon Leakage Benchmark")) {
+                errors.push("SILICON_BENCHMARK_HTML_CHECK_FAILED");
+              }
+              const vaultHref = await svcPage.locator("[data-vault-cta]").first().getAttribute("href");
+              if (!vaultHref || !vaultHref.includes("thermo_vault")) {
+                errors.push("CLIENT_VAULT_CTA_MISSING");
+              }
+              console.log("  [E2E PASS] Commercial funnel services.html, Client Vault CTA, Silicon Benchmark HTML & Sample Audit Dossier verified");
 
               await browser.close();
               if (errors.length > 0) {
                 console.error("E2E FAILURES:\n" + errors.join("\n"));
                 process.exit(1);
               }
-              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 19 WASM tabs, 10 Guided Demos, Deep-Links & services.html funnel verified with 0 errors!");
+              console.log("HEADLESS_CHROMIUM_E2E_PASS: All 20 WASM tabs, 11 Guided Demos, Deep-Links & services.html funnel verified with 0 errors!");
             })();
           '

@@ -1,4 +1,5 @@
 pub mod audit;
+pub mod benchmark;
 pub mod char_cell;
 pub mod cluster;
 pub mod compile;

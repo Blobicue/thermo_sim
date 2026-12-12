@@ -153,6 +153,9 @@ export const runWasmProbeTraceLab = (fixtureCode, numTraces, probePreset, probeO
 export const runWasmCustomProbeVerify = (verilogSrc, order) =>
   withUtf8Buf(verilogSrc, (p, n) => state.wasm.run_custom_probe_verify_json(p, n, order));
 
+export const runWasmSiliconBenchmark = (tracesPerCore) =>
+  callWasmJson(() => state.wasm.run_silicon_benchmark_json(tracesPerCore));
+
 export function runWasmCustomTraceUpload(uint8Bytes, filename, cpaMode = 0) {
   const nameBytes = new TextEncoder().encode(filename || "uploaded_trace.csv");
   const bp = state.wasm.wasm_alloc(uint8Bytes.length);

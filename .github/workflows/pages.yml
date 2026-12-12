@@ -28,13 +28,14 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Build zero-dependency thermo_wasm.wasm (release)
         run: cargo build -p thermo-wasm --target wasm32-unknown-unknown --release
-      - name: Generate authentic HMAC-sealed Sample Audit Dossier (HTML + SARIF)
+      - name: Generate authentic HMAC-sealed Sample Audit Dossier & Public Silicon Leakage Leaderboard
         run: |
           mkdir -p _site/dag
           cargo run --bin thermo -- sec-audit --demo --tier 2 --order 2 \
             --html _site/sample_audit_dossier.html \
             --sarif _site/sample_audit_dossier.sarif \
             --fips-gate
+          cargo run --bin thermo -- benchmark --traces 600 --html --out _site/silicon_benchmark.html
       - name: Stage static playground & commercial funnel site
         run: |
           cp web/index.html _site/index.html
