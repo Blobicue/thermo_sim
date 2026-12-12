@@ -32,6 +32,8 @@ import {
   runWasmTernaryZvs,
   runWasmProbeTraceLab,
   runWasmCustomProbeVerify,
+  runWasmCustomProbeVerifyV2,
+  runWasmProbeFix,
   runWasmCustomTraceUpload,
   runWasmSiliconBenchmark
 } from "./wasm_bridge.js";
@@ -89,10 +91,13 @@ import {
 import {
   renderProbeLabResults,
   renderProbePanelOnly,
+  renderProbeFixResult,
   renderTraceSectionOnly,
   downloadProbeTraceSarif,
   downloadProbeTraceHtml,
-  downloadProbeNetlistSarif
+  downloadProbeNetlistSarif,
+  downloadFixedVerilog,
+  downloadFixMiter
 } from "./render_probe_lab.js";
 import {
   renderBenchmarkResults,
@@ -367,7 +372,21 @@ export function runSimulation() {
 
     if (r.mode === "soc_tapeout") { showOnlyView("socView"); renderSocTapeoutResults(r, setMode); return; }
     if (r.mode === "silicon_benchmark") { showOnlyView("benchmarkView"); renderBenchmarkResults(r); return; }
-    if (r.mode === "probe_lab") { showOnlyView("probeLabView"); renderProbeLabResults(r); return; }
+    if (r.mode === "probe_lab") {
+      showOnlyView("probeLabView");
+      renderProbeLabResults(r);
+      const trChk = document.getElementById("probeLabTransitionsCheck");
+      if (trChk?.checked && r.probe_verilog) {
+        const order = Number(document.getElementById("probeLabOrderSelect").value);
+        const v2 = runWasmCustomProbeVerifyV2(r.probe_verilog, order, true);
+        if (v2.json.ok) {
+          r.probe = v2.json.probe;
+          r.probe_sarif = v2.json.probe_sarif;
+          renderProbePanelOnly(v2.json.probe, v2.json.probe_sarif, "(2-cycle transitions)");
+        }
+      }
+      return;
+    }
     if (r.mode === "sec_audit") { showOnlyView("secAuditView"); renderSecAuditResults(r); return; }
     if (r.mode === "hash_foundry") { showOnlyView("hashFoundryView"); renderHashFoundryResults(r); return; }
     if (r.mode === "shuttle") { showOnlyView("shuttleView"); renderShuttleResults(r); return; }
@@ -566,7 +585,7 @@ document.getElementById("downloadTernarySpiceBtn").addEventListener("click", () 
   if (state.lastResult?.mode === "ternary_zvs") downloadTernarySpiceDeck(state.lastResult);
 });
 
-// v3.4.0 Probing & Real Lab Trace Verification Lab controls
+// v4.0.0 Probing, 2-Cycle Transition, Hierarchy & Auto-Fix Lab controls
 document.getElementById("probeLabFixtureSelect").addEventListener("change", runSimulation);
 document.getElementById("probeLabPresetSelect").addEventListener("change", runSimulation);
 document.getElementById("probeLabOrderSelect").addEventListener("change", runSimulation);
@@ -574,13 +593,20 @@ document.getElementById("probeLabTracesSlider").addEventListener("input", (e) =>
   document.getElementById("probeLabTracesVal").textContent = `${e.target.value} traces`;
 });
 document.getElementById("probeLabTracesSlider").addEventListener("change", runSimulation);
-document.getElementById("runCustomProbeBtn").addEventListener("click", () => {
+const runCustomProbeVerifyFromUi = () => {
   if (!state.wasm) return;
   const src = document.getElementById("probeLabVerilogInput").value;
   const order = Number(document.getElementById("probeLabOrderSelect").value);
-  const res = runWasmCustomProbeVerify(src, order);
+  const checkTrans = Boolean(document.getElementById("probeLabTransitionsCheck")?.checked);
+  const res = checkTrans
+    ? runWasmCustomProbeVerifyV2(src, order, true)
+    : runWasmCustomProbeVerify(src, order);
   if (res.json.ok) {
-    renderProbePanelOnly(res.json.probe, res.json.probe_sarif, "(custom pasted Verilog)");
+    renderProbePanelOnly(
+      res.json.probe,
+      res.json.probe_sarif,
+      checkTrans ? "(custom Verilog + 2-cycle transitions)" : "(custom pasted Verilog)"
+    );
     if (state.lastResult?.mode === "probe_lab") {
       state.lastResult.probe = res.json.probe;
       state.lastResult.probe_sarif = res.json.probe_sarif;
@@ -588,6 +614,26 @@ document.getElementById("runCustomProbeBtn").addEventListener("click", () => {
   } else {
     showError(res.json.error || "Probing parse error");
   }
+};
+document.getElementById("runCustomProbeBtn").addEventListener("click", runCustomProbeVerifyFromUi);
+document.getElementById("probeLabTransitionsCheck")?.addEventListener("change", runCustomProbeVerifyFromUi);
+document.getElementById("runAutoFixProbeBtn")?.addEventListener("click", () => {
+  if (!state.wasm) return;
+  const src = document.getElementById("probeLabVerilogInput").value;
+  const res = runWasmProbeFix(src);
+  renderProbeFixResult(res.json);
+  if (res.json.ok && res.json.fix) {
+    state.lastProbeFix = res.json.fix;
+    const f = res.json.fix;
+    document.getElementById("perfMeta").textContent =
+      `Auto-fixed ${f.module_name} (${f.parser_mode}): TVD ${f.before_max_tvd.toFixed(4)} -> ${f.after_max_tvd.toFixed(4)} (+${f.inserted_barriers} barrier DFFs, certified=${f.certified_secure})`;
+  }
+});
+document.getElementById("downloadFixedVerilogBtn")?.addEventListener("click", () => {
+  if (state.lastProbeFix) downloadFixedVerilog(state.lastProbeFix);
+});
+document.getElementById("downloadFixMiterBtn")?.addEventListener("click", () => {
+  if (state.lastProbeFix) downloadFixMiter(state.lastProbeFix);
 });
 document.getElementById("probeLabFileInput").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];

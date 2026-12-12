@@ -58,6 +58,14 @@ inputs:
     description: 'Probing security order d for probe-netlist (1 or 2)'
     required: false
     default: '1'
+  probe-transitions:
+    description: 'Also check 2-cycle register-transition probing (--transitions) on probe-netlist (true/false)'
+    required: false
+    default: 'false'
+  probe-top:
+    description: 'Optional top module name when probe-netlist contains hierarchical submodules (--top)'
+    required: false
+    default: ''
   sarif-path:
     description: 'Output path for SARIF v2.1.0 security report'
     required: false
@@ -81,7 +89,7 @@ inputs:
   version:
     description: 'thermo_sim release tag for prebuilt Linux x86_64 binary download (falls back to local/source build)'
     required: false
-    default: 'v3.5.0'
+    default: 'v4.0.0'
 
 outputs:
   pass:
@@ -186,6 +194,12 @@ runs:
         fi
         if [ -n "${{ inputs.probe-netlist }}" ]; then
           PROBE_ARGS=(probe-verify "${{ inputs.probe-netlist }}" --order "${{ inputs.probe-order }}" --sarif "${{ inputs.sarif-path }}.probe.sarif")
+          if [ "${{ inputs.probe-transitions }}" = "true" ]; then
+            PROBE_ARGS+=(--transitions)
+          fi
+          if [ -n "${{ inputs.probe-top }}" ]; then
+            PROBE_ARGS+=(--top "${{ inputs.probe-top }}")
+          fi
           if [ "${{ inputs.fips-gate }}" = "true" ]; then
             PROBE_ARGS+=(--expect-pass)
           fi

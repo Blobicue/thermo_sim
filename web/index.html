@@ -536,10 +536,10 @@
           <a class="btn btn-primary" href="https://cal.com/blobicue" target="_blank" rel="noopener" style="justify-content:center;">Benchmark Your Custom RTL (Cal.com) &nearr;</a>
         </div>
 
-        <!-- v3.4.0 Probing & Real Lab Trace Verification Lab Controls -->
+        <!-- v4.0.0 Probing, Transition, Hierarchy & Auto-Fix Lab Controls -->
         <div id="probeLabControls" style="display:none;flex-direction:column;gap:0.65rem;">
           <div class="panel-sub" style="line-height:1.45;">
-            <strong>thermo_sim v3.4.0 Hardware Security Verification IP</strong> — Drag-and-drop real ChipWhisperer <code class="mono">.npy</code>, Riscure <code class="mono">.trs</code>, or <code class="mono">.csv</code> oscilloscope traces for <strong>TVLA + SNR/NICV + CPA</strong>, run <strong>Static Glitch-Extended Probing Verification</strong> on Yosys 5nm Liberty netlists, and inspect the 2-share <strong>DOM-Keccak-f[1600] Core (SAT-27)</strong>.
+            <strong>thermo_sim v4.0.0 Formal Security Verification &amp; Auto-Fix</strong> — Drag-and-drop real ChipWhisperer <code class="mono">.npy</code> / Riscure <code class="mono">.trs</code> traces, verify <strong>Glitch + 2-Cycle Register-Transition Probing</strong> on hierarchical multi-PDK Verilog, and run 1-click <strong>Multi-PDK Auto-Barrier Insertion (<code class="mono">probe-fix</code>)</strong> with Yosys SAT equivalence miter!
           </div>
           <div class="control-row">
             <div>
@@ -561,12 +561,16 @@
           </div>
           <div class="control-row">
             <div>
-              <label class="field-label" for="probeLabPresetSelect"><span>5nm Liberty Gate Netlist</span><span class="mono">Static Probing</span></label>
+              <label class="field-label" for="probeLabPresetSelect"><span>Multi-PDK / Hierarchical Netlist</span><span class="mono">8 Presets</span></label>
               <select id="probeLabPresetSelect">
-                <option value="0">naive_5nm_synth.v (Unreg Glitch Leak)</option>
+                <option value="0">naive_5nm_synth.v (5nm Glitch Leak — Fixable)</option>
                 <option value="1" selected>dom_5nm_synth.v (DFFR_X1 DOM PASS)</option>
                 <option value="2">keccak_unmasked_5nm.v (Unmasked Leak)</option>
                 <option value="3">keccak_dom_5nm.v (2-Share DOM PASS)</option>
+                <option value="4">dom_transition_leak_reg.v (Glitch PASS / Transition LEAK!)</option>
+                <option value="5">dom_transition_safe_reg.v (SAT-32 Transition SAFE)</option>
+                <option value="6">opentitan_gf2p4_hier.v (2-Level Hierarchical OpenTitan)</option>
+                <option value="7">sky130_unreg_dom.v (Sky130 HD Leak — Auto-Fixable)</option>
               </select>
             </div>
             <div>
@@ -577,11 +581,18 @@
               </select>
             </div>
           </div>
+          <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.75rem;color:var(--amber);cursor:pointer;">
+            <input id="probeLabTransitionsCheck" type="checkbox">
+            <span>Check 2-Cycle Register Transitions (<code class="mono">--transitions</code>, catches share overwrite)</span>
+          </label>
           <div>
-            <label class="field-label" for="probeLabVerilogInput"><span>Custom Gate / RTL Verilog Netlist</span><span class="mono">Live Verifier</span></label>
+            <label class="field-label" for="probeLabVerilogInput"><span>Custom Gate / Hierarchical RTL Verilog</span><span class="mono">Live Verifier + Fixer</span></label>
             <textarea id="probeLabVerilogInput" spellcheck="false" style="width:100%;min-height:110px;resize:vertical;background:var(--bg-input);color:#a7f3d0;border:1px solid var(--border-bright);border-radius:8px;padding:0.5rem 0.65rem;font-size:0.7rem;line-height:1.4;"></textarea>
           </div>
-          <button id="runCustomProbeBtn" class="btn btn-primary" type="button" style="justify-content:center;">Verify Pasted Verilog Probing Security</button>
+          <div style="display:flex;flex-wrap:wrap;gap:0.45rem;">
+            <button id="runCustomProbeBtn" class="btn btn-primary" type="button" style="flex:1;justify-content:center;">Verify Verilog</button>
+            <button id="runAutoFixProbeBtn" class="btn" type="button" style="flex:1;justify-content:center;border-color:var(--emerald);color:var(--emerald);">Auto-Fix Barriers (probe-fix)</button>
+          </div>
           <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
             <button id="downloadProbeTraceSarifBtn" class="btn" type="button" style="flex:1;justify-content:center;">Trace SARIF</button>
             <button id="downloadProbeTraceHtmlBtn" class="btn" type="button" style="flex:1;justify-content:center;">Trace HTML</button>
@@ -1181,10 +1192,21 @@
 
           <div class="panel">
             <div class="panel-head">
-              <span class="panel-title" style="color:var(--amber)">Static Glitch-Extended Robust Probing Verifier Findings (DFFR_X1 Glitch Barriers)</span>
-              <span class="panel-sub mono">Lean 4 Sec 27: glitchCone_dom_reg_probe_uniform</span>
+              <span class="panel-title" style="color:var(--amber)">Static Glitch + 2-Cycle Transition Probing Verifier Findings</span>
+              <span class="panel-sub mono">Lean 4 Sec 27 &amp; 31 &middot; SAT-32</span>
             </div>
             <div id="probeLabFindingsBox" class="scroll-box mono" style="max-height:135px;font-size:0.72rem;line-height:1.5;"></div>
+          </div>
+
+          <div id="probeLabAutoFixPanel" class="panel" style="display:none;">
+            <div class="panel-head">
+              <span class="panel-title" style="color:var(--emerald)">Verified Multi-PDK Auto-Barrier Repair (<code class="mono">thermo probe-fix</code>)</span>
+              <div style="display:flex;gap:0.4rem;">
+                <button id="downloadFixedVerilogBtn" class="btn" type="button" style="padding:0.2rem 0.55rem;font-size:0.7rem;">Download Fixed .v</button>
+                <button id="downloadFixMiterBtn" class="btn" type="button" style="padding:0.2rem 0.55rem;font-size:0.7rem;">Download SAT Miter .v</button>
+              </div>
+            </div>
+            <div id="probeLabAutoFixBox" class="scroll-box mono" style="max-height:175px;font-size:0.71rem;line-height:1.45;white-space:pre-wrap;"></div>
           </div>
 
           <div class="panel">
@@ -1198,7 +1220,7 @@
           <div class="panel">
             <div class="panel-head">
               <span class="panel-title" style="color:var(--violet)">Live Static Probing SARIF v2.1.0 Payload (GitHub Code Scanning Ready)</span>
-              <span class="panel-sub mono">uses: Blobicue/thermo_sim@v3.4.0</span>
+              <span class="panel-sub mono">uses: Blobicue/thermo_sim@v4.0.0</span>
             </div>
             <pre id="probeLabSarifBox" class="scroll-box mono" style="max-height:165px;margin:0;white-space:pre-wrap;font-size:0.69rem;color:#cbd5e1;"></pre>
           </div>

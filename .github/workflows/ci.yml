@@ -415,6 +415,15 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/caliptra_kmac_dom_keccak.v
           iverilog -t null -g2001 -Wall artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
           verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_caliptra_kmac_dom_keccak artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
+          echo "Linting v4.0.0 Transition-Leak/Safe DOM (SAT-32) & 2-Level Hierarchical OpenTitan GF(2^4)..."
+          iverilog -t null -g2001 -Wall artifacts/foundry/dom_transition_leak_reg.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/dom_transition_leak_reg.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/dom_transition_safe_reg.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/dom_transition_safe_reg.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_dom_transition_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_dom_transition_safe_reg artifacts/foundry/sat/thermo_dom_transition_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/opentitan_gf2p4_hier.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module opentitan_gf2p4_hier artifacts/foundry/opentitan_gf2p4_hier.v
           iverilog -t null -g2001 -Wall examples/external_ci_demo/my_dom_core.v
           verilator --lint-only -Wall -Wno-DECLFILENAME examples/external_ci_demo/my_dom_core.v
           echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
@@ -1407,6 +1416,33 @@ jobs:
           test -f /tmp/thermo_audit_pack_ci/attestation.json
           test -f /tmp/thermo_audit_pack_ci/remediation.md
           test -f /tmp/thermo_audit_pack_ci/SHA256SUMS.txt
+          echo "=== v4.0.0 2-Cycle Transition Probing (SAT-32), Hierarchical Flattening & Multi-PDK Auto-Barrier Insertion (probe-fix) ==="
+          iverilog -g2001 -Wall -o /tmp/dom_trans_tb.vvp \
+            artifacts/foundry/dom_transition_leak_reg.v \
+            artifacts/foundry/dom_transition_safe_reg.v \
+            artifacts/foundry/tb/dom_transition_reg_tb.v
+          vvp /tmp/dom_trans_tb.vvp | grep -q "PASS: dom_transition_safe_reg 256/256"
+          yosys -q -p "read_verilog artifacts/foundry/sat/thermo_dom_transition_sat.v; synth -top miter_dom_transition_safe_reg -flatten; sat -prove eq_ok 1 -verify miter_dom_transition_safe_reg"
+          yosys -p "
+            read_verilog artifacts/foundry/dom_transition_safe_reg.v;
+            synth -top dom_transition_safe_reg -flatten;
+            dfflibmap -liberty $LIB;
+            abc -D 238 -liberty $LIB -script /tmp/abc_238.scr;
+            opt_clean -purge;
+            write_verilog -noattr /tmp/dom_trans_safe_5nm.v;
+            tee -o /tmp/yosys_dom_trans_stat.txt stat -liberty $LIB
+          " > /tmp/yosys_dom_trans.log 2>&1 || { tail -n 60 /tmp/yosys_dom_trans.log; exit 1; }
+          check_timing "dom_transition_safe_reg(SAT-32)" /tmp/yosys_dom_trans.log /tmp/yosys_dom_trans_stat.txt 238.1
+          cargo run --release --bin thermo -- probe-verify artifacts/foundry/dom_transition_leak_reg.v --expect-pass
+          cargo run --release --bin thermo -- probe-verify artifacts/foundry/dom_transition_leak_reg.v --transitions --expect-fail
+          cargo run --release --bin thermo -- probe-verify artifacts/foundry/dom_transition_safe_reg.v --transitions --expect-pass
+          cargo run --release --bin thermo -- probe-verify artifacts/foundry/opentitan_gf2p4_hier.v --transitions --expect-pass
+          cargo run --release --bin thermo -- probe-fix --demo naive --out /tmp/naive_fixed.v --emit-miter /tmp/naive_fix_sat.v
+          yosys -q -p "read_verilog /tmp/naive_fix_sat.v; synth -top miter_probe_fix_equiv -flatten; sat -prove eq_ok 1 -verify miter_probe_fix_equiv"
+          cargo run --release --bin thermo -- probe-fix --demo sky130 --out /tmp/sky130_fixed.v --emit-miter /tmp/sky130_fix_sat.v
+          yosys -q -p "read_verilog /tmp/sky130_fix_sat.v; synth -top miter_probe_fix_equiv -flatten; sat -prove eq_ok 1 -verify miter_probe_fix_equiv"
+          cargo run --release --bin thermo -- probe-fix artifacts/foundry/opentitan_aes_dom_gf2p4_unreg.v --out /tmp/ot_fixed.v --emit-miter /tmp/ot_fix_sat.v
+          yosys -q -p "read_verilog /tmp/ot_fix_sat.v; synth -top miter_probe_fix_equiv -flatten; sat -prove eq_ok 1 -verify miter_probe_fix_equiv"
       - name: Dogfood root reusable GitHub Action (uses ./ on live post-synthesis VCD & Gate-FI log)
         id: dogfood_vcd_action
         uses: ./
@@ -1610,7 +1646,16 @@ jobs:
               await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("PROVEN SECURE"), { timeout: 5000 });
               await page.click("#runCustomProbeBtn");
               await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("custom pasted Verilog"), { timeout: 5000 });
-              console.log("  [E2E PASS] 19th Probing & Real Trace Lab tab (NPY/TRS SCA + Static Glitch Probing + DOM-Keccak Core) verified live");
+              await page.selectOption("#probeLabPresetSelect", "4");
+              await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("PROVEN SECURE"), { timeout: 5000 });
+              await page.check("#probeLabTransitionsCheck");
+              await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("TRANSITION LEAK DETECTED") && document.getElementById("probeLabFindingsBox").innerText.includes("r_shared"), { timeout: 5000 });
+              await page.uncheck("#probeLabTransitionsCheck");
+              await page.selectOption("#probeLabPresetSelect", "7");
+              await page.waitForFunction(() => document.getElementById("probeLabFindingsBox").innerText.includes("GLITCH LEAK DETECTED"), { timeout: 5000 });
+              await page.click("#runAutoFixProbeBtn");
+              await page.waitForFunction(() => document.getElementById("probeLabAutoFixBox").innerText.includes("CERTIFIED TVD = 0.0000") && document.getElementById("probeLabAutoFixBox").innerText.includes("sky130_fd_sc_hd__dfrtp_1"), { timeout: 5000 });
+              console.log("  [E2E PASS] 19th Probing & Real Trace Lab tab (NPY/TRS SCA + Glitch + 2-Cycle Transitions + Multi-PDK Auto-Fix) verified live");
               await page.click("#shareLinkBtn");
               await page.waitForFunction(() => document.getElementById("shareLinkBtn").innerText.includes("Copied"), { timeout: 5000 });
               await page.click("#toggleDemosBtn");

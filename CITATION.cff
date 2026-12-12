@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use thermo_sim, its formal SAT/Lean proofs, SPICE/VCD TVLA tools, or WASM playground, please cite it as below."
 type: software
 title: "thermo_sim: Physics-Grounded Hardware Simulator, Multi-Chiplet LLM Engine & Formal Verification Workspace"
-version: 3.9.0
+version: 4.0.0
 date-released: 2026-12-12
 license: MIT
 repository-code: "https://github.com/Blobicue/thermo_sim"

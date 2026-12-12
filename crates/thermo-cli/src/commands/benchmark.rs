@@ -29,6 +29,11 @@ use thermo_formal::formal::silicon_benchmark::{
     benchmark_report_to_html, benchmark_report_to_json, benchmark_report_to_markdown,
     run_open_source_silicon_benchmark,
 };
+use thermo_formal::formal::transition_dom_rtl::{
+    emit_dom_transition_leak_reg_verilog, emit_dom_transition_reg_tb_verilog,
+    emit_dom_transition_safe_reg_verilog, emit_dom_transition_sat_verilog,
+    emit_opentitan_gf2p4_hier_verilog,
+};
 
 pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut traces: usize = 600;
@@ -145,8 +150,28 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             p.join("sat").join("thermo_caliptra_kmac_dom_sat.v"),
             emit_caliptra_kmac_dom_sat_verilog(),
         )?;
+        fs::write(
+            p.join("dom_transition_leak_reg.v"),
+            emit_dom_transition_leak_reg_verilog(),
+        )?;
+        fs::write(
+            p.join("dom_transition_safe_reg.v"),
+            emit_dom_transition_safe_reg_verilog(),
+        )?;
+        fs::write(
+            p.join("tb").join("dom_transition_reg_tb.v"),
+            emit_dom_transition_reg_tb_verilog(),
+        )?;
+        fs::write(
+            p.join("sat").join("thermo_dom_transition_sat.v"),
+            emit_dom_transition_sat_verilog(),
+        )?;
+        fs::write(
+            p.join("opentitan_gf2p4_hier.v"),
+            emit_opentitan_gf2p4_hier_verilog(),
+        )?;
         println!(
-            "[+] Emitted 17 Ascon-128a (SAT-28), OpenTitan GF(2^4) (SAT-29), Full 8-Bit OpenTitan AES S-Box (SAT-30) & KMAC/Caliptra Keccak (SAT-31) artifacts into {}",
+            "[+] Emitted 22 Ascon-128a (SAT-28), OpenTitan GF(2^4) (SAT-29), Full 8-Bit OpenTitan AES S-Box (SAT-30), KMAC/Caliptra Keccak (SAT-31), Transition DOM (SAT-32) & Hierarchical OpenTitan artifacts into {}",
             dir
         );
     }

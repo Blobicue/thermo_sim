@@ -5,18 +5,19 @@
 [![Live WASM Playground](https://img.shields.io/badge/Playground-20%20Live%20WASM%20Tabs-22d3ee?logo=webassembly&logoColor=white)](https://blobicue.github.io/thermo_sim/)
 [![Release](https://img.shields.io/github/v/release/Blobicue/thermo_sim?color=34d399)](https://github.com/Blobicue/thermo_sim/releases)
 [![Zero External Deps](https://img.shields.io/badge/crates.io%20deps-0-a78bfa)](Cargo.toml)
-[![Lean 4](https://img.shields.io/badge/Lean%204-217%20Theorems%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
-[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-31%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
+[![Lean 4](https://img.shields.io/badge/Lean%204-222%20Theorems%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
+[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-32%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Install the Zero-Dependency CLI from crates.io (`v3.9.0`):**
+> **Install the Zero-Dependency CLI from crates.io (`v4.0.0`):**
 > ```bash
 > cargo install thermo-cli
-> thermo probe-verify my_masked_netlist.v --order 1
+> thermo probe-verify top.v sub.v --transitions --order 1
+> thermo probe-fix leaky_sky130.v --out fixed_sky130.v --emit-miter sat_equiv.v
 > thermo benchmark --traces 800 --markdown
 > ```
 >
-> **Live Zero-Install Browser Playground (`v3.9.0` Zero-Dep Rust → WebAssembly, 20 Interactive Labs):**
+> **Live Zero-Install Browser Playground (`v4.0.0` Zero-Dep Rust → WebAssembly, 20 Interactive Labs):**
 > **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Every lab supports bi-directional shareable URL deep links (`#tab=...`) and is verified end-to-end in Headless Chromium CI.
 >
 > **Pre-Tapeout Hardware Security Audits & Verified PQC RTL IP Services:**
@@ -26,7 +27,7 @@
 
 | 30-Second Experiment | What You'll See Live in Browser | Launch |
 | --- | --- | --- |
-| **Probing & Real Trace Lab** | Drag-and-drop real `.npy`/`.trs`/`.csv` traces (TVLA + SNR/NICV + CPA recovering `0x2B`), Static Glitch-Extended Probing on 5nm Yosys netlists (`TVD 1.0 → 0.0`), and Multi-Cycle DOM-Keccak-f[1600] Core (`SAT-27`) | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=probe_lab&fixture=0&traces=400&preset=0&order=1) |
+| **Probing, Transitions & Auto-Fix** | Drag-and-drop real `.npy`/`.trs`/`.csv` traces, Static Glitch + **2-Cycle Register-Transition Probing** (`SAT-32`), 2-level hierarchical flattening, and **1-Click Multi-PDK Auto-Barrier Insertion (`probe-fix`)** (`TVD 1.0 → 0.0`) | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=probe_lab&fixture=0&traces=400&preset=0&order=1) |
 | **DOM-Keccak & Hash Foundry** | Bit-exact FIPS 202 DOM-SHA3-256 (`SAT-25`), FIPS 204 ML-DSA `q=8380417` NTT (`SAT-26`), ASCON-p & custom ARX+Chi SAC avalanche heatmap + live Verilog RTL | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=hash_foundry&algo=3&rounds=8&r0=17) |
 | **1.58b CNTFET ZVS & TVLA** | BitNet-b1.58 Ternary CNTFET/ZVS (`SAT-24` + `CNTFET-SPICE`): Sparse-Gated wins `30.4×` energy vs INT8 yet FAILS TVLA (`\|t\| ≈ 28`), while `AD_BAL-Full` PASSES FIPS 140-3 (`\|t\| < 4.5`) at `~17.5×` savings | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=ternary&sparsity=38&q=50&batch=16&vmid=0&traces=2000) |
 | **2nd-Order TVLA & FI SDK** | 2-share DOM (`d=1`) passes 1st-order (`\|t1\| < 4.5`) yet leaks in 2nd-order bivariate (`\|t2\| > 15`); switch to 3-share `d=2` + TMR (`SAT-23`, `0% SDC`) & export SARIF/HTML | [Try Live →](https://blobicue.github.io/thermo_sim/#tab=sec_audit&tier=1&order=2&cycles=800) |
@@ -42,14 +43,15 @@
 Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, and SARIF v2.1.0 + HTML compliance certificates on any Verilog/FPGA/ASIC repository:
 
 ```yaml
-- name: Hardware Security Audit (TVLA + Static Probing + Fault Injection + SARIF)
-  uses: Blobicue/thermo_sim@v3.9.0
+- name: Hardware Security Audit (TVLA + Glitch/Transition Probing + Fault Injection + SARIF)
+  uses: Blobicue/thermo_sim@v4.0.0
   with:
     vcd: build/gate_sim.vcd
     labels: build/tvla_labels.txt
     scope: u_dom
     tvla-order: '2'
     probe-netlist: build/dom_5nm_synth.v
+    probe-transitions: 'true'
     rtl: rtl/dom_tmr_sec_and.v
     upload-sarif: 'true'
 ```
@@ -57,12 +59,12 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 ## Live Verification Scorecard
 
 <!-- BEGIN THERMO_SCORECARD -->
-_Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.9.0`) — zero external `crates.io` deps, zero frontend bundler deps._
+_Auto-generated & CI-enforced by `thermo report --check README.md` (`v4.0.0`) — zero external `crates.io` deps, zero frontend bundler deps._
 
 | Metric | Live Verified Value | Source |
 | --- | --- | --- |
-| **Lean 4 Machine-Checked Proofs** | **217 theorems** + **75 `#guard`s** across **32 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
-| **Checked-In Verilog-2001 Artifacts** | **35 RTL** · **32 Co-Sim TBs** · **31 SAT/Golden Miters** | `artifacts/foundry/` |
+| **Lean 4 Machine-Checked Proofs** | **222 theorems** + **79 `#guard`s** across **33 sections** (`0` `sorry`) | `formal_lean/FormalLean.lean` |
+| **Checked-In Verilog-2001 Artifacts** | **38 RTL** · **33 Co-Sim TBs** · **32 SAT/Golden Miters** | `artifacts/foundry/` |
 | **5nm Heterogeneous SoC Sign-Off** | **86200 cells** · EMIR **6.91 mV** · Xtalk **58.38 mV** · **46.6 °C** · GDSII **2154 B** | `thermo soc` + `ngspice -b` |
 | **Browser WASM Playground** | **20 live tabs** · **16 zero-build ES modules** · Headless Chromium E2E CI | `web/index.html` + `web/js/` |
 
@@ -95,7 +97,9 @@ _Auto-generated & CI-enforced by `thermo report --check README.md` (`v3.9.0`) �
 | `SAT-29` | OpenTitan Canright GF(2^4) | `opentitan_aes_dom_gf2p4.v (182 cells)` | 2^20 Exhaustive + 512-Vec Co-Sim | `Sec 29: OpenTitan GF(2^4) DOM` | 4.20+ GHz |
 | `SAT-30` | OpenTitan 8-Bit AES S-Box | `opentitan_aes_sbox_dom_8bit.v (783 gates)` | Compositional SAT + 256/256 FIPS 197 | `Sec 30: FIPS 197 + OTP Soundness` | 4.20+ GHz |
 | `SAT-31` | OpenTitan KMAC / Caliptra | `caliptra_kmac_dom_keccak.v (608 gates)` | Exhaustive SAT + 512-Vec Co-Sim | `Sec 30: KMAC DOM Chi + Remask` | 4.20+ GHz |
-| `PROBE-VERIFY` | Multi-PDK Glitch Probing | `probe_verifier.rs (5nm/Sky130/IHP/ASAP7/$_*)` | Exact d=1/d=2 OTP + GF(2) + DPI | `Sec 30: OTP/GF(2)/DPI Soundness` | TVD 1.0 -> 0.0 |
+| `SAT-32` | 2-Cycle Transition DOM | `dom_transition_safe_reg.v + opentitan_gf2p4_hier.v` | Exhaustive SAT + 256-Vec Co-Sim | `Sec 31: Transition + Hier Rename` | 4.20+ GHz |
+| `PROBE-VERIFY` | Glitch+Trans+Hier Probing | `probe_verifier.rs (5nm/Sky130/IHP/ASAP7/$_*)` | Exact d=1/d=2 + 2-Cyc Transitions | `Sec 30–31: OTP/GF(2)/Trans/Hier` | TVD 1.0 -> 0.0 |
+| `PROBE-FIX` | Multi-PDK Auto-Barriers | `probe_fixer.rs (DFFR/Sky130/IHP/$_DFF)` | Closed-Loop TVD=0 + Yosys SAT Miter | `Sec 31: Barrier Cut Preservation` | Auto TVD=0.0000 |
 | `GLITCH-VCD` | 1st+2nd Glitch TVLA | `thermo_cmos5_sim_delay.v` | 2000-cyc iverilog VCD + Biv t2 | `Sec 21 & 24: DOM t-SNI + d=2` | 13.52 -> 2.27 |
 | `GATE-FI` | Gate Fault Injection | `dom_tmr_gate_fi_tb.v (192 FI)` | Post-Synth 5nm force/release FI | `Sec 24: domTmr_single_fault` | 0% SDC / 100% FDR |
 | `MOSFET-SPICE` | CMOS Cell Char | `INV/NAND2/NOR2/XOR2 .cir (36pt)` | Live ngspice -b .TRAN .MEASURE | `Sec 23: cmosDelay_monotone` | 36/36 Monotone |

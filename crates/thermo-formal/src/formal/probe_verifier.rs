@@ -73,10 +73,35 @@ pub struct ProbingLeakFinding {
     pub reason: String,
 }
 
+/// Options controlling static robust probing verification (`v4.0.0`).
+#[derive(Debug, Clone)]
+pub struct ProbingOptions {
+    /// Probing order `d` (1 or 2).
+    pub order: u8,
+    /// When `true`, additionally run 2-cycle unrolled register-transition probing
+    /// checking `(Cone(D_r(t0)), Cone(D_r(t1)))` across every flip-flop for consecutive-cycle
+    /// share-overwrite and stale-mask transition leakage (Faust et al. TCHES 2018).
+    pub check_transitions: bool,
+    /// Optional explicit top-level module name for multi-module / multi-file hierarchical Verilog.
+    /// When `None`, the top module is automatically inferred as the module never instantiated by
+    /// another module in the source.
+    pub top_module: Option<String>,
+}
+
+impl Default for ProbingOptions {
+    fn default() -> Self {
+        Self {
+            order: 1,
+            check_transitions: false,
+            top_module: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ProbingVerificationReport {
     pub module_name: String,
-    pub parser_mode: String, // "yosys-liberty-5nm" | "behavioral-verilog"
+    pub parser_mode: String, // "yosys-liberty-5nm" | "sky130-hd" | "ihp-sg13g2" | "behavioral-verilog" | ...
     pub order_checked: u8,
     pub total_signals: usize,
     pub total_gates: usize,
@@ -85,22 +110,24 @@ pub struct ProbingVerificationReport {
     pub fresh_mask_bits: usize,
     pub cones_checked: usize,
     pub pairs_checked: usize,
+    pub transitions_checked: usize,
+    pub transition_secure: bool,
     pub max_tvd: f64,
     pub probing_secure: bool,
     pub findings: Vec<ProbingLeakFinding>,
 }
 
-#[derive(Debug, Default)]
-struct CircuitNetlist {
-    module_name: String,
-    parser_mode: String,
-    inputs: BTreeMap<String, InputRole>,
-    outputs: BTreeSet<String>,
-    nodes: BTreeMap<String, GateOp>,
+#[derive(Debug, Default, Clone)]
+pub(crate) struct CircuitNetlist {
+    pub(crate) module_name: String,
+    pub(crate) parser_mode: String,
+    pub(crate) inputs: BTreeMap<String, InputRole>,
+    pub(crate) outputs: BTreeSet<String>,
+    pub(crate) nodes: BTreeMap<String, GateOp>,
     /// Secret key -> sorted set of share indices observed in primary inputs.
-    secret_shares: BTreeMap<String, BTreeSet<usize>>,
+    pub(crate) secret_shares: BTreeMap<String, BTreeSet<usize>>,
     /// Declared vector bit-widths for `input` / `output` / `wire` / `reg` signals.
-    signal_widths: HashMap<String, usize>,
+    pub(crate) signal_widths: HashMap<String, usize>,
 }
 
 /// Normalize a Verilog scalar/indexed wire name (strips Yosys leading `\`, removes inner spaces).
@@ -116,7 +143,7 @@ fn norm_wire(raw: &str) -> String {
 }
 
 /// Strip `//` line comments and `/* ... */` block comments from Verilog source.
-fn strip_verilog_comments(src: &str) -> String {
+pub(crate) fn strip_verilog_comments(src: &str) -> String {
     let bytes = src.as_bytes();
     let mut out = String::with_capacity(src.len());
     let mut i = 0usize;
@@ -162,11 +189,19 @@ fn classify_port_name(base_name: &str, bit_suffix: Option<usize>) -> InputRole {
             | "en"
             | "ena"
             | "sel"
+            | "phase"
+            | "mux_sel"
+            | "round_sel"
+            | "cycle_sel"
+            | "precharge"
+            | "clr"
+            | "load"
             | "mode"
             | "rc"
             | "round_rc"
     ) || lower.starts_with("rc_")
         || lower.starts_with("ctrl_")
+        || lower.starts_with("phase_")
     {
         return InputRole::Public;
     }
@@ -1108,6 +1143,19 @@ impl<'a> ExprParser<'a> {
             let rhs = self.parse_xor()?;
             lhs = self.new_tmp(GateOp::Or(lhs, rhs));
         }
+        if self.peek() == Some(b'?') {
+            self.pos += 1;
+            let true_arm = self.parse_or()?;
+            if self.peek() == Some(b':') {
+                self.pos += 1;
+                let false_arm = self.parse_or()?;
+                lhs = self.new_tmp(GateOp::Mux {
+                    sel: lhs,
+                    a: false_arm,
+                    b: true_arm,
+                });
+            }
+        }
         Some(lhs)
     }
 
@@ -1407,6 +1455,45 @@ impl<'a> VecExprParser<'a> {
             self.pos += 1;
             let rhs = self.parse_xor()?;
             lhs = self.align_binop(lhs, rhs, GateOp::Or);
+        }
+        if self.peek() == Some(b'?') {
+            self.pos += 1;
+            let true_arm = self.parse_or()?;
+            if self.peek() == Some(b':') {
+                self.pos += 1;
+                let false_arm = self.parse_or()?;
+                let sel_bit = lhs.first().cloned().unwrap_or_else(|| {
+                    self.nl
+                        .nodes
+                        .entry("__CONST_0".to_string())
+                        .or_insert(GateOp::Const(false));
+                    "__CONST_0".to_string()
+                });
+                let w = true_arm.len().max(false_arm.len());
+                if true_arm.len() != false_arm.len() {
+                    self.nl
+                        .nodes
+                        .entry("__CONST_0".to_string())
+                        .or_insert(GateOp::Const(false));
+                }
+                let mut out = Vec::with_capacity(w);
+                for i in 0..w {
+                    let a = false_arm
+                        .get(i)
+                        .cloned()
+                        .unwrap_or_else(|| "__CONST_0".to_string());
+                    let b = true_arm
+                        .get(i)
+                        .cloned()
+                        .unwrap_or_else(|| "__CONST_0".to_string());
+                    out.push(self.new_tmp(GateOp::Mux {
+                        sel: sel_bit.clone(),
+                        a,
+                        b,
+                    }));
+                }
+                lhs = out;
+            }
         }
         Some(lhs)
     }
@@ -1718,10 +1805,13 @@ fn parse_behavioral_verilog(clean: &str, nl: &mut CircuitNetlist) {
                     lhs_base
                 } else {
                     let lhs_vec = format!("{lhs_base}[0]");
-                    if nl.outputs.contains(&lhs_vec) || nl.nodes.contains_key(&lhs_vec) {
+                    if nl.outputs.contains(&lhs_vec)
+                        || nl.nodes.contains_key(&lhs_vec)
+                        || nl.signal_widths.get(&lhs_base).copied().unwrap_or(1) > 1
+                    {
                         lhs_vec
                     } else {
-                        format!("{lhs_base}[0]")
+                        lhs_base
                     }
                 };
                 let mut parser = ExprParser {
@@ -1788,8 +1878,12 @@ fn parse_behavioral_verilog(clean: &str, nl: &mut CircuitNetlist) {
                 }
                 let lhs = if lhs_tok.contains('[') {
                     lhs_tok
-                } else {
+                } else if nl.outputs.contains(&format!("{lhs_tok}[0]"))
+                    || nl.signal_widths.get(&lhs_tok).copied().unwrap_or(1) > 1
+                {
                     format!("{lhs_tok}[0]")
+                } else {
+                    lhs_tok
                 };
                 let mut parser = ExprParser {
                     s: rhs_raw.trim(),
@@ -1808,7 +1902,7 @@ fn parse_behavioral_verilog(clean: &str, nl: &mut CircuitNetlist) {
 
 /// Collect the **glitch-extended combinational fan-in leaves** of `wire`, stopping strictly at
 /// primary inputs AND `DFF` outputs (`GateOp::Dff`).
-fn collect_glitch_cone_leaves(
+pub(crate) fn collect_glitch_cone_leaves(
     nl: &CircuitNetlist,
     wire: &str,
     visited: &mut BTreeSet<String>,
@@ -2013,7 +2107,7 @@ fn eval_stage_local(
 }
 
 #[derive(Default)]
-struct ProbeMemo {
+pub(crate) struct ProbeMemo {
     prim_support: HashMap<String, BTreeSet<String>>,
     otp_masked: HashMap<(String, String), bool>,
 }
@@ -2606,7 +2700,7 @@ fn reduce_otp_masked_leaves(
 /// tuple `obs_leaves` across ALL secret assignments marginalized over ALL random shares & fresh masks!
 ///
 /// Returns `(max_tvd, leaked_secret_description)` — `0.0` proves exact statistical independence!
-fn evaluate_tuple_probing_tvd(
+pub(crate) fn evaluate_tuple_probing_tvd(
     nl: &CircuitNetlist,
     obs_leaves: &[String],
     pmemo: &mut ProbeMemo,
@@ -2824,14 +2918,519 @@ fn evaluate_tuple_probing_tvd_rec(
     (1.0, complete_secrets.join(", "))
 }
 
-/// Run static glitch-extended robust probing verification (`order = 1` or `2`) on Verilog source
-/// (supports both Yosys+ABC 5nm Liberty netlists and behavioral Verilog RTL).
-pub fn verify_verilog_probing_security(
+type ModulePortSpec = (String, Option<(usize, usize)>, bool); // (name, width(msb,lsb), is_output)
+type CtrlSchedule = (HashMap<String, bool>, HashMap<String, bool>, String);
+
+#[derive(Debug, Clone)]
+struct ParsedModuleBlock {
+    name: String,
+    header_ports: String,
+    body: String,
+    ports: Vec<ModulePortSpec>,
+}
+
+fn is_verilog_keyword(tok: &str) -> bool {
+    matches!(
+        tok,
+        "module"
+            | "endmodule"
+            | "input"
+            | "output"
+            | "inout"
+            | "wire"
+            | "reg"
+            | "signed"
+            | "assign"
+            | "always"
+            | "posedge"
+            | "negedge"
+            | "or"
+            | "if"
+            | "else"
+            | "begin"
+            | "end"
+            | "case"
+            | "endcase"
+            | "default"
+            | "function"
+            | "endfunction"
+            | "parameter"
+            | "localparam"
+            | "integer"
+            | "genvar"
+            | "generate"
+            | "endgenerate"
+            | "for"
+    )
+}
+
+fn extract_module_blocks(clean: &str) -> Vec<ParsedModuleBlock> {
+    let mut blocks = Vec::new();
+    let bytes = clean.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let rest = &clean[i..];
+        let prev_ok = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+        if prev_ok
+            && (rest.starts_with("module ")
+                || rest.starts_with("module\t")
+                || rest.starts_with("module\n")
+                || rest.starts_with("module\r"))
+        {
+            let after_kw = rest[6..].trim_start();
+            let name: String = after_kw
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if let Some(end_rel) = rest.find("endmodule") {
+                let full_mod = &rest[..end_rel];
+                if let Some(semi) = full_mod.find(';') {
+                    let header = full_mod[..semi].to_string();
+                    let body = full_mod[semi + 1..].to_string();
+                    let header_ports = if let (Some(lp), Some(rp)) =
+                        (header.find('('), header.rfind(')'))
+                        && rp > lp
+                    {
+                        header[lp + 1..rp].to_string()
+                    } else {
+                        String::new()
+                    };
+
+                    // Collect ordered port list with direction & optional [msb:lsb] width
+                    let mut ports = Vec::new();
+                    let normalized = full_mod.replace(['\r', '\n'], " ");
+                    let nb = normalized.as_bytes();
+                    let mut k = 0usize;
+                    while k < nb.len() {
+                        let r2 = &normalized[k..];
+                        let is_in = r2.starts_with("input ") || r2.starts_with("input\t");
+                        let is_out = r2.starts_with("output ") || r2.starts_with("output\t");
+                        let p_ok =
+                            k == 0 || !(nb[k - 1].is_ascii_alphanumeric() || nb[k - 1] == b'_');
+                        if p_ok && (is_in || is_out) {
+                            let kw_len = if is_in { 6 } else { 7 };
+                            let tail = &r2[kw_len..];
+                            let mut end = tail.len();
+                            for (idx, ch) in tail.char_indices() {
+                                if ch == ';' || ch == ')' {
+                                    end = idx;
+                                    break;
+                                }
+                                if ch == ',' {
+                                    let t = tail[idx + 1..].trim_start();
+                                    if t.starts_with("input ")
+                                        || t.starts_with("output ")
+                                        || t.starts_with("inout ")
+                                    {
+                                        end = idx;
+                                        break;
+                                    }
+                                }
+                            }
+                            let mut decl = tail[..end].trim();
+                            for pfx in ["wire ", "reg ", "signed "] {
+                                if let Some(s) = decl.strip_prefix(pfx) {
+                                    decl = s.trim_start();
+                                }
+                            }
+                            let mut width = None;
+                            if let Some(alb) = decl.strip_prefix('[')
+                                && let Some(rb) = alb.find(']')
+                            {
+                                if let Some((a, b)) = alb[..rb].split_once(':')
+                                    && let (Ok(msb), Ok(lsb)) =
+                                        (a.trim().parse::<usize>(), b.trim().parse::<usize>())
+                                {
+                                    width = Some((msb, lsb));
+                                }
+                                decl = alb[rb + 1..].trim_start();
+                            }
+                            for raw_p in decl.split(',') {
+                                let pn = norm_wire(raw_p);
+                                if !pn.is_empty()
+                                    && !pn.contains('=')
+                                    && !ports.iter().any(|(x, _, _)| x == &pn)
+                                {
+                                    ports.push((pn, width, is_out));
+                                }
+                            }
+                            k += kw_len + end;
+                        } else {
+                            k += 1;
+                        }
+                    }
+
+                    blocks.push(ParsedModuleBlock {
+                        name,
+                        header_ports,
+                        body,
+                        ports,
+                    });
+                }
+                i += end_rel + 9;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    blocks
+}
+
+fn split_top_level_commas(s: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut cur = String::new();
+    let mut depth_p = 0i32;
+    let mut depth_b = 0i32;
+    for ch in s.chars() {
+        match ch {
+            '(' => {
+                depth_p += 1;
+                cur.push(ch);
+            }
+            ')' => {
+                depth_p -= 1;
+                cur.push(ch);
+            }
+            '{' => {
+                depth_b += 1;
+                cur.push(ch);
+            }
+            '}' => {
+                depth_b -= 1;
+                cur.push(ch);
+            }
+            ',' if depth_p == 0 && depth_b == 0 => {
+                if !cur.trim().is_empty() {
+                    parts.push(cur.trim().to_string());
+                }
+                cur.clear();
+            }
+            _ => cur.push(ch),
+        }
+    }
+    if !cur.trim().is_empty() {
+        parts.push(cur.trim().to_string());
+    }
+    parts
+}
+
+/// Rename every local identifier (wires, regs, ports, instance names) in a submodule body
+/// with prefix `{inst_pfx}__`, leaving Verilog keywords, numeric literals, pin names (`.PIN`),
+/// function names, and PDK standard-cell / submodule type names intact.
+fn prefix_submodule_body(
+    body: &str,
+    inst_pfx: &str,
+    known_modules: &BTreeSet<String>,
+    local_ids: &BTreeSet<String>,
+) -> String {
+    let mut out = String::with_capacity(body.len() + 256);
+    let bytes = body.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let ch = bytes[i];
+        // Keep `.PIN(` untouched (cell or submodule port label)
+        if ch == b'.'
+            && i + 1 < bytes.len()
+            && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_')
+        {
+            out.push('.');
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                out.push(bytes[i] as char);
+                i += 1;
+            }
+            continue;
+        }
+        // Keep sized numeric literals like `4'b1010` or `8'h63` untouched
+        if ch.is_ascii_digit() {
+            while i < bytes.len()
+                && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'\'' || bytes[i] == b'_')
+            {
+                out.push(bytes[i] as char);
+                i += 1;
+            }
+            continue;
+        }
+        if ch.is_ascii_alphabetic() || ch == b'_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let tok = &body[start..i];
+            if local_ids.contains(tok) && !is_verilog_keyword(tok) && !known_modules.contains(tok) {
+                out.push_str(inst_pfx);
+                out.push_str("__");
+                out.push_str(tok);
+            } else {
+                out.push_str(tok);
+            }
+            continue;
+        }
+        out.push(ch as char);
+        i += 1;
+    }
+    out
+}
+
+fn collect_module_local_identifiers(m: &ParsedModuleBlock) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    for (p, _, _) in &m.ports {
+        ids.insert(p.clone());
+    }
+    for stmt in m.body.split(';') {
+        let st = stmt.trim();
+        for kw in ["wire ", "reg ", "input ", "output ", "inout "] {
+            if let Some(mut rest) = st.strip_prefix(kw) {
+                rest = rest.trim_start();
+                for pfx in ["wire ", "reg ", "signed "] {
+                    if let Some(r2) = rest.strip_prefix(pfx) {
+                        rest = r2.trim_start();
+                    }
+                }
+                if let Some(alb) = rest.strip_prefix('[')
+                    && let Some(rb) = alb.find(']')
+                {
+                    rest = alb[rb + 1..].trim_start();
+                }
+                for item in rest.split(',') {
+                    let lhs = item.split('=').next().unwrap_or("").trim();
+                    let name: String = lhs
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if !name.is_empty() && !is_verilog_keyword(&name) {
+                        ids.insert(name);
+                    }
+                }
+            }
+        }
+        // Also collect instance names (`CELL_OR_MOD inst_name (`) so sibling submodule instances never collide
+        let mut toks = st.split_whitespace();
+        if let (Some(t0), Some(t1)) = (toks.next(), toks.next())
+            && !is_verilog_keyword(t0)
+            && st.contains('(')
+        {
+            let inst = t1.trim_end_matches('(');
+            if !inst.is_empty()
+                && inst.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && !is_verilog_keyword(inst)
+            {
+                ids.insert(inst.to_string());
+            }
+        }
+    }
+    ids
+}
+
+/// Flatten multi-module / multi-file hierarchical Verilog into a single flat top module
+/// via recursive submodule inlining, `u_inst__wire` prefixing, and named/positional port wiring.
+fn flatten_verilog_hierarchy(clean: &str, top_override: Option<&str>) -> String {
+    let blocks = extract_module_blocks(clean);
+    if blocks.len() <= 1 {
+        return clean.to_string();
+    }
+
+    let mod_map: HashMap<String, ParsedModuleBlock> =
+        blocks.iter().map(|b| (b.name.clone(), b.clone())).collect();
+    let known_names: BTreeSet<String> = mod_map.keys().cloned().collect();
+
+    // Find all modules instantiated inside any other module to infer the root top module
+    let mut instantiated: BTreeSet<String> = BTreeSet::new();
+    for b in &blocks {
+        for stmt in b.body.split(';') {
+            let first = stmt
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_start_matches('\\');
+            if known_names.contains(first) && first != b.name {
+                instantiated.insert(first.to_string());
+            }
+        }
+    }
+
+    let top_name = if let Some(explicit) = top_override
+        && mod_map.contains_key(explicit)
+    {
+        explicit.to_string()
+    } else if let Some(root) = blocks.iter().find(|b| !instantiated.contains(&b.name)) {
+        root.name.clone()
+    } else {
+        blocks.last().map(|b| b.name.clone()).unwrap_or_default()
+    };
+
+    let Some(top) = mod_map.get(&top_name) else {
+        return clean.to_string();
+    };
+
+    fn expand_body(
+        body: &str,
+        mod_map: &HashMap<String, ParsedModuleBlock>,
+        known_names: &BTreeSet<String>,
+        depth: usize,
+    ) -> String {
+        if depth > 16 {
+            return body.to_string();
+        }
+        let mut out = String::with_capacity(body.len() * 2);
+        // Split cleanly by `;` while keeping `always` / `function` blocks intact
+        for raw_stmt in body.split(';') {
+            let st = raw_stmt.trim();
+            if st.is_empty() {
+                continue;
+            }
+            let first = st
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_start_matches('\\');
+            if let Some(child) = mod_map.get(first)
+                && let (Some(op), Some(cp)) = (st.find('('), st.rfind(')'))
+                && cp > op
+            {
+                let header_before_p = st[..op].trim();
+                let inst_name = header_before_p
+                    .split_whitespace()
+                    .last()
+                    .unwrap_or("u_sub")
+                    .trim_start_matches('\\');
+                let conn_body = &st[op + 1..cp];
+                let mut port_map: HashMap<String, String> = HashMap::new();
+                if conn_body.contains('.') {
+                    for part in split_top_level_commas(conn_body) {
+                        if let Some(after_dot) = part.trim().strip_prefix('.')
+                            && let (Some(lp), Some(rp)) =
+                                (after_dot.find('('), after_dot.rfind(')'))
+                            && rp > lp
+                        {
+                            let pname = after_dot[..lp].trim().to_string();
+                            let arg = after_dot[lp + 1..rp].trim().to_string();
+                            port_map.insert(pname, arg);
+                        }
+                    }
+                } else {
+                    for (idx, arg) in split_top_level_commas(conn_body).into_iter().enumerate() {
+                        if let Some((pname, _, _)) = child.ports.get(idx) {
+                            port_map.insert(pname.clone(), arg);
+                        }
+                    }
+                }
+
+                // Emit wire declarations for all child ports under `{inst_name}__<port>`
+                for (pname, width_opt, _) in &child.ports {
+                    if let Some((msb, lsb)) = width_opt {
+                        let _ = writeln!(out, "wire [{msb}:{lsb}] {inst_name}__{pname};");
+                    } else {
+                        let _ = writeln!(out, "wire {inst_name}__{pname};");
+                    }
+                }
+                // Bind input ports (`assign inst__p = arg;`)
+                for (pname, width_opt, is_out) in &child.ports {
+                    if !*is_out
+                        && let Some(arg) = port_map.get(pname)
+                        && !arg.is_empty()
+                    {
+                        if let Some((msb, lsb)) = width_opt
+                            && let Some((base, lo_bit)) = parse_slice_or_bus_base(arg)
+                        {
+                            let w = msb.abs_diff(*lsb) + 1;
+                            for b in 0..w {
+                                let _ = writeln!(
+                                    out,
+                                    "assign {inst_name}__{pname}[{b}] = {base}[{}];",
+                                    lo_bit + b
+                                );
+                            }
+                        } else {
+                            let _ = writeln!(out, "assign {inst_name}__{pname} = {arg};");
+                        }
+                    }
+                }
+
+                // Recursively expand child body, strip port direction decls inside child body, and prefix locals
+                let child_expanded = expand_body(&child.body, mod_map, known_names, depth + 1);
+                let mut child_body_clean = String::with_capacity(child_expanded.len());
+                for cst in child_expanded.split(';') {
+                    let t = cst.trim();
+                    if t.is_empty()
+                        || t.starts_with("input ")
+                        || t.starts_with("output ")
+                        || t.starts_with("inout ")
+                    {
+                        continue;
+                    }
+                    child_body_clean.push_str(t);
+                    child_body_clean.push_str(";\n");
+                }
+                let local_ids = collect_module_local_identifiers(child);
+                let prefixed =
+                    prefix_submodule_body(&child_body_clean, inst_name, known_names, &local_ids);
+                out.push_str(&prefixed);
+
+                // Bind output ports (`assign arg = inst__p;`)
+                for (pname, width_opt, is_out) in &child.ports {
+                    if *is_out
+                        && let Some(arg) = port_map.get(pname)
+                        && !arg.is_empty()
+                    {
+                        if let Some((msb, lsb)) = width_opt
+                            && let Some((base, lo_bit)) = parse_slice_or_bus_base(arg)
+                        {
+                            let w = msb.abs_diff(*lsb) + 1;
+                            for b in 0..w {
+                                let _ = writeln!(
+                                    out,
+                                    "assign {base}[{}] = {inst_name}__{pname}[{b}];",
+                                    lo_bit + b
+                                );
+                            }
+                        } else {
+                            let _ = writeln!(out, "assign {arg} = {inst_name}__{pname};");
+                        }
+                    }
+                }
+                continue;
+            }
+            out.push_str(st);
+            out.push_str(";\n");
+        }
+        out
+    }
+
+    let flat_body = expand_body(&top.body, &mod_map, &known_names, 0);
+    format!(
+        "module {} (\n{}\n);\n{}\nendmodule\n",
+        top.name, top.header_ports, flat_body
+    )
+}
+
+fn parse_slice_or_bus_base(arg: &str) -> Option<(String, usize)> {
+    let t = arg.trim();
+    if t.contains('{') || t.contains('^') || t.contains('&') || t.contains('|') || t.contains('~') {
+        return None;
+    }
+    if let Some(lb) = t.find('[')
+        && let Some(rb) = t.find(']')
+        && rb > lb
+    {
+        let base = norm_wire(&t[..lb]);
+        let idx = &t[lb + 1..rb];
+        if let Some((_, lsb_s)) = idx.split_once(':')
+            && let Ok(lsb) = lsb_s.trim().parse::<usize>()
+        {
+            return Some((base, lsb));
+        }
+    }
+    None
+}
+
+/// Parse Verilog source (flat or multi-module hierarchical, Multi-PDK or behavioral) into `CircuitNetlist`.
+pub(crate) fn parse_verilog_to_netlist(
     verilog_src: &str,
-    order: u8,
-) -> Result<ProbingVerificationReport, String> {
-    let order = order.clamp(1, 2);
-    let clean = strip_verilog_comments(verilog_src);
+    top_override: Option<&str>,
+) -> Result<CircuitNetlist, String> {
+    let clean_raw = strip_verilog_comments(verilog_src);
+    let clean = flatten_verilog_hierarchy(&clean_raw, top_override);
     let mut nl = CircuitNetlist::default();
     parse_ports_and_module_name(&clean, &mut nl);
 
@@ -2846,6 +3445,289 @@ pub fn verify_verilog_probing_security(
     if nl.nodes.is_empty() {
         return Err("No gates, registers, or assignments parsed from Verilog input".to_string());
     }
+    Ok(nl)
+}
+
+/// Collect ALL primary inputs (including `InputRole::Public` control pins) feeding `wire`.
+fn collect_all_primary_inputs(
+    nl: &CircuitNetlist,
+    wire: &str,
+    visited: &mut BTreeSet<String>,
+    out: &mut BTreeSet<String>,
+) {
+    if !visited.insert(wire.to_string()) {
+        return;
+    }
+    match nl.nodes.get(wire) {
+        None | Some(GateOp::Const(_)) => {}
+        Some(GateOp::Input(_)) => {
+            out.insert(wire.to_string());
+        }
+        Some(GateOp::Buf(a) | GateOp::Not(a) | GateOp::Dff { d: a }) => {
+            collect_all_primary_inputs(nl, a, visited, out);
+        }
+        Some(
+            GateOp::And(a, b)
+            | GateOp::Nand(a, b)
+            | GateOp::Or(a, b)
+            | GateOp::Nor(a, b)
+            | GateOp::Xor(a, b)
+            | GateOp::Xnor(a, b),
+        ) => {
+            collect_all_primary_inputs(nl, a, visited, out);
+            collect_all_primary_inputs(nl, b, visited, out);
+        }
+        Some(GateOp::Mux { sel, a, b }) => {
+            collect_all_primary_inputs(nl, sel, visited, out);
+            collect_all_primary_inputs(nl, a, visited, out);
+            collect_all_primary_inputs(nl, b, visited, out);
+        }
+    }
+}
+
+/// Identify public non-clock/reset control inputs that act as MUX selectors (`phase`, `sel`, `load`, etc.).
+fn find_public_mux_controls(nl: &CircuitNetlist) -> Vec<String> {
+    let mut ctrls = BTreeSet::new();
+    for op in nl.nodes.values() {
+        if let GateOp::Mux { sel, .. } = op {
+            let mut vis = BTreeSet::new();
+            let mut sup = BTreeSet::new();
+            collect_all_primary_inputs(nl, sel, &mut vis, &mut sup);
+            if !sup.is_empty()
+                && sup
+                    .iter()
+                    .all(|p| matches!(nl.inputs.get(p), Some(InputRole::Public)))
+            {
+                for p in sup {
+                    let l = p.to_ascii_lowercase();
+                    if !matches!(
+                        l.as_str(),
+                        "clk" | "clock" | "rst" | "rst_n" | "reset" | "reset_n"
+                    ) {
+                        ctrls.insert(p);
+                    }
+                }
+            }
+        }
+    }
+    ctrls.into_iter().take(3).collect()
+}
+
+/// Specialize a `CircuitNetlist` by fixing a set of public control inputs to concrete Boolean constants
+/// and simplifying any `Mux` whose `sel` evaluates to a constant.
+fn specialize_public_controls(
+    nl: &CircuitNetlist,
+    ctrl_vals: &HashMap<String, bool>,
+) -> CircuitNetlist {
+    if ctrl_vals.is_empty() {
+        return nl.clone();
+    }
+    let mut spec = nl.clone();
+    for (c, &val) in ctrl_vals {
+        spec.nodes.insert(c.clone(), GateOp::Const(val));
+    }
+    // Fold any Mux whose selector depends purely on Consts/Public controls
+    let mut eval_memo = HashMap::new();
+    let mux_wires: Vec<(String, String, String, String)> = spec
+        .nodes
+        .iter()
+        .filter_map(|(k, op)| {
+            if let GateOp::Mux { sel, a, b } = op {
+                Some((k.clone(), sel.clone(), a.clone(), b.clone()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    for (w, sel, a, b) in mux_wires {
+        let mut vis = BTreeSet::new();
+        let mut sup = BTreeSet::new();
+        collect_all_primary_inputs(nl, &sel, &mut vis, &mut sup);
+        if sup
+            .iter()
+            .all(|p| matches!(nl.inputs.get(p), Some(InputRole::Public)))
+        {
+            eval_memo.clear();
+            let sv = eval_node(&spec, &sel, ctrl_vals, &mut eval_memo, 0);
+            spec.nodes.insert(w, GateOp::Buf(if sv { b } else { a }));
+        }
+    }
+    spec
+}
+
+/// Build a 2-cycle unrolled sequential netlist `(t0, t1)` for Register-Transition Probing:
+/// - Secret shares stay identical across cycles (catching cross-cycle share overwrites of the same secret).
+/// - Fresh masks split into independent per-cycle inputs (`z__t0`, `z__t1`, plus `z__tm1` for steady-state).
+/// - Cycle-1 DFF references resolve to cycle-0 DFF outputs (`r__t0`), and cycle-0 DFF references resolve
+///   to steady-state prior-cycle DFF outputs (`r__tm1`, starting from reset `false` on feedback loops).
+fn build_two_cycle_unrolled_netlist(
+    nl: &CircuitNetlist,
+    ctrl_t0: &HashMap<String, bool>,
+    ctrl_t1: &HashMap<String, bool>,
+) -> CircuitNetlist {
+    let mut out = CircuitNetlist {
+        module_name: format!("{}_2cyc", nl.module_name),
+        parser_mode: nl.parser_mode.clone(),
+        inputs: BTreeMap::new(),
+        outputs: BTreeSet::new(),
+        nodes: BTreeMap::new(),
+        secret_shares: nl.secret_shares.clone(),
+        signal_widths: nl.signal_widths.clone(),
+    };
+
+    // Register primary inputs: secrets shared across cycles; fresh masks split per cycle!
+    for (iname, role) in &nl.inputs {
+        match role {
+            InputRole::SecretShare { .. } => {
+                out.inputs.insert(iname.clone(), role.clone());
+                out.nodes
+                    .insert(iname.clone(), GateOp::Input(iname.clone()));
+            }
+            InputRole::FreshMask => {
+                for cyc in ["tm1", "t0", "t1"] {
+                    let cname = format!("{iname}__{cyc}");
+                    out.inputs.insert(cname.clone(), InputRole::FreshMask);
+                    out.nodes.insert(cname.clone(), GateOp::Input(cname));
+                }
+            }
+            InputRole::Public => {
+                for (cyc, cmap) in [("tm1", ctrl_t0), ("t0", ctrl_t0), ("t1", ctrl_t1)] {
+                    let cname = format!("{iname}__{cyc}");
+                    if let Some(&val) = cmap.get(iname) {
+                        out.nodes.insert(cname, GateOp::Const(val));
+                    } else {
+                        out.inputs.insert(cname.clone(), InputRole::Public);
+                        out.nodes.insert(cname.clone(), GateOp::Input(cname));
+                    }
+                }
+            }
+        }
+    }
+
+    let dff_set: BTreeSet<String> = nl
+        .nodes
+        .iter()
+        .filter(|(_, op)| matches!(op, GateOp::Dff { .. }))
+        .map(|(k, _)| k.clone())
+        .collect();
+
+    let map_ref = |w: &str, cyc: &str, prev_cyc: Option<&str>| -> String {
+        if let Some(role) = nl.inputs.get(w) {
+            return match role {
+                InputRole::SecretShare { .. } => w.to_string(),
+                InputRole::FreshMask | InputRole::Public => format!("{w}__{cyc}"),
+            };
+        }
+        if dff_set.contains(w) {
+            return match prev_cyc {
+                Some(pc) => format!("{w}__{pc}"),
+                None => "__CONST_0".to_string(),
+            };
+        }
+        if nl.nodes.contains_key(w) {
+            format!("{w}__{cyc}")
+        } else {
+            w.to_string()
+        }
+    };
+
+    out.nodes
+        .entry("__CONST_0".to_string())
+        .or_insert(GateOp::Const(false));
+
+    let stages: [(&str, Option<&str>, &HashMap<String, bool>); 3] = [
+        ("tm1", None, ctrl_t0),
+        ("t0", Some("tm1"), ctrl_t0),
+        ("t1", Some("t0"), ctrl_t1),
+    ];
+
+    for (cyc, prev_cyc, cmap) in stages {
+        let mut eval_memo = HashMap::new();
+        for (name, op) in &nl.nodes {
+            if nl.inputs.contains_key(name) {
+                continue;
+            }
+            let out_name = format!("{name}__{cyc}");
+            let mapped = match op {
+                GateOp::Const(c) => GateOp::Const(*c),
+                GateOp::Input(s) => GateOp::Input(map_ref(s, cyc, prev_cyc)),
+                GateOp::Buf(a) => GateOp::Buf(map_ref(a, cyc, prev_cyc)),
+                GateOp::Not(a) => GateOp::Not(map_ref(a, cyc, prev_cyc)),
+                GateOp::And(a, b) => {
+                    GateOp::And(map_ref(a, cyc, prev_cyc), map_ref(b, cyc, prev_cyc))
+                }
+                GateOp::Nand(a, b) => {
+                    GateOp::Nand(map_ref(a, cyc, prev_cyc), map_ref(b, cyc, prev_cyc))
+                }
+                GateOp::Or(a, b) => {
+                    GateOp::Or(map_ref(a, cyc, prev_cyc), map_ref(b, cyc, prev_cyc))
+                }
+                GateOp::Nor(a, b) => {
+                    GateOp::Nor(map_ref(a, cyc, prev_cyc), map_ref(b, cyc, prev_cyc))
+                }
+                GateOp::Xor(a, b) => {
+                    GateOp::Xor(map_ref(a, cyc, prev_cyc), map_ref(b, cyc, prev_cyc))
+                }
+                GateOp::Xnor(a, b) => {
+                    GateOp::Xnor(map_ref(a, cyc, prev_cyc), map_ref(b, cyc, prev_cyc))
+                }
+                GateOp::Mux { sel, a, b } => {
+                    // If `sel` is purely public control, fold to the active cycle's arm
+                    let mut vis = BTreeSet::new();
+                    let mut sup = BTreeSet::new();
+                    collect_all_primary_inputs(nl, sel, &mut vis, &mut sup);
+                    if !cmap.is_empty()
+                        && sup
+                            .iter()
+                            .all(|p| matches!(nl.inputs.get(p), Some(InputRole::Public)))
+                    {
+                        eval_memo.clear();
+                        let sv = eval_node(nl, sel, cmap, &mut eval_memo, 0);
+                        GateOp::Buf(map_ref(if sv { b } else { a }, cyc, prev_cyc))
+                    } else {
+                        GateOp::Mux {
+                            sel: map_ref(sel, cyc, prev_cyc),
+                            a: map_ref(a, cyc, prev_cyc),
+                            b: map_ref(b, cyc, prev_cyc),
+                        }
+                    }
+                }
+                GateOp::Dff { d } => GateOp::Dff {
+                    d: map_ref(d, cyc, prev_cyc),
+                },
+            };
+            out.nodes.insert(out_name, mapped);
+        }
+    }
+
+    out
+}
+
+/// Run static glitch-extended robust probing verification (`order = 1` or `2`) on Verilog source
+/// (supports 5nm Liberty, Sky130 HD, IHP SG13G2, Nangate45/ASAP7, Yosys generic `$_*`, hierarchical
+/// multi-module RTL, and behavioral Verilog).
+pub fn verify_verilog_probing_security(
+    verilog_src: &str,
+    order: u8,
+) -> Result<ProbingVerificationReport, String> {
+    verify_verilog_probing_security_with_options(
+        verilog_src,
+        &ProbingOptions {
+            order,
+            check_transitions: false,
+            top_module: None,
+        },
+    )
+}
+
+/// Run static glitch-extended (+ optional 2-cycle register-transition) robust probing verification
+/// with explicit `ProbingOptions` (`v4.0.0`).
+pub fn verify_verilog_probing_security_with_options(
+    verilog_src: &str,
+    opts: &ProbingOptions,
+) -> Result<ProbingVerificationReport, String> {
+    let order = opts.order.clamp(1, 2);
+    let nl = parse_verilog_to_netlist(verilog_src, opts.top_module.as_deref())?;
 
     let mut total_gates = 0usize;
     let mut total_registers = 0usize;
@@ -2863,6 +3745,22 @@ pub fn verify_verilog_probing_security(
         .filter(|r| matches!(r, InputRole::FreshMask))
         .count();
 
+    let public_ctrls = find_public_mux_controls(&nl);
+    let ctrl_configs: Vec<HashMap<String, bool>> = if public_ctrls.is_empty() {
+        vec![HashMap::new()]
+    } else {
+        let n = 1usize << public_ctrls.len();
+        (0..n)
+            .map(|bits| {
+                public_ctrls
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| (c.clone(), ((bits >> i) & 1) != 0))
+                    .collect()
+            })
+            .collect()
+    };
+
     // Collect every candidate probe target wire (all combinational gates, registers, and outputs)
     let mut probe_targets: Vec<String> = nl
         .nodes
@@ -2878,125 +3776,193 @@ pub fn verify_verilog_probing_security(
         }
     }
 
-    // Compute glitch-extended leaf cone for every probe target wire.
-    // Note: probing a DFF output `Q` directly exposes only `{Q}` (registered);
-    // probing a combinational wire `w` exposes all leaves in its combinational cone!
-    let mut wire_cones: Vec<(String, Vec<String>)> = Vec::new();
-    let mut seen_cones: BTreeSet<Vec<String>> = BTreeSet::new();
     let mut findings: Vec<ProbingLeakFinding> = Vec::new();
     let mut max_tvd = 0.0f64;
-
-    for w in &probe_targets {
-        let mut vis = BTreeSet::new();
-        let mut leaves_set = BTreeSet::new();
-        match nl.nodes.get(w) {
-            Some(GateOp::Dff { d }) => {
-                // Also check the combinational cone feeding `D` (since a probe on the wire `D`
-                // sees glitches before the flip-flop captures it!)
-                collect_glitch_cone_leaves(&nl, d, &mut vis, &mut leaves_set);
-            }
-            _ => {
-                collect_glitch_cone_leaves(&nl, w, &mut vis, &mut leaves_set);
-            }
-        }
-        let leaves: Vec<String> = leaves_set.into_iter().collect();
-        if leaves.is_empty() {
-            continue;
-        }
-        if seen_cones.insert(leaves.clone()) {
-            wire_cones.push((w.clone(), leaves));
-        }
-    }
-
-    // 1st-Order Glitch-Extended Probing Check (every unique combinational glitch cone)
-    let mut pmemo = ProbeMemo::default();
-    let cones_checked = wire_cones.len();
-    for (wire, leaves) in &wire_cones {
-        let (tvd, leaked) = evaluate_tuple_probing_tvd(&nl, leaves, &mut pmemo);
-        if tvd > max_tvd {
-            max_tvd = tvd;
-        }
-        if tvd > 1e-6 && findings.len() < 16 {
-            findings.push(ProbingLeakFinding {
-                order: 1,
-                probed_wires: vec![wire.clone()],
-                exposed_leaves: leaves.clone(),
-                leaked_secret: leaked.clone(),
-                tvd,
-                reason: format!(
-                    "1st-order glitch-extended probe on `{wire}` exposes {{{}}} revealing secret `{leaked}` (TVD={tvd:.3})",
-                    leaves.join(", ")
-                ),
-            });
-        }
-    }
-
-    // 2nd-Order Glitch-Extended Probing Check (pairs of wires/outputs when order >= 2)
+    let mut cones_checked = 0usize;
     let mut pairs_checked = 0usize;
-    if order >= 2 && findings.is_empty() {
-        // Focus on outputs & registered/combinational cones (bounded cleanly for fast verification)
-        let mut d2_candidates: Vec<(String, Vec<String>)> = Vec::new();
-        for out in &nl.outputs {
-            if nl.nodes.contains_key(out) {
-                let mut vis = BTreeSet::new();
-                let mut ls = BTreeSet::new();
-                collect_glitch_cone_leaves(&nl, out, &mut vis, &mut ls);
-                let lv: Vec<String> = ls.into_iter().collect();
-                if !lv.is_empty() {
-                    d2_candidates.push((out.clone(), lv));
+
+    // 1st- & 2nd-Order Glitch-Extended Probing across every steady public control configuration
+    for ctrl_cfg in &ctrl_configs {
+        let spec_nl = specialize_public_controls(&nl, ctrl_cfg);
+        let mut wire_cones: Vec<(String, Vec<String>)> = Vec::new();
+        let mut seen_cones: BTreeSet<Vec<String>> = BTreeSet::new();
+
+        for w in &probe_targets {
+            let mut vis = BTreeSet::new();
+            let mut leaves_set = BTreeSet::new();
+            match spec_nl.nodes.get(w) {
+                Some(GateOp::Dff { d }) => {
+                    collect_glitch_cone_leaves(&spec_nl, d, &mut vis, &mut leaves_set);
+                }
+                _ => {
+                    collect_glitch_cone_leaves(&spec_nl, w, &mut vis, &mut leaves_set);
                 }
             }
-        }
-        for (w, lv) in &wire_cones {
-            if d2_candidates.len() >= 48 {
-                break;
+            let leaves: Vec<String> = leaves_set.into_iter().collect();
+            if leaves.is_empty() {
+                continue;
             }
-            if !d2_candidates.iter().any(|(x, _)| x == w) {
-                d2_candidates.push((w.clone(), lv.clone()));
+            if seen_cones.insert(leaves.clone()) {
+                wire_cones.push((w.clone(), leaves));
             }
         }
 
-        'pair_loop: for i in 0..d2_candidates.len() {
-            for j in (i + 1)..d2_candidates.len() {
-                pairs_checked += 1;
-                let mut union_set = BTreeSet::new();
-                for l in &d2_candidates[i].1 {
-                    union_set.insert(l.clone());
+        let mut pmemo = ProbeMemo::default();
+        cones_checked += wire_cones.len();
+        for (wire, leaves) in &wire_cones {
+            let (tvd, leaked) = evaluate_tuple_probing_tvd(&spec_nl, leaves, &mut pmemo);
+            if tvd > max_tvd {
+                max_tvd = tvd;
+            }
+            if tvd > 1e-6 && findings.len() < 16 {
+                findings.push(ProbingLeakFinding {
+                    order: 1,
+                    probed_wires: vec![wire.clone()],
+                    exposed_leaves: leaves.clone(),
+                    leaked_secret: leaked.clone(),
+                    tvd,
+                    reason: format!(
+                        "1st-order glitch-extended probe on `{wire}` exposes {{{}}} revealing secret `{leaked}` (TVD={tvd:.3})",
+                        leaves.join(", ")
+                    ),
+                });
+            }
+        }
+
+        if order >= 2 && findings.is_empty() {
+            let mut d2_candidates: Vec<(String, Vec<String>)> = Vec::new();
+            for out in &spec_nl.outputs {
+                if spec_nl.nodes.contains_key(out) {
+                    let mut vis = BTreeSet::new();
+                    let mut ls = BTreeSet::new();
+                    collect_glitch_cone_leaves(&spec_nl, out, &mut vis, &mut ls);
+                    let lv: Vec<String> = ls.into_iter().collect();
+                    if !lv.is_empty() {
+                        d2_candidates.push((out.clone(), lv));
+                    }
                 }
-                for l in &d2_candidates[j].1 {
-                    union_set.insert(l.clone());
+            }
+            for (w, lv) in &wire_cones {
+                if d2_candidates.len() >= 48 {
+                    break;
                 }
-                let union_leaves: Vec<String> = union_set.into_iter().collect();
-                let (tvd, leaked) = evaluate_tuple_probing_tvd(&nl, &union_leaves, &mut pmemo);
-                if tvd > max_tvd {
-                    max_tvd = tvd;
+                if !d2_candidates.iter().any(|(x, _)| x == w) {
+                    d2_candidates.push((w.clone(), lv.clone()));
                 }
-                if tvd > 1e-6 {
-                    findings.push(ProbingLeakFinding {
-                        order: 2,
-                        probed_wires: vec![
-                            d2_candidates[i].0.clone(),
-                            d2_candidates[j].0.clone(),
-                        ],
-                        exposed_leaves: union_leaves.clone(),
-                        leaked_secret: leaked.clone(),
-                        tvd,
-                        reason: format!(
-                            "2nd-order probe pair (`{}`, `{}`) exposes {{{}}} revealing secret `{leaked}` (TVD={tvd:.3})",
-                            d2_candidates[i].0,
-                            d2_candidates[j].0,
-                            union_leaves.join(", ")
-                        ),
-                    });
-                    if findings.len() >= 8 {
-                        break 'pair_loop;
+            }
+
+            'pair_loop: for i in 0..d2_candidates.len() {
+                for j in (i + 1)..d2_candidates.len() {
+                    pairs_checked += 1;
+                    let mut union_set = BTreeSet::new();
+                    for l in &d2_candidates[i].1 {
+                        union_set.insert(l.clone());
+                    }
+                    for l in &d2_candidates[j].1 {
+                        union_set.insert(l.clone());
+                    }
+                    let union_leaves: Vec<String> = union_set.into_iter().collect();
+                    let (tvd, leaked) =
+                        evaluate_tuple_probing_tvd(&spec_nl, &union_leaves, &mut pmemo);
+                    if tvd > max_tvd {
+                        max_tvd = tvd;
+                    }
+                    if tvd > 1e-6 {
+                        findings.push(ProbingLeakFinding {
+                            order: 2,
+                            probed_wires: vec![
+                                d2_candidates[i].0.clone(),
+                                d2_candidates[j].0.clone(),
+                            ],
+                            exposed_leaves: union_leaves.clone(),
+                            leaked_secret: leaked.clone(),
+                            tvd,
+                            reason: format!(
+                                "2nd-order probe pair (`{}`, `{}`) exposes {{{}}} revealing secret `{leaked}` (TVD={tvd:.3})",
+                                d2_candidates[i].0,
+                                d2_candidates[j].0,
+                                union_leaves.join(", ")
+                            ),
+                        });
+                        if findings.len() >= 8 {
+                            break 'pair_loop;
+                        }
                     }
                 }
             }
         }
     }
 
-    let probing_secure = findings.is_empty() && max_tvd <= 1e-6;
+    // 2-Cycle Unrolled Glitch + Register-Transition Probing (`--transitions`)
+    let mut transitions_checked = 0usize;
+    let mut transition_secure = true;
+    if opts.check_transitions && total_registers > 0 {
+        let dff_names: Vec<String> = nl
+            .nodes
+            .iter()
+            .filter(|(_, op)| matches!(op, GateOp::Dff { .. }))
+            .map(|(k, _)| k.clone())
+            .collect();
+
+        // Build cycle-pair control schedules `(ctrl_t0, ctrl_t1)`
+        let mut schedules: Vec<CtrlSchedule> = Vec::new();
+        if ctrl_configs.len() == 1 {
+            schedules.push((
+                ctrl_configs[0].clone(),
+                ctrl_configs[0].clone(),
+                "t0->t1".to_string(),
+            ));
+        } else {
+            for (i0, c0) in ctrl_configs.iter().enumerate() {
+                for (i1, c1) in ctrl_configs.iter().enumerate() {
+                    if i0 != i1 || ctrl_configs.len() <= 2 {
+                        schedules.push((c0.clone(), c1.clone(), format!("ctrl({i0}->{i1})")));
+                    }
+                }
+            }
+        }
+
+        'sched_loop: for (c0, c1, slabel) in &schedules {
+            let unrolled = build_two_cycle_unrolled_netlist(&nl, c0, c1);
+            let mut pmemo = ProbeMemo::default();
+            for r in &dff_names {
+                transitions_checked += 1;
+                let r_t0 = format!("{r}__t0");
+                let r_t1 = format!("{r}__t1");
+                if !unrolled.nodes.contains_key(&r_t0) || !unrolled.nodes.contains_key(&r_t1) {
+                    continue;
+                }
+                // A register-transition probe on flip-flop `r` across clock edge `t0 -> t1`
+                // observes the consecutive stored register pair `(Q_r(t0), Q_r(t1))`
+                // (Faust et al. TCHES 2018 transition-extended probing).
+                let lv = vec![r_t0, r_t1];
+                let (tvd, leaked) = evaluate_tuple_probing_tvd(&unrolled, &lv, &mut pmemo);
+                if tvd > max_tvd {
+                    max_tvd = tvd;
+                }
+                if tvd > 1e-6 {
+                    transition_secure = false;
+                    if findings.len() < 16 {
+                        findings.push(ProbingLeakFinding {
+                            order: 1,
+                            probed_wires: vec![r.clone()],
+                            exposed_leaves: lv.clone(),
+                            leaked_secret: leaked.clone(),
+                            tvd,
+                            reason: format!(
+                                "2-cycle register-transition probe on DFF `{r}` ({slabel}) exposes {{{}}} revealing secret `{leaked}` (TVD={tvd:.3})",
+                                lv.join(", ")
+                            ),
+                        });
+                    } else {
+                        break 'sched_loop;
+                    }
+                }
+            }
+        }
+    }
+
+    let probing_secure = findings.is_empty() && transition_secure && max_tvd <= 1e-6;
     Ok(ProbingVerificationReport {
         module_name: nl.module_name,
         parser_mode: nl.parser_mode,
@@ -3008,6 +3974,8 @@ pub fn verify_verilog_probing_security(
         fresh_mask_bits,
         cones_checked,
         pairs_checked,
+        transitions_checked,
+        transition_secure,
         max_tvd,
         probing_secure,
         findings,
@@ -3037,7 +4005,9 @@ pub fn probing_report_to_sarif(report: &ProbingVerificationReport, artifact_uri:
     let uri = escape_json(artifact_uri);
     let mut results = Vec::new();
     for f in &report.findings {
-        let rule = if f.order == 1 {
+        let rule = if f.reason.contains("register-transition") {
+            "THERMO-PROBE-TRANSITION"
+        } else if f.order == 1 {
             "THERMO-PROBE-D1"
         } else {
             "THERMO-PROBE-D2"
@@ -3100,7 +4070,7 @@ pub fn probing_report_to_json(report: &ProbingVerificationReport) -> String {
     f_arr.push(']');
 
     format!(
-        "{{\"module_name\":\"{}\",\"parser_mode\":\"{}\",\"order_checked\":{},\"total_signals\":{},\"total_gates\":{},\"total_registers\":{},\"secret_variables\":{},\"fresh_mask_bits\":{},\"cones_checked\":{},\"pairs_checked\":{},\"max_tvd\":{:.4},\"probing_secure\":{},\"findings\":{}}}",
+        "{{\"module_name\":\"{}\",\"parser_mode\":\"{}\",\"order_checked\":{},\"total_signals\":{},\"total_gates\":{},\"total_registers\":{},\"secret_variables\":{},\"fresh_mask_bits\":{},\"cones_checked\":{},\"pairs_checked\":{},\"transitions_checked\":{},\"transition_secure\":{},\"max_tvd\":{:.4},\"probing_secure\":{},\"findings\":{}}}",
         escape_json(&report.module_name),
         escape_json(&report.parser_mode),
         report.order_checked,
@@ -3111,6 +4081,8 @@ pub fn probing_report_to_json(report: &ProbingVerificationReport) -> String {
         report.fresh_mask_bits,
         report.cones_checked,
         report.pairs_checked,
+        report.transitions_checked,
+        report.transition_secure,
         report.max_tvd,
         report.probing_secure,
         f_arr
@@ -3169,7 +4141,7 @@ pub fn sample_5nm_liberty_netlist(preset: u32) -> (&'static str, &'static str) {
              XOR2_X1 u2 (.A(a_0), .B(prod), .Y(out_0));\n\
              endmodule\n",
         ),
-        _ => (
+        3 => (
             "keccak_dom_5nm.v",
             "module keccak_dom_chi (\n\
              input clk, input rst_n,\n\
@@ -3198,6 +4170,120 @@ pub fn sample_5nm_liberty_netlist(preset: u32) -> (&'static str, &'static str) {
              XOR2_X1 u10 (.A(s1_w), .B(t10_q), .Y(c1_d));\n\
              DFFR_X1 r6 (.CLK(clk), .RST_N(rst_n), .D(c0_d), .Q(c0_0));\n\
              DFFR_X1 r7 (.CLK(clk), .RST_N(rst_n), .D(c1_d), .Q(c1_0));\n\
+             endmodule\n",
+        ),
+        4 => (
+            "dom_transition_leak_reg.v",
+            "module dom_transition_leak_reg (\n\
+             input wire clk, input wire rst_n, input wire phase,\n\
+             input wire a0, input wire a1, input wire b0, input wire b1, input wire z0,\n\
+             output wire q0, output wire q1, output wire bus_out);\n\
+             wire d00 = a0 & b0;\n\
+             wire d11 = a1 & b1;\n\
+             wire t01 = (a0 & b1) ^ z0;\n\
+             wire t10 = (a1 & b0) ^ z0;\n\
+             reg r_d00, r_d11, r_t01, r_t10, r_shared;\n\
+             always @(posedge clk or negedge rst_n) begin\n\
+               if (!rst_n) begin\n\
+                 r_d00 <= 1'b0; r_d11 <= 1'b0; r_t01 <= 1'b0; r_t10 <= 1'b0; r_shared <= 1'b0;\n\
+               end else begin\n\
+                 r_d00 <= d00; r_d11 <= d11; r_t01 <= t01; r_t10 <= t10;\n\
+                 r_shared <= phase ? a1 : a0;\n\
+               end\n\
+             end\n\
+             assign q0 = r_d00 ^ r_t01;\n\
+             assign q1 = r_d11 ^ r_t10;\n\
+             assign bus_out = r_shared;\n\
+             endmodule\n",
+        ),
+        5 => (
+            "dom_transition_safe_reg.v",
+            "module dom_transition_safe_reg (\n\
+             input wire clk, input wire rst_n, input wire phase,\n\
+             input wire a0, input wire a1, input wire b0, input wire b1,\n\
+             input wire z0, input wire z1,\n\
+             output wire q0, output wire q1, output wire bus_masked, output wire bus_mask_out);\n\
+             wire d00 = a0 & b0;\n\
+             wire d11 = a1 & b1;\n\
+             wire t01 = (a0 & b1) ^ z0;\n\
+             wire t10 = (a1 & b0) ^ z0;\n\
+             reg r_d00, r_d11, r_t01, r_t10, r_dom0, r_dom1, r_bus_masked, r_bus_mask;\n\
+             always @(posedge clk or negedge rst_n) begin\n\
+               if (!rst_n) begin\n\
+                 r_d00 <= 1'b0; r_d11 <= 1'b0; r_t01 <= 1'b0; r_t10 <= 1'b0;\n\
+                 r_dom0 <= 1'b0; r_dom1 <= 1'b0; r_bus_masked <= 1'b0; r_bus_mask <= 1'b0;\n\
+               end else begin\n\
+                 r_d00 <= d00; r_d11 <= d11; r_t01 <= t01; r_t10 <= t10;\n\
+                 r_dom0 <= a0; r_dom1 <= a1;\n\
+                 r_bus_masked <= (phase ? r_dom1 : r_dom0) ^ z1;\n\
+                 r_bus_mask <= z1;\n\
+               end\n\
+             end\n\
+             assign q0 = r_d00 ^ r_t01;\n\
+             assign q1 = r_d11 ^ r_t10;\n\
+             assign bus_masked = r_bus_masked;\n\
+             assign bus_mask_out = r_bus_mask;\n\
+             endmodule\n",
+        ),
+        6 => (
+            "opentitan_gf2p4_hier.v",
+            "module canright_gf2p2_mul (\n\
+             input wire [1:0] g, input wire [1:0] d, output wire [1:0] q);\n\
+             wire a = g[1] & d[1];\n\
+             wire b = (g[1] ^ g[0]) & (d[1] ^ d[0]);\n\
+             wire c = g[0] & d[0];\n\
+             assign q[1] = a ^ b;\n\
+             assign q[0] = c ^ b;\n\
+             endmodule\n\
+             module canright_gf2p4_mul (\n\
+             input wire [3:0] gamma, input wire [3:0] delta, output wire [3:0] prod);\n\
+             wire [1:0] a, b, c;\n\
+             wire [1:0] g_xor = gamma[3:2] ^ gamma[1:0];\n\
+             wire [1:0] d_xor = delta[3:2] ^ delta[1:0];\n\
+             canright_gf2p2_mul u_mul_hi (.g(gamma[3:2]), .d(delta[3:2]), .q(a));\n\
+             canright_gf2p2_mul u_mul_md (.g(g_xor), .d(d_xor), .q(b));\n\
+             canright_gf2p2_mul u_mul_lo (.g(gamma[1:0]), .d(delta[1:0]), .q(c));\n\
+             wire [1:0] sb = {b[0], b[1] ^ b[0]};\n\
+             assign prod[3:2] = a ^ sb;\n\
+             assign prod[1:0] = c ^ sb;\n\
+             endmodule\n\
+             module opentitan_gf2p4_hier (\n\
+             input wire clk, input wire rst_n,\n\
+             input wire [3:0] a0, input wire [3:0] a1, input wire [3:0] b0, input wire [3:0] b1,\n\
+             input wire [3:0] z0, output wire [3:0] q0, output wire [3:0] q1);\n\
+             wire [3:0] p00, p01, p10, p11;\n\
+             canright_gf2p4_mul u_dom_00 (.gamma(a0), .delta(b0), .prod(p00));\n\
+             canright_gf2p4_mul u_dom_01 (.gamma(a0), .delta(b1), .prod(p01));\n\
+             canright_gf2p4_mul u_dom_10 (.gamma(a1), .delta(b0), .prod(p10));\n\
+             canright_gf2p4_mul u_dom_11 (.gamma(a1), .delta(b1), .prod(p11));\n\
+             wire [3:0] t01 = p01 ^ z0;\n\
+             wire [3:0] t10 = p10 ^ z0;\n\
+             reg [3:0] r_p00, r_p11, r_t01, r_t10;\n\
+             always @(posedge clk or negedge rst_n) begin\n\
+               if (!rst_n) begin\n\
+                 r_p00 <= 4'h0; r_p11 <= 4'h0; r_t01 <= 4'h0; r_t10 <= 4'h0;\n\
+               end else begin\n\
+                 r_p00 <= p00; r_p11 <= p11; r_t01 <= t01; r_t10 <= t10;\n\
+               end\n\
+             end\n\
+             assign q0 = r_p00 ^ r_t01;\n\
+             assign q1 = r_p11 ^ r_t10;\n\
+             endmodule\n",
+        ),
+        _ => (
+            "sky130_unreg_dom.v",
+            "module sky130_unreg_dom (\n\
+             input clk, input rst_n, input a0, input a1, input b0, input b1, input z_fresh,\n\
+             output c0, output c1);\n\
+             wire d00, d01, m0, d11, d10, m1;\n\
+             sky130_fd_sc_hd__and2_1 u0 (.A(a0), .B(b0), .X(d00));\n\
+             sky130_fd_sc_hd__and2_1 u1 (.A(a0), .B(b1), .X(d01));\n\
+             sky130_fd_sc_hd__xor2_1 u2 (.A(d00), .B(d01), .X(m0));\n\
+             sky130_fd_sc_hd__xor2_1 u3 (.A(m0), .B(z_fresh), .X(c0));\n\
+             sky130_fd_sc_hd__and2_1 u4 (.A(a1), .B(b1), .X(d11));\n\
+             sky130_fd_sc_hd__and2_1 u5 (.A(a1), .B(b0), .X(d10));\n\
+             sky130_fd_sc_hd__xor2_1 u6 (.A(d11), .B(d10), .X(m1));\n\
+             sky130_fd_sc_hd__xor2_1 u7 (.A(m1), .B(z_fresh), .X(c1));\n\
              endmodule\n",
         ),
     }
