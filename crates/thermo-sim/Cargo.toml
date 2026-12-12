@@ -2,8 +2,15 @@
 name = "thermo-sim"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
-description = "Thermodynamic ISA, clock-cycle execution engine, proof certificates, and project library for thermo_sim"
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+description = "Zero-dependency hardware-security, TVLA/CPA/SCA trace audit, multi-chiplet LLM, and silicon simulation engine for thermo_sim"
+keywords = ["hardware-security", "tvla", "side-channel", "simulation", "eda"]
+categories = ["cryptography", "simulation", "hardware-support"]
 
 [dependencies]
-thermo-physics = { path = "../thermo-physics" }
+thermo-physics = { version = "3.9.0", path = "../thermo-physics" }

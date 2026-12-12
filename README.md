@@ -1,18 +1,26 @@
 # `thermo_sim` — Physics-Grounded Hardware Simulator & Formal Verification Workspace
 
 [![CI](https://github.com/Blobicue/thermo_sim/actions/workflows/ci.yml/badge.svg)](https://github.com/Blobicue/thermo_sim/actions/workflows/ci.yml)
-[![Live WASM Playground](https://img.shields.io/badge/Playground-19%20Live%20WASM%20Tabs-22d3ee?logo=webassembly&logoColor=white)](https://blobicue.github.io/thermo_sim/)
+[![crates.io](https://img.shields.io/crates/v/thermo-cli.svg?color=f97316)](https://crates.io/crates/thermo-cli)
+[![Live WASM Playground](https://img.shields.io/badge/Playground-20%20Live%20WASM%20Tabs-22d3ee?logo=webassembly&logoColor=white)](https://blobicue.github.io/thermo_sim/)
 [![Release](https://img.shields.io/github/v/release/Blobicue/thermo_sim?color=34d399)](https://github.com/Blobicue/thermo_sim/releases)
 [![Zero External Deps](https://img.shields.io/badge/crates.io%20deps-0-a78bfa)](Cargo.toml)
-[![Lean 4](https://img.shields.io/badge/Lean%204-27%20Sections%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
-[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-27%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
+[![Lean 4](https://img.shields.io/badge/Lean%204-217%20Theorems%20%C2%B7%200%20sorry-f59e0b)](formal_lean/FormalLean.lean)
+[![Yosys SAT](https://img.shields.io/badge/Yosys%20SAT-31%20Exhaustive%20Proofs-10b981)](artifacts/foundry/sat/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **Live Zero-Install Browser Playground (`v3.4.0` Zero-Dep Rust → WebAssembly, 19 Interactive Labs):**
+> **Install the Zero-Dependency CLI from crates.io (`v3.9.0`):**
+> ```bash
+> cargo install thermo-cli
+> thermo probe-verify my_masked_netlist.v --order 1
+> thermo benchmark --traces 800 --markdown
+> ```
+>
+> **Live Zero-Install Browser Playground (`v3.9.0` Zero-Dep Rust → WebAssembly, 20 Interactive Labs):**
 > **[https://blobicue.github.io/thermo_sim/](https://blobicue.github.io/thermo_sim/)** — Every lab supports bi-directional shareable URL deep links (`#tab=...`) and is verified end-to-end in Headless Chromium CI.
 >
 > **Pre-Tapeout Hardware Security Audits & Verified PQC RTL IP Services:**
-> **[https://blobicue.github.io/thermo_sim/services.html](https://blobicue.github.io/thermo_sim/services.html)** — Fixed-scope 5-day diagnostic audits (static glitch-probing, `.npy`/`.trs`/`.vcd` TVLA, gate-level FI, HMAC-sealed HTML/SARIF dossiers) and commercial masked PQC RTL IP licensing.
+> **[https://blobicue.github.io/thermo_sim/services.html](https://blobicue.github.io/thermo_sim/services.html)** — Fixed-scope 5-day diagnostic audits (Multi-PDK static glitch-probing, `.npy`/`.trs`/`.vcd` TVLA, gate-level FI, HMAC-sealed HTML/SARIF dossiers) and commercial masked PQC RTL IP licensing.
 
 ### 1-Click Live Experiments (No Install Required)
 
@@ -35,7 +43,7 @@ Run 1st & 2nd-order gate-level glitch VCD TVLA, Fault Injection verification, an
 
 ```yaml
 - name: Hardware Security Audit (TVLA + Static Probing + Fault Injection + SARIF)
-  uses: Blobicue/thermo_sim@v3.4.0
+  uses: Blobicue/thermo_sim@v3.9.0
   with:
     vcd: build/gate_sim.vcd
     labels: build/tvla_labels.txt
