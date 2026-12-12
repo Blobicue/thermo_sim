@@ -413,8 +413,8 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/caliptra_kmac_unmasked_keccak.v
           iverilog -t null -g2001 -Wall artifacts/foundry/caliptra_kmac_dom_keccak.v
           verilator --lint-only -Wall -Wno-DECLFILENAME artifacts/foundry/caliptra_kmac_dom_keccak.v
-          iverilog -t null -g2001 -Wall artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
-          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_caliptra_kmac_dom_keccak artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
+          iverilog -t null -g2001 -Wall artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module miter_caliptra_kmac_dom_keccak artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v
           iverilog -t null -g2001 -Wall examples/external_ci_demo/my_dom_core.v
           verilator --lint-only -Wall -Wno-DECLFILENAME examples/external_ci_demo/my_dom_core.v
           echo "Linting 5nm behavioral & delay-annotated standard-cell sim libraries & ThermoCore CPU SAT specs..."
@@ -1379,7 +1379,7 @@ jobs:
             artifacts/foundry/caliptra_kmac_dom_keccak.v \
             artifacts/foundry/tb/caliptra_kmac_dom_keccak_tb.v
           vvp /tmp/kmac_tb.vvp | grep -q "PASS: caliptra_kmac_dom_keccak 512/512"
-          yosys -q -p "read_verilog artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v; synth -top miter_caliptra_kmac_dom_keccak -flatten; sat -prove eq_ok 1 -verify miter_caliptra_kmac_dom_keccak"
+          yosys -q -p "read_verilog artifacts/foundry/caliptra_kmac_unmasked_keccak.v artifacts/foundry/sat/thermo_caliptra_kmac_dom_sat.v; synth -top miter_caliptra_kmac_dom_keccak -flatten; sat -prove eq_ok 1 -verify miter_caliptra_kmac_dom_keccak"
           yosys -p "
             read_verilog artifacts/foundry/caliptra_kmac_unmasked_keccak.v;
             synth -top caliptra_kmac_unmasked_keccak -flatten;
