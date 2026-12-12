@@ -1,5 +1,5 @@
 name: 'thermo_sim Hardware Security Verification SDK'
-description: 'Zero-dependency 1st & 2nd-order gate-level VCD TVLA, real .npy/.trs/.csv oscilloscope SCA, static glitch-probing netlist verification, Fault Injection & FIPS 140-3 SARIF/HTML/JSON audit gate.'
+description: 'Zero-dep Rust 1st/2nd-order VCD & .npy/.trs TVLA, static glitch-probing netlist verifier & FIPS 140-3 SARIF gate.'
 author: 'Owen Cruise (Blobicue)'
 branding:
   icon: 'shield'
