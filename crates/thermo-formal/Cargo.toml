@@ -17,5 +17,5 @@ default = []
 experimental = []
 
 [dependencies]
-thermo-physics = { version = "4.0.0", path = "../thermo-physics" }
-thermo-sim = { version = "4.0.0", path = "../thermo-sim" }
+thermo-physics = { version = "4.1.0", path = "../thermo-physics" }
+thermo-sim = { version = "4.1.0", path = "../thermo-sim" }

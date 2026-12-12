@@ -2238,6 +2238,58 @@ pub unsafe extern "C" fn run_custom_probe_verify_v2_json(
     }
 }
 
+/// Run verified multi-PDK automatic glitch-barrier + optional 2-cycle transition repair
+/// (`thermo probe-fix --transitions --trans-mode split|remask`) strictly inside WASM memory,
+/// returning repaired Verilog + Yosys SAT equivalence miter + unified `.patch` diff (`v4.1.0`).
+///
+/// `trans_mode`: `0` = `split` (domain-isolated DFFs, exact ports), `1` = `remask` (fresh PRNG).
+///
+/// # Safety
+/// `src_ptr` must point to `src_len` readable UTF-8 bytes in linear memory.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn run_probe_fix_v2_json(
+    src_ptr: *const u8,
+    src_len: usize,
+    fix_transitions: u8,
+    trans_mode: u8,
+) -> i32 {
+    let raw = if src_ptr.is_null() || src_len == 0 {
+        &[][..]
+    } else {
+        // SAFETY: Caller allocated `src_ptr` via `wasm_alloc(src_len)`.
+        unsafe { std::slice::from_raw_parts(src_ptr, src_len) }
+    };
+    let Ok(src) = std::str::from_utf8(raw) else {
+        store_result("{\"ok\":false,\"error\":\"Verilog input is not valid UTF-8\"}".to_string());
+        return 1;
+    };
+    let opts = thermo_formal::formal::probe_fixer::ProbeFixOptions {
+        fix_transitions: fix_transitions != 0,
+        trans_mode: if trans_mode == 1 {
+            thermo_formal::formal::probe_fixer::TransitionFixMode::Remask
+        } else {
+            thermo_formal::formal::probe_fixer::TransitionFixMode::Split
+        },
+    };
+    match thermo_formal::formal::probe_fixer::auto_fix_verilog_with_options(src, &opts) {
+        Ok(rep) => {
+            let json = format!(
+                "{{\"ok\":true,\"fix\":{}}}",
+                thermo_formal::formal::probe_fixer::probe_fix_report_to_json(&rep)
+            );
+            store_result(json);
+            0
+        }
+        Err(e) => {
+            store_result(format!(
+                "{{\"ok\":false,\"error\":\"{}\"}}",
+                escape_json_string(&e)
+            ));
+            1
+        }
+    }
+}
+
 /// Run verified multi-PDK automatic glitch-barrier insertion (`thermo probe-fix`) strictly inside
 /// WASM linear memory, returning repaired Verilog + Yosys SAT equivalence miter + TVD=0 certificate.
 ///
@@ -3011,5 +3063,40 @@ mod tests {
         assert!(j_fix.contains("\"certified_secure\":true"));
         assert!(j_fix.contains("\"after_max_tvd\":0.0000"));
         assert!(j_fix.contains("sky130_fd_sc_hd__dfrtp_1"));
+        assert!(j_fix.contains("\"unified_diff\":"));
+
+        // Verify v4.1.0 SystemVerilog `generate for` preset (#8) + transition auto-repair (`split` & `remask`)
+        let (_, sv_dom) = sample_5nm_liberty_netlist(8);
+        let svp = wasm_alloc(sv_dom.len());
+        let st_sv = unsafe {
+            std::ptr::copy_nonoverlapping(sv_dom.as_ptr(), svp, sv_dom.len());
+            let c = run_custom_probe_verify_v2_json(svp, sv_dom.len(), 1, 1);
+            wasm_free(svp, sv_dom.len());
+            c
+        };
+        assert_eq!(st_sv, 0);
+        let j_sv = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_sv.contains("\"probing_secure\":true"));
+        assert!(j_sv.contains("\"transition_secure\":true"));
+
+        let trp = wasm_alloc(leak_tr.len());
+        let st_trfix = unsafe {
+            std::ptr::copy_nonoverlapping(leak_tr.as_ptr(), trp, leak_tr.len());
+            let c = run_probe_fix_v2_json(trp, leak_tr.len(), 1, 0);
+            wasm_free(trp, leak_tr.len());
+            c
+        };
+        assert_eq!(st_trfix, 0);
+        let j_trfix = unsafe {
+            let s = std::slice::from_raw_parts(wasm_result_ptr(), wasm_result_len());
+            std::str::from_utf8(s).unwrap().to_string()
+        };
+        assert!(j_trfix.contains("\"certified_secure\":true"));
+        assert!(j_trfix.contains("\"transition_mode\":\"split\""));
+        assert!(j_trfix.contains("r_shared__dom0"));
+        assert!(j_trfix.contains("@@ -"));
     }
 }

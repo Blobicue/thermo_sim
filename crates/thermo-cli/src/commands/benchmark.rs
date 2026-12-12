@@ -29,6 +29,9 @@ use thermo_formal::formal::silicon_benchmark::{
     benchmark_report_to_html, benchmark_report_to_json, benchmark_report_to_markdown,
     run_open_source_silicon_benchmark,
 };
+use thermo_formal::formal::sv_dom_rtl::{
+    emit_dom_vec_sv, emit_dom_vec_sv_sat, emit_dom_vec_sv_tb, emit_dom_vec_unreg_sv,
+};
 use thermo_formal::formal::transition_dom_rtl::{
     emit_dom_transition_leak_reg_verilog, emit_dom_transition_reg_tb_verilog,
     emit_dom_transition_safe_reg_verilog, emit_dom_transition_sat_verilog,
@@ -170,8 +173,15 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             p.join("opentitan_gf2p4_hier.v"),
             emit_opentitan_gf2p4_hier_verilog(),
         )?;
+        fs::write(p.join("dom_vec_sv.sv"), emit_dom_vec_sv())?;
+        fs::write(p.join("dom_vec_unreg_sv.sv"), emit_dom_vec_unreg_sv())?;
+        fs::write(p.join("tb").join("dom_vec_sv_tb.sv"), emit_dom_vec_sv_tb())?;
+        fs::write(
+            p.join("sat").join("thermo_dom_vec_sv_sat.v"),
+            emit_dom_vec_sv_sat(),
+        )?;
         println!(
-            "[+] Emitted 22 Ascon-128a (SAT-28), OpenTitan GF(2^4) (SAT-29), Full 8-Bit OpenTitan AES S-Box (SAT-30), KMAC/Caliptra Keccak (SAT-31), Transition DOM (SAT-32) & Hierarchical OpenTitan artifacts into {}",
+            "[+] Emitted 26 Ascon-128a (SAT-28), OpenTitan GF(2^4) (SAT-29), Full 8-Bit OpenTitan AES S-Box (SAT-30), KMAC/Caliptra Keccak (SAT-31), Transition DOM (SAT-32) & SystemVerilog generate-for DOM (SAT-33) artifacts into {}",
             dir
         );
     }
